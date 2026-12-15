@@ -294,7 +294,10 @@ and the plan ask say "not configured" while the Ask and Generate still use the t
 **In a run** (`workbench/threads.ts`, `workbench/generations.ts`). `contextFor` passes `brainstorm` for an Ask and
 `chapter` for Generate (`other` for a plan ask; a partial rewrite is always `other`). On the trial `writerRequest`
 wraps the messages (`wrapTrial`: `TRIAL_WRAPPING` and a blank line before the system message's text, and for a
-chapter `TRIAL_LENGTH_LINE` after the last user message), refuses with the too-long sentence (413) when
+chapter `TRIAL_LENGTH_LINE` after the last user message), refuses a story with nothing in it (`storyIsEmpty`: no cast,
+a blank premise and notes, no chapters) with "Add a character or a premise first, so your free answer has something to
+work with." (409, linked to the story's cast; `emptyStoryRefusal`) so the one free answer is not spent on the title alone,
+refuses with the too-long sentence (413) when
 `trialEstimate` of the wrapped request passes `inputTokens` (before anything is counted), and returns a
 `TrialTicket` (`trialTicket`). `trialEstimate` sums per message the UTF-8 bytes of its content divided by three
 (rounded up), so non-Latin text cannot slip under the cap the way it would with `estimateTokens` (characters / 4); the

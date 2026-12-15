@@ -102,6 +102,17 @@ export function tooLongRefusal(): UserError {
   return new UserError('This story is too long for the free trial. Add your own key to go on.', 413, { link: CONNECTIONS_LINK });
 }
 
+/**
+ * The refusal of a trial request for a story with nothing for the writer to work with but its title and the question
+ * (no cast, premise, notes or chapters): the free answer would be spent on nothing. It links to the story's cast.
+ * @param storyId the story
+ */
+export function emptyStoryRefusal(storyId: number): UserError {
+  return new UserError('Add a character or a premise first, so your free answer has something to work with.', 409, {
+    link: { href: `/stories/${storyId}/cast?add=1`, label: 'add a character' },
+  });
+}
+
 /** The refusal of anything else that needs a model while the account has no connection at all. */
 export function needsKeyRefusal(): UserError {
   return new UserError('This needs your own key. Add a connection to use it.', 400, { link: CONNECTIONS_LINK });

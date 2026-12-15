@@ -10,6 +10,8 @@ import { NotConfiguredError, editorSettings, resolveGlobalModel, resolveModel, w
 import { resolvePictureModel } from '../src/lib/server/pictures/settings';
 import { setLimits } from '../src/lib/server/policy/limits';
 import { TRIAL_LENGTH_LINE, TRIAL_WRAPPING, setTrial, trialEstimate, wrapTrial } from '../src/lib/server/policy/trial';
+import { cast } from '../src/lib/server/cast/repo';
+import { characters } from '../src/lib/server/characters/repo';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
 import { ask, generate } from '../src/lib/server/workbench/actions';
@@ -71,9 +73,9 @@ function setup(opts: { baseUrl?: string; local?: boolean; inputTokens?: number }
   return { db, adb, storyId, threadId };
 }
 
-/** Another story and its thread in the same database. */
+/** Another story (with someone in its cast, so the trial has something to work with) and its thread in the same database. */
 function another(db: Database) {
-  const storyId = stories.create(db, 1, { title: 'U', newCharacters: [] });
+  const storyId = stories.create(db, 1, { title: 'U', newCharacters: ['Ewan'] });
   return { storyId, threadId: threads.active(db, storyId).id };
 }
 
@@ -227,6 +229,64 @@ test('ask and generate on the trial end to end: one of each, then the used sente
   expect(s.chats()).toHaveLength(2);
   const all = db.query('SELECT request_json FROM generations').all() as { request_json: string }[];
   expect(all.some((row) => row.request_json.includes(KEY))).toBe(false);
+});
+
+const EMPTY_STORY = 'Add a character or a premise first, so your free answer has something to work with.';
+
+/** A story with only a title in the same database: no cast, premise, notes or chapters. */
+function emptyStory(db: Database) {
+  const storyId = stories.create(db, 1, { title: 'The first exile', newCharacters: [] });
+  return { storyId, threadId: threads.active(db, storyId).id };
+}
+
+test('the trial is not spent on a story with nothing in it: Ask and Generate are refused before any call, no attempt counted', () => {
+  const s = standIn();
+  const { db, adb } = setup({ baseUrl: s.url });
+  const empty = emptyStory(db);
+  const messages = count(db, 'messages');
+  const drafts = count(db, 'drafts');
+  for (const run of [() => ask(db, {}, empty.threadId, 'get ideas based on the title and character'), () => generate(db, {}, empty.threadId, 'The first chapter.')]) {
+    const e = refusal(run) as UserError;
+    expect(e).toBeInstanceOf(UserError);
+    expect(e.message).toBe(EMPTY_STORY);
+    expect(e.status).toBe(409);
+    expect(e.extra).toEqual({ link: { href: `/stories/${empty.storyId}/cast?add=1`, label: 'add a character' } });
+  }
+  expect(count(db, 'messages')).toBe(messages);
+  expect(count(db, 'drafts')).toBe(drafts);
+  expect(count(db, 'generations')).toBe(0);
+  expect(attempts(adb, 'brainstorm')).toBe(0);
+  expect(attempts(adb, 'chapter')).toBe(0);
+  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(s.chats()).toHaveLength(0);
+  // the question stays in the box
+  expect(threads.get(db, empty.threadId)!.question).toBe('get ideas based on the title and character');
+});
+
+test('a cast member, a premise or notes are enough for the trial to go through', async () => {
+  for (const fill of ['cast', 'premise', 'notes'] as const) {
+    const s = standIn();
+    const { db, adb } = setup({ baseUrl: s.url });
+    const empty = emptyStory(db);
+    if (fill === 'cast') cast.add(db, empty.storyId, characters.create(db, 1, { name: 'Iria' }));
+    else stories.update(db, 1, empty.storyId, { [fill]: 'An exile walks north.' });
+    const r = ask(db, {}, empty.threadId, 'What next?');
+    expect(await ended(db, r.generationId)).toBe('done');
+    expect(attempts(adb, 'brainstorm')).toBe(1);
+    expect(s.chats()).toHaveLength(1);
+    const system = s.chats()[0]!.body.messages.find((m: { role: string }) => m.role === 'system').content as string;
+    expect(system).toContain('Story title: The first exile');
+  }
+});
+
+test('with the user\'s own key an empty story is never refused', async () => {
+  const s = standIn();
+  const { db } = setup({ baseUrl: s.url });
+  ownWriter(db, s.url);
+  const empty = emptyStory(db);
+  const r = ask(db, {}, empty.threadId, 'Ideas?');
+  expect(await ended(db, r.generationId)).toBe('done');
+  expect(s.chats()).toHaveLength(1);
 });
 
 test('two stories asking at once: one trial call starts, the other is refused as running', async () => {

@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite';
 import type { ChatMessage, ChatParams, Conn } from '../llm/client';
 import { resolveModel, writerSettings, type Purpose } from '../models/settings';
-import { tooLongRefusal, trialEstimate, trialTicket, wrapTrial, type TrialTicket } from '../policy/trial';
+import { emptyStoryRefusal, tooLongRefusal, trialEstimate, trialTicket, wrapTrial, type TrialTicket } from '../policy/trial';
 import { castInputFor, threadPov } from '../cast/repo';
 import { checkRoom } from '../policy/limits';
 import { stories } from '../stories/repo';
@@ -225,6 +225,14 @@ export function contextFor(
 }
 
 /**
+ * Whether a story gives the writer nothing but its title: no cast, a blank premise and notes, and no chapters.
+ * @param input the assembled input
+ */
+export function storyIsEmpty(input: ContextInput): boolean {
+  return input.cast.members.length === 0 && input.premise.trim() === '' && input.notes.trim() === '' && input.chapters.length === 0;
+}
+
+/**
  * The writer's request for an assembled input: the story's effective writer connection, model and parameters. On the
  * trial the messages are wrapped (wrapTrial), a request whose trialEstimate passes the trial's input cap is refused, and
  * a ticket is made.
@@ -233,10 +241,13 @@ export function contextFor(
  * @param input the assembled input
  * @param env environment variables, for connections whose key comes from an env var
  * @param purpose what the request is for (only 'brainstorm' and 'chapter' can use the trial)
- * @throws UserError 413 the too-long sentence when a trial request is over the input cap
+ * @throws UserError 413 the too-long sentence when a trial request is over the input cap; 409 the empty-story sentence
+ *   when a trial request's story has nothing in it (storyIsEmpty), before anything is counted
  */
 function writerRequest(db: Database, storyId: number, input: ContextInput, env: Record<string, string | undefined>, purpose: Purpose): ReturnType<typeof contextFor> {
   const { settings, conn, trial } = resolveModel('writer', db, storyId, env, purpose);
+  // the one free answer is not spent on a story the writer knows nothing about
+  if (trial && storyIsEmpty(input)) throw emptyStoryRefusal(storyId);
   const built = buildMessages(input);
   const messages = trial ? wrapTrial(built, trial.kind) : built;
   const estimate = estimateTokens(messages);
