@@ -12,6 +12,7 @@ const B_MAIL = 'ben@example.org';
 const C_MAIL = 'cara@example.org';
 const D_MAIL = 'dora@example.org';
 const E_MAIL = 'eve@example.org';
+const F_MAIL = 'fay@example.org';
 const TRIAL_KEY = 'trial-key-for-tests-0123456789';
 const TRIAL_DONE = 'The free trial is used. Add a connection to keep writing.';
 
@@ -614,6 +615,44 @@ test.describe('hosted mode: two accounts in a browser', () => {
       await pd.locator('#brainstorm-question').fill('Who keeps the lighthouse now?');
       await pd.locator('#ask-btn').click();
       await expect(pd.locator('#brainstorm .error-slot')).toContainText('That was the free brainstorm answer. Add your own key to ask more.');
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('a new account sees the mature starters locked (grey, no Add); with its own connection it can add them', async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: BASE });
+    const pf = await ctx.newPage();
+    try {
+      await signIn(pf, F_MAIL);
+      await open(pf, '/characters');
+      const locked = pf.locator('#starters [data-starter][data-locked]');
+      await expect(locked.first()).toBeVisible();
+      const slug = (await locked.first().getAttribute('data-starter'))!;
+      const card = pf.locator(`#starters [data-starter="${slug}"]`);
+      await expect(card.locator('.starter-rating')).toHaveText('mature');
+      await expect(card.getByRole('button', { name: 'Add to my characters' })).toHaveCount(0);
+      await expect(card).toContainText('Not available on the free trial. Add your own API key to unlock.');
+      await expect(card.getByRole('link', { name: 'Add your own API key' })).toHaveAttribute('href', '/settings/connections');
+      expect(await card.locator('.starter-picture').evaluate((el) => getComputedStyle(el).filter)).toContain('grayscale');
+      // the general ones are not locked
+      await expect(pf.locator('#starters [data-starter]:not([data-locked])').first().getByRole('button', { name: 'Add to my characters' })).toBeVisible();
+
+      await open(pf, '/settings/connections');
+      const f = pf.locator('#add-connection');
+      await f.getByRole('radio', { name: 'Other' }).click();
+      await f.getByLabel('Name', { exact: true }).fill('Mock');
+      await f.getByLabel('Base URL').fill('http://127.0.0.1:4398/v1');
+      await f.getByLabel('API key').fill('sk-test-hosted-f');
+      await f.getByRole('button', { name: 'Save and test' }).click();
+      await expect(pf.locator('[data-conn-id]')).toHaveCount(1);
+
+      await open(pf, '/characters');
+      await expect(pf.locator('#starters [data-locked]')).toHaveCount(0);
+      expect(await card.locator('.starter-picture').evaluate((el) => getComputedStyle(el).filter)).toBe('none');
+      await card.getByRole('button', { name: 'Add to my characters' }).click();
+      await expect(pf.locator('#added-callout')).toContainText('is in your characters now.');
+      await expect(card).toHaveAttribute('data-added', '');
     } finally {
       await ctx.close();
     }

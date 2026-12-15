@@ -4,6 +4,7 @@ import { UserError } from '../errors';
 import { parseStCard } from '../import/st-card';
 import { pictureType } from '../media/bytes';
 import { checkPicture, checkRoom } from '../policy/limits';
+import { CONNECTIONS_LINK, trialOf } from '../policy/trial';
 import { stories } from '../stories/repo';
 import { characters, type CharacterRow } from './repo';
 import type { FormFields } from '../services';
@@ -274,9 +275,24 @@ export function importCard(db: Database, ownerId: number, card: Uint8Array, pict
   return { id, droppedSystemPrompt: parsed.systemPrompt.trim() !== '' };
 }
 
+/** Why a locked starter cannot be added, on its card and as the refusal of a forged Add. */
+export const STARTER_LOCKED_TEXT = 'Not available on the free trial. Add your own API key to unlock.';
+
+/**
+ * Whether a starter is locked for this database: a mature one on a hosted site (the database has a trial policy) while
+ * the account has no connection of its own. Local mode never locks.
+ * @param db the user's database
+ * @param starter the starter
+ */
+export function starterLocked(db: Database, starter: Pick<Starter, 'rating'>): boolean {
+  if (starter.rating !== 'mature' || trialOf(db) === null) return false;
+  return (db.query('SELECT COUNT(*) AS n FROM connections').get() as { n: number }).n === 0;
+}
+
 /**
  * A starter as the Characters page offers it: what the card and its detail window show (the full Personality, Looks and
- * Voice, and the sample), and whether the user already has a character of that name.
+ * Voice, and the sample), and whether the user already has a character of that name. A locked one (starterLocked)
+ * carries only what its card shows: the sheet text and the sample are blank.
  */
 export type StarterCard = {
   slug: string;
@@ -290,6 +306,7 @@ export type StarterCard = {
   voice: string;
   sample: string;
   added: boolean;
+  locked: boolean;
 };
 
 /**
@@ -300,19 +317,23 @@ export type StarterCard = {
  */
 export function starterCards(db: Database, ownerId: number, offered: readonly Starter[]): StarterCard[] {
   const have = new Set(characters.list(db, ownerId).map((c) => nameKey(c.name)));
-  return offered.map((s) => ({
-    slug: s.slug,
-    band: s.band,
-    rating: s.rating,
-    name: s.name,
-    line: s.line,
-    tags: s.tags,
-    personality: s.personality,
-    looks: s.looks,
-    voice: s.voice,
-    sample: s.sample,
-    added: have.has(nameKey(s.name)),
-  }));
+  return offered.map((s) => {
+    const locked = starterLocked(db, s);
+    return {
+      slug: s.slug,
+      band: s.band,
+      rating: s.rating,
+      name: s.name,
+      line: s.line,
+      tags: s.tags,
+      personality: locked ? '' : s.personality,
+      looks: locked ? '' : s.looks,
+      voice: locked ? '' : s.voice,
+      sample: locked ? '' : s.sample,
+      added: have.has(nameKey(s.name)),
+      locked,
+    };
+  });
 }
 
 /**
@@ -323,9 +344,11 @@ export function starterCards(db: Database, ownerId: number, offered: readonly St
  * @param starter the starter to copy
  * @param portrait its picture, or null to add it without one
  * @returns the new character's id
- * @throws UserError 409 when the user already has a character of that name; 400 as setPicture
+ * @throws UserError 409 when the starter is locked here (starterLocked) or the user already has a character of that
+ *   name; 400 as setPicture
  */
 export function addStarter(db: Database, ownerId: number, starter: Starter, portrait: { mime: string; bytes: Uint8Array } | null): number {
+  if (starterLocked(db, starter)) throw new UserError(STARTER_LOCKED_TEXT, 409, { link: CONNECTIONS_LINK });
   return db.transaction(() => {
     if (characters.list(db, ownerId).some((c) => nameKey(c.name) === nameKey(starter.name))) throw new UserError(starter.name + ' is already among your characters.', 409);
     const id = create(db, ownerId, starter.name);

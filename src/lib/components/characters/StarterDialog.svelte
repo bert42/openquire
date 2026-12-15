@@ -3,12 +3,13 @@
 	import * as Dialog from '#lib/components/ui/dialog/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import AddedCallout from './AddedCallout.svelte';
+	import StarterLock from './StarterLock.svelte';
 	import type { StarterCard } from '#lib/server/data';
 
 	/**
 	 * The detail window of one starter character, one instance per page: the portrait large, and beside it (above it on
 	 * a narrow screen) the name, band, rating, tags, the full Personality, Looks and Voice, the sample as a quotation, and
-	 * the card's Add action. It stays open after an Add and shows the added state; error is the refusal of that Add.
+	 * the card's Add action (a locked starter shows only its line and the lock line, in grey). It stays open after an Add and shows the added state; error is the refusal of that Add.
 	 * Esc, a click outside and Close call onclose; once it has gone, onclosed (the page returns focus to the card).
 	 * starter stays set while it closes, so the content does not vanish during the fade-out. added is the character an
 	 * Add has just made from it: the window then shows the confirmation with Start a story and Add another (onanother).
@@ -51,7 +52,7 @@
 				onclosed();
 			}}
 		>
-			<div class="starter-detail" data-starter-detail={starter.slug}>
+			<div class="starter-detail" data-starter-detail={starter.slug} data-locked={starter.locked ? '' : undefined}>
 				<img class="detail-picture" src="/starters/{starter.slug}/picture" alt={starter.name} width="768" height="768" />
 				<div class="detail-text">
 					<Dialog.Title class="font-story pr-8 text-2xl leading-tight font-semibold">{starter.name}</Dialog.Title>
@@ -60,19 +61,25 @@
 						{#if starter.rating === 'mature'}<span class="detail-rating" title="Written for mature stories">mature</span>{/if}
 					</p>
 					<span class="detail-tags">{#each starter.tags as tag (tag)}<span class="detail-tag">{tag}</span>{/each}</span>
-					<h3 class="detail-heading">Personality</h3>
-					<p class="detail-sheet">{starter.personality}</p>
-					<h3 class="detail-heading">Looks</h3>
-					<p class="detail-sheet">{starter.looks}</p>
-					<h3 class="detail-heading">Voice</h3>
-					<p class="detail-sheet">{starter.voice}</p>
-					<h3 class="detail-heading">In a story</h3>
-					<blockquote class="detail-sample font-story">{starter.sample}</blockquote>
+					{#if starter.locked}
+						<p class="detail-sheet">{starter.line}</p>
+					{:else}
+						<h3 class="detail-heading">Personality</h3>
+						<p class="detail-sheet">{starter.personality}</p>
+						<h3 class="detail-heading">Looks</h3>
+						<p class="detail-sheet">{starter.looks}</p>
+						<h3 class="detail-heading">Voice</h3>
+						<p class="detail-sheet">{starter.voice}</p>
+						<h3 class="detail-heading">In a story</h3>
+						<blockquote class="detail-sample font-story">{starter.sample}</blockquote>
+					{/if}
 					<div class="detail-action">
 						{#if starter.added && added && added.name === starter.name}
 							<AddedCallout id={added.id} name={added.name} onanother={() => onanother?.()} />
 						{:else if starter.added}
 							<span class="detail-added">✓ among your characters</span>
+						{:else if starter.locked}
+							<StarterLock />
 						{:else}
 							<form method="POST" action="?/addStarter" use:enhance class="contents">
 								<input type="hidden" name="slug" value={starter.slug} />
@@ -108,6 +115,10 @@
 		object-fit: cover;
 		border-radius: calc(var(--radius) + 2px);
 		background: var(--muted);
+	}
+	[data-locked] .detail-picture {
+		filter: grayscale(1);
+		opacity: 0.6;
 	}
 	.detail-text {
 		display: flex;

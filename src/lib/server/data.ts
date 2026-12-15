@@ -24,7 +24,7 @@ import type { DraftStatus, DraftView, FieldProposal } from './builder/drafts';
 import { DEFAULT_PICTURE_STYLE, pictureSettings, type PictureSettings, type PictureSettingsPatch, type PictureSize } from './pictures/settings';
 import * as picturesEngine from './pictures/runs';
 import type { PictureDraftView, PicturesState } from './pictures/runs';
-import { trialStatus, type TrialStatus } from './policy/trial';
+import { trialOf, trialStatus, type TrialStatus } from './policy/trial';
 import { progress as guideProgress, type GuideProgress, type GuideStepKey } from './guide/progress';
 import * as planActions from './plan/actions';
 import type { PlanState } from './plan/actions';
@@ -361,13 +361,13 @@ export function createData(db: Database, env: Env): Data {
       picture: (ownerId, id) => run(() => characterService.picture(db, ownerId, id)),
       remove: (ownerId, id) => run(() => characterService.remove(db, ownerId, id)),
       importCard: (ownerId, card, picture, storyId) => run(() => characterService.importCard(db, ownerId, card, picture, storyId)),
-      starters: (ownerId) => run(() => characterService.starterCards(db, ownerId, offeredStarters(env))),
+      starters: (ownerId) => run(() => characterService.starterCards(db, ownerId, offeredStarters(env, trialOf(db) !== null))),
       addStarter: (ownerId, slug, portrait) =>
         run(() => {
-          const starter = offeredStarter(env, slug);
+          const starter = offeredStarter(env, slug, trialOf(db) !== null);
           return starter ? characterService.addStarter(db, ownerId, starter, portrait) : null;
         }),
-      starterOffered: (slug) => run(() => offeredStarter(env, slug) !== null),
+      starterOffered: (slug) => run(() => offeredStarter(env, slug, trialOf(db) !== null) !== null),
     },
     builder: {
       startSheet: (ownerId, description, draftId) => run(() => builder.startSheet(db, env, ownerId, description, draftId)),

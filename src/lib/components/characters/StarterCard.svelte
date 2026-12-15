@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import ActionButton from '#lib/components/ActionButton.svelte';
+	import StarterLock from './StarterLock.svelte';
 	import type { StarterCard } from '#lib/server/data';
 
 	/**
 	 * One ready-made character on offer: portrait, name, a line, tags and, for a mature one, its rating. The upper part
 	 * (portrait, name, line) is one button that opens the starter's detail window (onopen). Add copies it into the
-	 * library; once a character of that name is there, the card says so instead.
+	 * library; once a character of that name is there, the card says so instead. A locked one shows its portrait in grey
+	 * and dimmed, and the lock line in place of Add.
 	 */
 	let { starter, error = null, onopen }: { starter: StarterCard; error?: string | null; onopen: (slug: string) => void } = $props();
 </script>
 
-<div class="starter-card" data-starter={starter.slug} data-added={starter.added ? '' : undefined}>
+<div class="starter-card" data-starter={starter.slug} data-added={starter.added ? '' : undefined} data-locked={starter.locked ? '' : undefined}>
 	<button type="button" class="starter-open" aria-haspopup="dialog" onclick={() => onopen(starter.slug)}>
 		<img class="starter-picture" src="/starters/{starter.slug}/picture" alt="" loading="lazy" width="768" height="768" />
 		<span class="starter-intro">
@@ -26,6 +28,8 @@
 		<span class="starter-tags">{#each starter.tags as tag (tag)}<span class="starter-tag">{tag}</span>{/each}</span>
 		{#if starter.added}
 			<span class="starter-added">✓ among your characters</span>
+		{:else if starter.locked}
+			<StarterLock />
 		{:else}
 			<form method="POST" action="?/addStarter" use:enhance class="contents">
 				<input type="hidden" name="slug" value={starter.slug} />
@@ -78,6 +82,10 @@
 		aspect-ratio: 1;
 		object-fit: cover;
 		background: var(--muted);
+	}
+	[data-locked] .starter-picture {
+		filter: grayscale(1);
+		opacity: 0.6;
 	}
 	.starter-intro {
 		display: flex;
