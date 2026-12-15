@@ -1,0 +1,61 @@
+# OpenQuire
+
+**Write long fiction with a language model, chapter by chapter, and stay the author.**
+
+OpenQuire is a writing workbench that runs on your own machine. You plan a story, brainstorm with a co-author model, draft a chapter from a short guide, let a second "editor" model check it against everything written so far, fix what it finds, and keep the chapter. Your stories stay in one file on your disk. It works with a local model or with your own API key.
+
+![The Workspace: a guide, Generate, and the draft under it](docs/screenshots/workspace.png)
+
+## What it does
+
+- **A character library.** Characters have a sheet (personality, looks, voice) and a portrait, and are shared between stories. Sixteen ready-made starter characters come with it; the writer can also draft a sheet from two sentences.
+- **A workspace per story.** Write a guide for the next chapter, press Generate, read the draft, regenerate or edit it, and accept it as the next chapter. A strip above shows what every request sends and how much of the model's context it uses.
+- **Brainstorm before you write.** Ask the co-author about the next chapter; turn its answer into the guide.
+- **A plan.** Give the story a premise, ask "Where next?" or "How could this end?", and mix the directions it offers, beat by beat, into an outline of planned chapters.
+- **An editor that only suggests.** A second model reads a draft against the earlier chapters and your story notes, and reports contradictions beside the paragraph, each with a patch you can apply, rewrite or dismiss. Nothing changes your text without your click.
+- **Story notes that keep up.** The editor proposes line-by-line updates to your notes after a chapter; you apply, edit or skip each one.
+- **Yours to take away.** Export a story as one self-contained HTML file. Every chapter keeps its revisions.
+
+| | |
+|---|---|
+| ![The character library](docs/screenshots/characters.png) | ![The editor's finding beside the paragraph, with its patch](docs/screenshots/review.png) |
+| The character library | The editor's finding, with a patch |
+| ![Directions from the writer, with one beat already added to the plan](docs/screenshots/plan.png) | ![The Getting started card](docs/screenshots/getting-started.png) |
+| Mixing a plan from the writer's directions | Getting started |
+
+## Quick start
+
+You need a recent [Bun](https://bun.sh) (OpenQuire is developed on Bun 1.4).
+
+```
+git clone https://github.com/bert42/openquire.git
+cd openquire
+bun install
+bun run start
+```
+
+Open <http://127.0.0.1:4317>. The **Getting started** card on the first page walks you through the rest: add a connection, choose the writer and editor models, pick a character, create a story, generate a chapter, edit it, save it.
+
+Tested on macOS and Linux. Windows has not been tried yet.
+
+## Models
+
+A connection is any OpenAI-compatible endpoint: **OpenRouter**, **OpenAI**, a local **Ollama** or **LM Studio** server, or any other address. The key can be typed in or read from an environment variable, in which case it is never stored. The writer and the editor can be different models; a story can have its own.
+
+Every control that calls a model is marked with a small spark, so nothing spends your credits without your click.
+
+## Your data
+
+Everything lives in one SQLite file, by default `~/.local/share/openquire/openquire.db` (set `OPENQUIRE_DB` to move it, `OPENQUIRE_PORT` to change the port). Back it up by copying that file. Before an update changes the database, OpenQuire writes a backup copy beside it.
+
+**OpenQuire is for one person on one machine.** The server listens on `127.0.0.1` only and has no login. Do not expose it to a network.
+
+## More
+
+- [The manual](docs/manual.md): every page and what it does.
+- [ROADMAP.md](ROADMAP.md): what exists and what is planned.
+- [CONTRIBUTING.md](CONTRIBUTING.md): running the tests, the code layout, and how to contribute.
+
+## Licence
+
+[AGPL-3.0](LICENSE).

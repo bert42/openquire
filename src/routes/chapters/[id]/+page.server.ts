@@ -1,0 +1,52 @@
+import { redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { UserError } from '#lib/server/data';
+import { renderMarkdown } from '#lib/server/markdown';
+import { refuse } from '#lib/server/respond';
+import { runtime } from '#lib/server/runtime';
+
+/**
+ * The chapter id of the page, or a 404 when it is not a number.
+ * @param id the route parameter
+ */
+function chapterId(id: string): number {
+  if (!/^\d+$/.test(id)) throw new UserError('Chapter not found', 404);
+  return Number(id);
+}
+
+/**
+ * The chapter text rendered for the read view, and whether the page is in edit mode (?edit=1; never while a rework is
+ * open, so the two texts cannot drift apart).
+ */
+export const load: PageServerLoad = async ({ parent, url, locals }) => {
+  const { chapter, rework, story } = await parent();
+  const from = Number(url.searchParams.get('offer'));
+  const offer = Number.isInteger(from) && from > 0 ? await runtime().data.notes.offer(locals.ownerId, story.id, from) : null;
+  return { html: renderMarkdown(chapter.body), editing: url.searchParams.get('edit') === '1' && rework === null, offer };
+};
+
+export const actions: Actions = {
+  /** Rework: opens a working copy of the chapter (or the open one) and goes to its review screen. */
+  rework: async ({ params, locals }) => {
+    let draftId: number;
+    try {
+      ({ draftId } = await runtime().data.review.openRework(locals.ownerId, chapterId(params.id)));
+    } catch (e) {
+      return refuse(e, 'rework');
+    }
+    redirect(303, `/review/${draftId}`);
+  },
+
+  /** Discard (the Rework in progress callout): deletes the open rework and its history; the chapter stays as it is. */
+  discardRework: async ({ params, locals }) => {
+    try {
+      const data = runtime().data.review;
+      const open = await data.reworkOf(locals.ownerId, chapterId(params.id));
+      if (!open) throw new UserError('This rework is gone; reload the page', 409);
+      await data.discardRework(locals.ownerId, open.draftId);
+    } catch (e) {
+      return refuse(e, 'rework');
+    }
+    return { ok: true, scope: 'rework' as const, notice: { message: 'Rework discarded', category: 'success' as const } };
+  },
+};

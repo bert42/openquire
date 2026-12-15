@@ -1,0 +1,13 @@
+node_modules
+*.db
+*.db-*
+.superpowers/
+docs/superpowers/
+build/
+.svelte-kit/
+test-results/
+playwright-report/
+# private working notes and local tool state
+HANDOFF.md
+.remember/
+.codegraph/

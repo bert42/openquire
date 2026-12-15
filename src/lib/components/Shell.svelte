@@ -1,0 +1,86 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+	import { page as current } from '$app/state';
+	import GuideRing from './guide/GuideRing.svelte';
+	import Logo from './Logo.svelte';
+	import ModelActivity from './ModelActivity.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
+
+	type Props = {
+		/** The section the page belongs to; its link in the top bar is marked current. */
+		section?: 'stories' | 'characters' | 'settings';
+		/** Inside a story: its title, linked to the story's Workspace. */
+		story?: { id: number; title: string };
+		/** The page's own name, shown after the story title. */
+		page?: string;
+		left?: Snippet;
+		center: Snippet;
+		right?: Snippet;
+	};
+
+	/**
+	 * Three-column page shell: a top bar with the brand, Stories and Settings, the trail (story › page) and the theme
+	 * toggle, with the model activity before it (and, signed in on the hosted site, the address linking to the account
+	 * page); then left, centre and right columns.
+	 */
+	let { section, story, page, left, center, right }: Props = $props();
+
+	const account = $derived(current.data.account ?? null);
+</script>
+
+<GuideRing />
+<header class="topbar flex items-center justify-between gap-4 border-b border-border bg-card px-4 py-2">
+	<div class="flex min-w-0 items-center gap-3">
+		<a class="brand flex items-center gap-2 font-story text-lg font-semibold text-brand no-underline" href="/"><Logo />OpenQuire</a>
+		<nav class="top-nav flex items-center gap-1 text-sm" aria-label="Main">
+			<a class="top-nav-link" href="/" aria-current={section === 'stories' ? 'page' : undefined}>Stories</a>
+			<a class="top-nav-link" href="/characters" aria-current={section === 'characters' ? 'page' : undefined}>Characters</a>
+			<a class="top-nav-link" href="/settings" aria-current={section === 'settings' ? 'page' : undefined}>Settings</a>
+		</nav>
+		{#if story || page}
+			<span class="text-sm text-muted-foreground" aria-hidden="true">›</span>
+			<span class="crumb min-w-0 truncate text-sm text-muted-foreground" data-crumb>
+				{#if story}<a class="story-link" href="/stories/{story.id}">{story.title}</a>{/if}{#if story && page}{' › '}{/if}{#if page}{page}{/if}
+			</span>
+		{/if}
+	</div>
+	<div class="flex items-center gap-3">
+		<ModelActivity />
+		{#if account}<a class="top-nav-link account-link truncate text-sm" href="/account" data-account>{account.email}</a>{/if}
+		<ThemeToggle />
+	</div>
+</header>
+<main class="shell-columns" class:no-left={!left} class:no-right={!right}>
+	{#if left}<aside class="col-left" id="left">{@render left()}</aside>{/if}
+	<section class="col-center" id="center">{@render center()}</section>
+	{#if right}<aside class="col-right" id="right">{@render right()}</aside>{/if}
+</main>
+
+<style>
+	.top-nav-link {
+		padding: 0.25rem 0.5rem;
+		border-radius: var(--radius);
+		color: var(--muted-foreground);
+		text-decoration: none;
+	}
+	.top-nav-link:hover {
+		color: var(--foreground);
+		background: var(--muted);
+	}
+	.top-nav-link[aria-current='page'] {
+		color: var(--foreground);
+		font-weight: 600;
+	}
+	.account-link {
+		max-width: 16rem;
+	}
+	.story-link {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--border);
+		text-underline-offset: 2px;
+	}
+	.story-link:hover {
+		text-decoration-color: currentColor;
+	}
+</style>

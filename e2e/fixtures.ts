@@ -1,0 +1,194 @@
+// Seeded values the Playwright tests need. Plain constants only: the tests run under Node and cannot import seed.ts.
+
+/** The seeded story's notes (tests that change them put them back). */
+export const STORY_NOTES = 'The keeper vanished in the autumn storms. Mara keeps the ledger.';
+
+/** The editor prompt a fresh database starts with (mirrors DEFAULT_EDITOR_PROMPT; tests that change the global one put this back). */
+export const DEFAULT_EDITOR_PROMPT =
+  "You are the story's editor: a careful reader working with the author. You read closely and remember what the text has already established. You report inconsistencies, not matters of taste, and you never rewrite more than is needed. When you are unsure, or something could be deliberate, you still report it and say so briefly: the author decides.";
+
+/** The writer prompt a fresh database starts with (mirrors DEFAULT_WRITER_PROMPT in src/lib/server/models/settings.ts). */
+export const DEFAULT_WRITER_PROMPT =
+  "You are a novelist writing a story together with its author, chapter by chapter. Write vivid, concrete prose in the voice and tense the story has established. Keep to what the story notes and the earlier chapters establish, and follow the author's guide for each chapter.";
+
+/** The seeded story's idea pad (tests that change it put it back). */
+export const IDEA_PAD = 'What if the missing page was never cut, only never written?';
+
+/**
+ * The request stored with the generation that wrote the seeded third chapter, as "What was sent" shows it. The user
+ * message carries markup, which the page must show as text.
+ */
+export const SEEDED_REQUEST = {
+  model: 'mock-large',
+  messages: [
+    { role: 'system', content: 'You are Mara Quill, co-writing The Lighthouse Ledger.' },
+    { role: 'user', content: 'Write the next chapter.\n<b>Keep</b> it short.' },
+  ],
+  temperature: 0.8,
+  max_tokens: 4000,
+  reasoning_effort: 'low',
+  stream: true,
+};
+
+/** The global editor e2e/seed.ts sets: the mock connection with this model (tests that change it put it back). */
+export const SEEDED_EDITOR = { model: 'mock-editor', contextLength: 32000 };
+
+/** Title of the third seeded story, with notes in the caps shape, for the notes suggestions screen. */
+export const NOTES_STORY_TITLE = 'The Tide Table';
+
+/** The notes story's chapter titles, in storyline order. */
+export const NOTES_CHAPTER_TITLES = ['Chapter One · Slack Water', 'Chapter Two · The Tally'];
+
+/** Title of the seeded review story, whose active thread holds REVIEW_DRAFT, finished. */
+export const REVIEW_STORY_TITLE = 'The Signal Lamp';
+
+/**
+ * The review story's draft of its fourth chapter: six paragraphs with a bound-hands contradiction (3), a "three of
+ * them" miscount (4), a modern-slang line (5) and an oil-can line (6), which the mock editor's findings point at.
+ */
+export const REVIEW_DRAFT_PARAGRAPHS = [
+  'The storm had not let up by midnight. Ewan sat on the bench in the lamp room, his hands bound behind him with tarred cord.',
+  'Two men had come up the stair with him. They stood by the door and said nothing, their coats dripping on the boards.',
+  'Ewan reached up and wiped the salt from his eyes. He watched the lamp turn and counted the seconds between flashes.',
+  'All three of them were watching him now, waiting for the light to fail.',
+  '"Okay, guys, chill," Ewan said. "It\'s not like the lamp is going anywhere."',
+  'On the shelf the oil can stood full, though he had emptied the last of it into the reservoir an hour ago.',
+];
+
+/** REVIEW_DRAFT_PARAGRAPHS as one text. */
+export const REVIEW_DRAFT = REVIEW_DRAFT_PARAGRAPHS.join('\n\n');
+
+/**
+ * What the mock editor (model mock-editor) finds in REVIEW_DRAFT, in reply order: one finding per category; the first
+ * has a patch; the count finding is a 'possible' one; the voice finding's title and patch carry markup the page must show as text; the continuity finding's
+ * quote is not in the text.
+ */
+export const EDITOR_FINDINGS = [
+  {
+    paragraph: 3,
+    quote: 'Ewan reached up and wiped the salt from his eyes.',
+    category: 'physical_state',
+    title: 'His hands are bound',
+    explanation: 'Paragraph 1 has his hands tied behind him, so he cannot reach up.',
+    patch: 'Ewan bent his head to his shoulder and wiped the salt from his eyes.',
+  },
+  {
+    paragraph: 4,
+    quote: 'All three of them',
+    category: 'count',
+    confidence: 'possible',
+    title: 'Two men, not three',
+    explanation: 'Only two men came up the stair with him.',
+    patch: null,
+  },
+  {
+    paragraph: 5,
+    quote: '"Okay, guys, chill," Ewan said.',
+    category: 'voice',
+    title: '<script>alert(1)</script>',
+    explanation: 'Modern slang breaks the voice of the story.',
+    patch: '"Easy now," Ewan said. [x](javascript:alert(1))',
+  },
+  {
+    paragraph: 6,
+    quote: 'the oil can was half empty',
+    category: 'continuity',
+    title: 'The oil can was emptied',
+    explanation: 'Chapter Three has him pour the last of the oil into the reservoir.',
+    patch: null,
+  },
+];
+
+/** The mock provider's model ids as the model lists show them (alphabetical, case ignored). */
+export const MOCK_MODEL_IDS = ['Mock-Alpha', 'mock-editor', 'mock-editor-fenced', 'mock-editor-garbage', 'mock-editor-none', 'mock-editor-slow', 'mock-large', 'mock-small'];
+
+/** What the mock writer answers to a rewrite request (two paragraphs). */
+export const REWRITE_REPLY = 'The boots came down the iron stair, four pairs, unhurried.\n\nNobody spoke.';
+
+/** The ids e2e/seed.ts made (see SeedIds in seed.ts). */
+export type SeedIdsShape = {
+  storyId: number;
+  notesStoryId: number;
+  emptyStoryId: number;
+  archivedThreadId: number;
+  generationId: number;
+  connectionId: number;
+  reviewStoryId: number;
+  reviewDraftId: number;
+};
+
+/**
+ * The ids e2e/seed.ts made, handed to Playwright by e2e/run.ts.
+ * @returns the seeded ids (see SeedIds in seed.ts)
+ */
+export function seedIds(): SeedIdsShape {
+  const text = process.env.OPENQUIRE_E2E_SEED;
+  if (!text) throw new Error('OPENQUIRE_E2E_SEED is not set: run the e2e suite through e2e/run.ts');
+  return JSON.parse(text);
+}
+
+/** The seeded story's chapter titles, in storyline order; the third was accepted through the engine. */
+export const CHAPTER_TITLES = ['Chapter One · Low Tide', 'Chapter Two · The Missing Page', 'Chapter Three · High Water'];
+
+/**
+ * The notes shape the notes suggestions tests run against: two caps headings, three lines each, invented. Tests that
+ * change the seeded story's notes put this back.
+ */
+export const NOTES_SHAPE = `SETTING
+
+- the lighthouse stands at the causeway end
+- the lamp is lit
+- the ledger is kept
+
+PEOPLE
+
+- Mara: the keeper
+- the keeper is gone
+- the tide is high
+`;
+
+/**
+ * What the mock editor (model mock-notes-reply) proposes for NOTES_SHAPE, in reply order: one replace, one add under an
+ * existing heading and one remove.
+ */
+export const NOTES_REPLY = [
+  { op: 'add', section: 'SETTING', old: '', new: '- the causeway is under water at high tide', reason: 'The tide covers it.' },
+  { op: 'replace', section: 'PEOPLE', old: '- Mara: the keeper', new: '- Mara: the keeper of the light', reason: 'She keeps the light now.' },
+  { op: 'remove', section: 'PEOPLE', old: '- the tide is high', reason: 'The tide belongs in setting, not with the people.' },
+  { op: 'replace', section: 'SETTING', old: '- the lamp is lit by hand', new: '- the lamp is lit by hand and tended', reason: 'The lamp needs tending.' },
+  { op: 'add', section: 'SOUNDS', old: '', new: '- the gulls cry over the water', reason: 'The gulls are new.' },
+];
+
+/** A valid 1×1 PNG the mock images endpoint answers with, so the browser can render a candidate. */
+export const PORTRAIT_PNG_B64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/** The mock's plan directions: three different directions with concrete chapters. */
+export const PLAN_DIRECTIONS = {
+  directions: [
+    {
+      title: 'The device in the cellar',
+      pitch: 'The lamp is not a lamp. Mara is shown what her father kept under the floor and what it wants.',
+      chapters: [
+        { title: 'Under the floor', beats: ['Mara hears a hum below the chart room', 'her father\'s key still fits the hatch'] },
+        { title: 'It asks', beats: ['the device answers in her father\'s voice', 'she lies to it about the light'] },
+      ],
+    },
+    {
+      title: 'A false kindness',
+      pitch: 'A stranger comes ashore with warm bread and better answers, and the village begins to prefer him.',
+      chapters: [
+        { title: 'The stranger', beats: ['a boat arrives before the storm', 'he knows the lamp\'s history better than Mara'] },
+        { title: 'Bread and salt', beats: ['the village invites him to stay', 'Mara finds his charts of the causeway'] },
+      ],
+    },
+    {
+      title: 'The last keeper',
+      pitch: 'The light must be put out for good, and only Mara can decide what the coast becomes without it.',
+      chapters: [
+        { title: 'The order', beats: ['a letter says the light will be automated', 'Mara refuses to sign'] },
+        { title: 'Dark water', beats: ['she climbs the tower one last time', 'the lamp goes out and the gulls go quiet'] },
+      ],
+    },
+  ],
+};

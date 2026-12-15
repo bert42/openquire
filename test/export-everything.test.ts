@@ -1,0 +1,76 @@
+import { expect, test } from 'bun:test';
+import { everything } from '../src/lib/server/export/everything';
+import { characters } from '../src/lib/server/characters/repo';
+import { stories } from '../src/lib/server/stories/repo';
+import { chapters } from '../src/lib/server/storyline/repo';
+import { testDb } from './helpers/db';
+
+const dec = new TextDecoder();
+
+test('stories get distinct safe names in creation order; the JSON leaves out a trashed chapter', () => {
+  const db = testDb();
+  const titles = ['The Same', 'The Same', '../../etc/passwd', '', '🐉🔥'];
+  const ids = titles.map((title) => stories.create(db, 1, { title }));
+  // someone else's story never shows
+  stories.create(db, 2, { title: 'Not mine' });
+  const [first] = ids;
+  db.query('UPDATE stories SET premise = ?, notes = ? WHERE id = ?').run('A premise.', 'Some notes.', first!);
+  chapters.add(db, first!, 'The first chapter.', 'imported');
+  const trashed = chapters.add(db, first!, 'Gone to the trash.', 'imported').id;
+  chapters.add(db, first!, 'The third chapter.', 'imported');
+  chapters.remove(db, trashed);
+  db.query('INSERT INTO plan_chapters (story_id, position, title, beats) VALUES (?, 1, ?, ?)').run(first!, 'Later', 'A beat.');
+
+  const files = everything(db, 1);
+  const names = files.map((f) => f.name);
+  expect(names).toEqual([
+    'stories/1-the-same.html',
+    'stories/1-the-same.json',
+    'stories/2-the-same.html',
+    'stories/2-the-same.json',
+    'stories/3-etc-passwd.html',
+    'stories/3-etc-passwd.json',
+    'stories/4-untitled.html',
+    'stories/4-untitled.json',
+    'stories/5-story.html',
+    'stories/5-story.json',
+    'characters.json',
+  ]);
+  expect(new Set(names).size).toBe(names.length);
+  for (const n of names) expect(n).toMatch(/^[a-z0-9.-]+(\/[a-z0-9.-]+)?$/);
+
+  const story = JSON.parse(dec.decode(files[1]!.data));
+  const live = chapters.list(db, first!);
+  expect(story).toEqual({
+    title: 'The Same',
+    premise: 'A premise.',
+    notes: 'Some notes.',
+    chapters: live.map((c) => ({ title: c.title, body: c.body })),
+    plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
+  });
+  expect(story.chapters.map((c: { body: string }) => c.body)).toEqual(['The first chapter.', 'The third chapter.']);
+  expect(dec.decode(files[0]!.data)).toContain('The third chapter.');
+  expect(dec.decode(files[0]!.data)).not.toContain('Gone to the trash.');
+});
+
+test('characters.json holds no picture bytes; a portrait gets its own file with the right extension', () => {
+  const db = testDb();
+  const mara = characters.create(db, 1, { name: 'Mara Vell', personality: 'Bold.', tags: ['hero'] });
+  const ione = characters.create(db, 1, { name: 'Ione' });
+  characters.create(db, 2, { name: 'Not mine' });
+  const bytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 1, 2, 3, 4, 5, 6, 7, 8]);
+  db.query("INSERT INTO character_pictures (character_id, mime, bytes) VALUES (?, 'image/webp', ?)").run(mara, bytes);
+  db.query("INSERT INTO character_pictures (character_id, mime, bytes) VALUES (?, 'image/jpeg', ?)").run(ione, new Uint8Array([0xff, 0xd8, 0xff]));
+
+  const files = everything(db, 1);
+  expect(files.map((f) => f.name)).toEqual(['characters.json', `characters/${mara}-mara-vell.webp`, `characters/${ione}-ione.jpg`]);
+  const json = dec.decode(files[0]!.data);
+  const list = JSON.parse(json) as Record<string, unknown>[];
+  expect(list.map((c) => c.name)).toEqual(['Mara Vell', 'Ione']);
+  expect(list[0]).toMatchObject({ id: mara, name: 'Mara Vell', personality: 'Bold.', tags: ['hero'], picture: `characters/${mara}-mara-vell.webp` });
+  for (const c of list) expect(Object.keys(c)).not.toContain('bytes');
+  // fields by name: no owner, no internal columns
+  for (const c of list) expect(Object.keys(c).sort()).toEqual(['created_at', 'id', 'looks', 'name', 'personality', 'picture', 'tags', 'updated_at', 'voice']);
+  expect(json).not.toContain('UklGR');
+  expect(Buffer.from(files[1]!.data).equals(Buffer.from(bytes))).toBe(true);
+});

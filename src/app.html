@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%237a3b2e'/%3E%3Cg fill='none' stroke='%23faf8f4' stroke-width='2.6' stroke-linecap='round' transform='translate(3.2 3.6) scale(.8)'%3E%3Ccircle cx='11' cy='15' r='8.5'/%3E%3Ccircle cx='21' cy='15' r='8.5'/%3E%3Cpath d='M25.5 20.5 30.2 26'/%3E%3C/g%3E%3C/svg%3E" />
+		<script>
+			(function(){try{var m=localStorage.getItem('themeMode');var d=m?m==='dark':window.matchMedia('(prefers-color-scheme: dark)').matches;document.documentElement.classList.toggle('dark',d);}catch(e){}})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

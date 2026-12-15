@@ -1,0 +1,111 @@
+<script lang="ts">
+	import Logo from '#lib/components/Logo.svelte';
+	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import PublicFooter from '#lib/components/hosted/PublicFooter.svelte';
+	import { tryLine } from '#lib/components/hosted/landing';
+	import { Button } from '#lib/components/ui/button/index';
+	import type { PageProps } from './$types';
+
+	/**
+	 * The landing page (hosted): what OpenQuire is, the two ways in (try it here, or install it), four pictures of the
+	 * app and what to know before signing up. Calm and bookish like the app: the story font for the words that matter,
+	 * the app's own colours, no marketing furniture.
+	 */
+	let { data }: PageProps = $props();
+
+	const TITLE = 'OpenQuire: write long fiction with a model';
+	const SUMMARY = 'OpenQuire keeps your characters, notes and plan in front of the model, so chapter thirty still remembers chapter one.';
+
+	/** The four pictures: the file in /landing, its heading, its sentence and what it shows (for the alt text). */
+	const SHOTS = [
+		{ file: 'workspace', heading: 'Workspace', text: 'Brainstorm, guide and draft the next chapter in one place.', alt: 'The Workspace: a brainstorm conversation with the model beside the guide and the chapter being drafted.' },
+		{ file: 'characters', heading: 'Characters', text: 'A library of characters your stories share, with pictures.', alt: 'The Characters library: a grid of character cards with portraits.' },
+		{ file: 'review', heading: 'Review', text: 'An editor model reads the draft against the story so far; you accept or dismiss each finding.', alt: 'The Review screen: a chapter with numbered findings from the editor model, each to accept or dismiss.' },
+		{ file: 'plan', heading: 'Plan', text: 'Ask for directions, pick beats, and keep the chapters ahead in view.', alt: 'The Plan screen: suggested directions and beats for the chapters ahead.' },
+	];
+</script>
+
+<svelte:head>
+	<title>{TITLE}</title>
+	<meta name="description" content={SUMMARY} />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="OpenQuire" />
+	<meta property="og:title" content={TITLE} />
+	<meta property="og:description" content={SUMMARY} />
+	<meta property="og:image" content="{data.origin}/landing/workspace.png" />
+	<meta property="og:url" content="{data.origin}/welcome" />
+	<meta name="twitter:card" content="summary_large_image" />
+</svelte:head>
+
+<div class="landing">
+	<header class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
+		<p class="flex items-center gap-2 font-story text-xl font-semibold text-brand"><Logo size={26} />OpenQuire</p>
+		<ThemeToggle />
+	</header>
+
+	<main>
+		<section class="hero mx-auto max-w-3xl px-4 pt-10 pb-14 text-center sm:pt-16 sm:pb-20">
+			<h1 class="font-story text-[2.1rem] leading-[1.12] font-semibold tracking-tight text-balance sm:text-5xl">Write long fiction with a model, chapter by chapter.</h1>
+			<p class="lede mx-auto mt-6 max-w-2xl font-story text-lg leading-relaxed text-pretty sm:text-xl">
+				OpenQuire keeps your characters, notes and plan in front of the model, so chapter thirty still remembers chapter one. You brainstorm, guide, generate, edit and review each chapter; an editor model checks it against what the story has established.
+			</p>
+			<div class="ways mt-10 grid gap-8 sm:grid-cols-2 sm:gap-10">
+				<div class="way flex flex-col items-center gap-3">
+					<Button href="/signin" class="h-11 px-6 text-base">Try it</Button>
+					<p class="text-sm leading-relaxed text-muted-foreground">
+						{tryLine(data.trial)}
+					</p>
+				</div>
+				<div class="way flex flex-col items-center gap-3">
+					<Button href={data.repository} variant="outline" class="h-11 px-6 text-base">Install it yourself</Button>
+					<p class="text-sm leading-relaxed text-muted-foreground">Open source, AGPL-3.0. Runs on your own machine with your own models.</p>
+				</div>
+			</div>
+		</section>
+
+		<section class="mx-auto flex max-w-4xl flex-col gap-16 px-4 pb-16 sm:gap-20" aria-label="What it looks like">
+			{#each SHOTS as shot (shot.file)}
+				<figure class="shot">
+					<figcaption class="mb-4">
+						<h2 class="font-story text-2xl font-semibold">{shot.heading}</h2>
+						<p class="mt-1 text-muted-foreground">{shot.text}</p>
+					</figcaption>
+					<a class="block" href="/landing/{shot.file}.png">
+						<img class="w-full rounded-lg border border-border bg-card shadow-sm" src="/landing/{shot.file}.png" width="1600" height="1000" alt={shot.alt} loading="lazy" decoding="async" />
+					</a>
+				</figure>
+			{/each}
+		</section>
+
+		<section class="know mx-auto max-w-4xl px-4 pb-20">
+			<h2 class="font-story text-2xl font-semibold">What you should know</h2>
+			<ul class="mt-5 grid max-w-2xl gap-4 font-story text-lg leading-relaxed">
+				<li>Your stories are yours and not public. We never publish or train on them. We may check what is stored here to keep illegal content out; for full privacy, install it yourself.</li>
+				<li>No subscription and no payments. You pay your own model provider, or nothing.</li>
+				<li>Download everything or delete your account at any time.</li>
+			</ul>
+		</section>
+	</main>
+
+	<PublicFooter contact={data.contact} repository={data.repository} />
+</div>
+
+<style>
+	.lede {
+		color: color-mix(in oklch, var(--foreground), var(--background) 18%);
+	}
+	.know li {
+		position: relative;
+		padding-left: 1.5rem;
+	}
+	.know li::before {
+		content: '';
+		position: absolute;
+		left: 0.15rem;
+		top: 0.7em;
+		width: 0.4rem;
+		height: 0.4rem;
+		border-radius: 9999px;
+		background: var(--brand);
+	}
+</style>

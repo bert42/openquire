@@ -1,0 +1,76 @@
+import type { Database } from 'bun:sqlite';
+import { stories } from '../stories/repo';
+import { chapters } from '../storyline/repo';
+import { renderStoryHtml, slugOf } from './html';
+import type { ZipFile } from './zip';
+
+/** A picture's file extension by its type. */
+const EXTENSION: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
+
+/**
+ * The file-name part for a title or name: its slug, or `untitled` when it is blank.
+ * @param title the story's title or the character's name
+ */
+function nameOf(title: string): string {
+  return title.trim() ? slugOf(title) : 'untitled';
+}
+
+/**
+ * Text as a file's bytes (UTF-8).
+ * @param text the text
+ */
+function utf8(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+/**
+ * Every file of an owner's download: stories/<n>-<slug>.html and .json, characters.json, characters/<id>-<slug>.<ext>.
+ * `<n>` is a story's 1-based place in creation order, so every name is distinct and made only of a-z, 0-9, `-` and
+ * `.` whatever the title holds. A story's JSON holds its title, premise, notes, chapters (title and body, in order,
+ * trashed ones left out) and planned chapters (title and beats); characters.json holds each character's own fields by
+ * name (id, name, personality, voice, looks, tags, created_at, updated_at; no owner or internal columns, no picture
+ * bytes) with the name of its picture file, or null, and a character with a portrait gets that file.
+ * @param db the owner's open database
+ * @param ownerId whose stories and characters
+ */
+export function everything(db: Database, ownerId: number): ZipFile[] {
+  const files: ZipFile[] = [];
+  const owned = stories.list(db, ownerId).sort((a, b) => a.id - b.id);
+  owned.forEach((story, i) => {
+    const base = `stories/${i + 1}-${nameOf(story.title)}`;
+    const live = chapters.list(db, story.id);
+    const planned = db.query('SELECT title, beats FROM plan_chapters WHERE story_id = ? ORDER BY position, id').all(story.id) as { title: string; beats: string }[];
+    files.push({ name: `${base}.html`, data: utf8(renderStoryHtml(story, live)) });
+    const json = {
+      title: story.title,
+      premise: story.premise,
+      notes: story.notes,
+      chapters: live.map((c) => ({ title: c.title, body: c.body })),
+      plannedChapters: planned.map((p) => ({ title: p.title, beats: p.beats })),
+    };
+    files.push({ name: `${base}.json`, data: utf8(JSON.stringify(json, null, 2)) });
+  });
+  const rows = db
+    .query(
+      'SELECT c.id, c.name, c.personality, c.voice, c.looks, c.tags, c.created_at, c.updated_at, p.mime AS picture_mime FROM characters c LEFT JOIN character_pictures p ON p.character_id = c.id WHERE c.owner_id = ? ORDER BY c.id',
+    )
+    .all(ownerId) as { id: number; name: string; personality: string; voice: string; looks: string; tags: string; created_at: string; updated_at: string; picture_mime: string | null }[];
+  const pictures: ZipFile[] = [];
+  const list = rows.map(({ picture_mime: mime, ...c }) => {
+    let tags: unknown = c.tags;
+    try {
+      tags = JSON.parse(c.tags);
+    } catch {
+      // an unreadable tag list is given as stored
+    }
+    let picture: string | null = null;
+    if (mime) {
+      picture = `characters/${c.id}-${nameOf(c.name)}.${EXTENSION[mime] ?? 'bin'}`;
+      const row = db.query('SELECT bytes FROM character_pictures WHERE character_id = ?').get(c.id) as { bytes: Uint8Array };
+      pictures.push({ name: picture, data: new Uint8Array(row.bytes) });
+    }
+    return { ...c, tags, picture };
+  });
+  files.push({ name: 'characters.json', data: utf8(JSON.stringify(list, null, 2)) }, ...pictures);
+  return files;
+}

@@ -1,0 +1,156 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
+	import Shell from '#lib/components/Shell.svelte';
+	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import CastChips from '#lib/components/cast/CastChips.svelte';
+	import CastPicker from '#lib/components/cast/CastPicker.svelte';
+	import CastMember from '#lib/components/cast/CastMember.svelte';
+	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
+	import { Button } from '#lib/components/ui/button/index';
+	import type { PageProps } from './$types';
+
+	/**
+	 * A story's cast (mockup 3): the members as chips with Add from library, the point of view for the story, and the
+	 * selected member's panel (her sheet, what this story adds to her, Remove from story).
+	 */
+	let { data, form }: PageProps = $props();
+
+	const members = $derived(data.cast.members);
+	const member = $derived(members.find((m) => m.characterId === data.selected) ?? null);
+	const errorOf = (scope: string): string | null => (form && 'error' in form && form.scope === scope ? (form.error ?? null) : null);
+
+	/** The picker is open; `?add=1` opens it on arrival. A later navigation (a member added, another chip) closes it. */
+	let picking = $state(untrack(() => data.openPicker));
+	let firstNavigation = true;
+	afterNavigate(() => {
+		if (firstNavigation) {
+			firstNavigation = false;
+			return;
+		}
+		picking = false;
+	});
+
+	/** The chosen point of view ('narrator' or a member's id): the user's choice at once, the saved one when the data changes. */
+	let pov = $state(untrack(() => (data.cast.pov === null ? 'narrator' : String(data.cast.pov))));
+	$effect(() => {
+		const saved = data.cast.pov === null ? 'narrator' : String(data.cast.pov);
+		untrack(() => (pov = saved));
+	});
+	/** The last point-of-view change was saved; cleared when the next one starts. */
+	let povSaved = $state(false);
+</script>
+
+<svelte:head><title>Cast · {data.story.title} · OpenQuire</title></svelte:head>
+
+<Shell section="stories" story={data.story} page="Cast">
+	{#snippet left()}<StorySidebar story={data.story} cast={members} />{/snippet}
+	{#snippet center()}
+		<div class="grid gap-4">
+			<div class="page-head">
+				<h1>Cast</h1>
+				<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
+			</div>
+			<div class="cast-layout">
+				<section class="cast-panel grid content-start gap-4" data-block="cast">
+					<div class="flex flex-wrap items-center gap-2">
+						{#if members.length === 0}
+							<p class="muted text-sm">No cast yet. Add someone from your library, or a new character.</p>
+						{:else}
+							<CastChips storyId={data.story.id} {members} selected={data.selected} />
+						{/if}
+						<Button variant="outline" size="sm" aria-expanded={picking} onclick={() => (picking = !picking)}>+ Add from library</Button>
+					</div>
+					{#if picking}
+						<CastPicker candidates={data.candidates} error={errorOf('picker')} name={form && 'name' in form && form.scope === 'picker' ? (form.name ?? '') : ''} />
+					{/if}
+					<form
+						method="POST"
+						action="?/pov"
+						class="pov"
+						data-block="pov"
+						use:enhance={() => {
+							povSaved = false;
+							return async ({ result, update }) => {
+								await update({ reset: false });
+								povSaved = result.type === 'success';
+							};
+						}}
+					>
+						<fieldset class="grid gap-2">
+							<legend class="label">Point of view for this story</legend>
+							<div class="pov-options">
+								<label class="pov-option">
+									<input type="radio" name="pov" value="narrator" bind:group={pov} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+									Narrator
+								</label>
+								{#each members as m (m.characterId)}
+									<label class="pov-option">
+										<input type="radio" name="pov" value={String(m.characterId)} bind:group={pov} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+										{m.name}
+									</label>
+								{/each}
+							</div>
+						</fieldset>
+						<span class="pov-saved muted" aria-live="polite">{povSaved ? '✓ saved' : ''}</span>
+						<ErrorSlot error={errorOf('pov')} />
+					</form>
+				</section>
+				<section class="cast-panel">
+					{#if member}
+						{#key member.characterId}
+							<CastMember storyId={data.story.id} {member} />
+						{/key}
+						<ErrorSlot error={errorOf('member')} />
+					{:else}
+						<p class="muted text-sm">Add someone to the cast to see what this story adds to them.</p>
+					{/if}
+				</section>
+			</div>
+		</div>
+	{/snippet}
+</Shell>
+
+<style>
+	.cast-layout {
+		display: grid;
+		gap: 1rem;
+		grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+		align-items: start;
+	}
+	.cast-panel {
+		padding: 1rem;
+		border: 1px solid var(--border);
+		border-radius: calc(var(--radius) + 2px);
+		background: var(--card);
+	}
+	.pov fieldset {
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.pov-options {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+	}
+	.pov-option {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		padding: 0.25rem 0.7rem;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+	.pov-option:has(input:checked) {
+		border-color: var(--foreground);
+		background: var(--foreground);
+		color: var(--background);
+	}
+	.pov-saved {
+		font-size: 0.8rem;
+	}
+</style>

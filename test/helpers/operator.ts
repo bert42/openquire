@@ -1,0 +1,2 @@
+/** The hosted variables every hosted start needs besides the data directory, the origin and the master key: who runs the site, where abuse reports go and a way to send mail (a directory no test writes to unless it sets its own). Fictional on purpose. */
+export const OPERATOR_ENV = { OPENQUIRE_OPERATOR: 'Test Operator', OPENQUIRE_OPERATOR_COUNTRY: 'Testland', OPENQUIRE_CONTACT: 'abuse@example.org', OPENQUIRE_MAIL_DIR: '/nonexistent/openquire-test-mail' };
