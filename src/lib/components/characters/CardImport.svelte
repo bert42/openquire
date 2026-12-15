@@ -32,7 +32,9 @@
 		if (picture) formData.set('picture', picture, 'picture.webp');
 		return async ({ result }: { result: any }) => {
 			if (result.type === 'success' && result.data?.id) {
-				await goto(`/characters/${result.data.id}?added=1${result.data.droppedSystemPrompt ? '&dropped=1' : ''}`);
+				// from the library the sheet confirms her and offers a story; from a story's import page she is in that story already
+				const query = [storyId === null ? 'added=1' : null, result.data.droppedSystemPrompt ? 'dropped=1' : null].filter(Boolean).join('&');
+				await goto(`/characters/${result.data.id}${query ? `?${query}` : ''}`);
 				return;
 			}
 			error = (result.type === 'failure' && result.data?.error) || 'Could not import the card.';

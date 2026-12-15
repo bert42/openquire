@@ -123,8 +123,14 @@ test.describe('characters', () => {
     await page.waitForLoadState('networkidle');
     await page.getByLabel('New character name').fill('Nova');
     await page.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(page).toHaveURL(/\/characters\/\d+$/);
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
     await expect(page.getByRole('heading', { name: 'Nova', level: 1 })).toBeVisible();
+    // the sheet confirms her and leads on to a story with her
+    const added = page.locator('#added-callout');
+    await expect(added).toContainText('Nova is in your characters now.');
+    await expect(added.getByRole('link', { name: 'Start a story with Nova' })).toHaveAttribute('href', /^\/stories\/new\?cast=\d+$/);
+    await added.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(added).toHaveCount(0);
     await page.getByLabel('Name', { exact: true }).fill('Nova Vale');
     await page.getByLabel('Personality').fill('A pilot who does not sleep.');
     await page.getByLabel('Looks').fill('Tall, grey eyes, a cropped jacket.');
@@ -196,7 +202,7 @@ test.describe('characters', () => {
     const card = png({ name: 'Carded Kay', description: 'Arrived on a card.', system_prompt: 'Be Kay.' });
     await page.locator('[data-block="card-import"] input[type="file"]').setInputFiles({ name: 'kay.png', mimeType: 'image/png', buffer: Buffer.from(card) });
     await page.getByRole('button', { name: 'Import card' }).click();
-    await expect(page).toHaveURL(/\/characters\/\d+\?dropped=1$/);
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1&dropped=1$/);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Carded Kay');
     await expect(page.getByLabel('Personality')).toHaveValue('Arrived on a card.');
     await expect(page.locator('.dropped-prompt')).toContainText('It was not imported');
@@ -506,7 +512,9 @@ test.describe('characters', () => {
     const dialog = page.locator('#starter-dialog');
     await expect(dialog.getByRole('heading', { name: 'Tomás Arriaga' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Add to my characters' }).click();
-    await expect(dialog).toContainText('✓ among your characters');
+    // the window confirms her where the Add was pressed and leads on to a story with her
+    await expect(dialog.locator('#added-callout')).toContainText('Tomás Arriaga is in your characters now.');
+    await expect(dialog.getByRole('link', { name: 'Start a story with Tomás Arriaga' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Add to my characters' })).toHaveCount(0);
     await expect(tomas).toContainText('✓ among your characters');
     await page.keyboard.press('Escape');

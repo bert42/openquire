@@ -122,7 +122,7 @@ test.describe('the character builder', () => {
     await expect(looksField(page)).toHaveValue(BUILDER_SHEET.looks);
     await expect(voiceField(page)).toHaveValue(BUILDER_SHEET.voice);
     await page.getByRole('button', { name: 'Create character' }).click();
-    await expect(page).toHaveURL(/\/characters\/\d+$/);
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
     await expect(page.getByRole('heading', { name: BUILDER_SHEET.name, level: 1 })).toBeVisible();
     await expect(nameField(page)).toHaveValue(BUILDER_SHEET.name);
     await expect(personalityField(page)).toHaveValue(BUILDER_SHEET.personality);
@@ -145,7 +145,7 @@ test.describe('the character builder', () => {
     await expect(personalityField(page)).toHaveValue('Edited by the author.');
     await nameField(page).fill('Iris Voss');
     await page.getByRole('button', { name: 'Create character' }).click();
-    await expect(page).toHaveURL(/\/characters\/\d+$/);
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
     await expect(page.getByRole('heading', { name: 'Iris Voss', level: 1 })).toBeVisible();
     await expect(personalityField(page)).toHaveValue('Edited by the author.');
   });
@@ -201,7 +201,7 @@ test.describe('the character builder', () => {
     await open(page, '/characters/new?blank=1');
     await page.getByLabel('New character name').fill(name);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
-    await expect(page).toHaveURL(/\/characters\/\d+$/);
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
     return Number(new URL(page.url()).pathname.split('/').pop());
   }
 
