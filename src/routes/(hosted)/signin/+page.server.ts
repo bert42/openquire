@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { clientAddress, DELETED_TEXT, hostedOr404, REPOSITORY_URL, requestLink, TOO_MANY_NEW_ACCOUNTS } from '#lib/server/hosted/index';
+import { blogHasPosts, clientAddress, DELETED_TEXT, hostedOr404, REPOSITORY_URL, requestLink, TOO_MANY_NEW_ACCOUNTS } from '#lib/server/hosted/index';
 
 /** The sign-in page (hosted mode only; 404 in local mode). A visitor who is already signed in goes on to the Stories page. */
 export const load: PageServerLoad = ({ locals, url }) => {
@@ -11,7 +11,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     expired: url.searchParams.has('expired'),
     newAccounts: url.searchParams.has('new-accounts') ? TOO_MANY_NEW_ACCOUNTS : null,
     deleted: url.searchParams.has('deleted') ? DELETED_TEXT : null,
-    blog: h.config.hosted!.blogDir !== null,
+    blog: blogHasPosts(h.config),
     contact: h.config.hosted!.contact,
     repository: REPOSITORY_URL,
   };

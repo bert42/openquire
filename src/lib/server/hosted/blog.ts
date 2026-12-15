@@ -97,7 +97,7 @@ function postImage(href: string): string | null {
 }
 
 /**
- * Reads one post: checks its front matter and renders its body.
+ * Reads one post: checks its front matter and renders its body (HTML comments in it are left out).
  * @param slug the file name without .md
  * @param text the file's text
  * @returns the post, or what is wrong with it
@@ -115,7 +115,8 @@ export function parsePost(slug: string, text: string): Post | { error: string } 
   }
   const image = meta.image || null;
   if (image !== null && !IMAGE_NAME_PATTERN.test(image)) return { error: `image is not a picture file name in images/ (got "${image}")` };
-  const html = renderMarkdown(body, { image: postImage });
+  // an author's note in an HTML comment is never shown
+  const html = renderMarkdown(body.replace(/<!--[\s\S]*?-->/g, ''), { image: postImage });
   return { slug, title: meta.title!, description: meta.description!, date: meta.date!, updated: meta.updated || null, image, html, minutes: readingMinutes(html) };
 }
 
@@ -221,4 +222,13 @@ export function blogOf(config: Config): Blog | null {
   let blog = blogs.get(dir);
   if (!blog) blogs.set(dir, (blog = openBlog(dir)));
   return blog;
+}
+
+/**
+ * Whether the site has a blog with at least one visible post: the public pages link to the blog only then, so a
+ * blog folder that is still empty (or holds only posts dated ahead) shows no link to an empty list.
+ * @param config the config
+ */
+export function blogHasPosts(config: Config): boolean {
+  return (blogOf(config)?.posts().length ?? 0) > 0;
 }

@@ -150,3 +150,18 @@ test('a folder that cannot be read gives no posts and no images, with a warning,
   expect(blog.image('a.png')).toBeNull();
   expect(warnings.length).toBe(1);
 });
+
+test("an author's note in an HTML comment is not shown", () => {
+  const post = parsePost('a', postText(GOOD, 'Before.\n\n<!-- NOTE: fill this\nin later -->\n\nAfter.'));
+  if ('error' in post) throw new Error(post.error);
+  expect(post.html).toContain('Before.');
+  expect(post.html).toContain('After.');
+  expect(post.html).not.toContain('NOTE');
+  expect(post.html).not.toContain('--');
+});
+
+test('the blog has posts only when one is visible today', () => {
+  const dir = folder({ 'later.md': postText({ ...GOOD, date: '2026-12-20' }) });
+  expect(openBlog(dir, { now: at('2026-12-19'), warn: () => {} }).posts().length).toBe(0);
+  expect(openBlog(dir, { now: at('2026-12-20'), warn: () => {} }).posts().length).toBe(1);
+});
