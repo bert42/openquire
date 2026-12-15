@@ -187,7 +187,7 @@
 					<DraftCard {storyId} {draft} {threadId} {guide} {savedGuide} regenerate={generateEnhance} onresult={noteResult} {onsaved} />
 				{/key}
 			{:else}
-				<EmptyState title="Write a guide, then Generate" />
+				<EmptyState title="Write a guide, then Generate" hint="Or use the brainstorming box below to get inspiration." />
 			{/if}
 			{#if storedLive && stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
 			<ErrorSlot error={draftRefusal?.error} link={draftRefusal?.link} />

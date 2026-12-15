@@ -42,7 +42,8 @@
 	 * One row of the review grid: the paragraph rendered in the story font on the left, with its findings' numbered
 	 * underlines, and its finding cards on the right. With tools, a round button in the left gutter selects the paragraph
 	 * and a pencil on the right edits it; both show on hover (the gutter button stays while selected, and all of them
-	 * stay, dimmed, while any paragraph is picked).
+	 * stay, dimmed, while any paragraph is picked). The notes sit in an inner block that the grid's stackNotes action
+	 * places, so they never stretch the row.
 	 */
 	let {
 		paragraph,
@@ -106,7 +107,8 @@
 		</div>
 		{@render below?.()}
 	</div>
-	<div class="para-notes">{@render notes?.()}</div>
+	<!-- the inner block is what stackNotes moves: beside the text it is out of the row's height -->
+	<div class="para-notes"><div class="para-notes-inner">{@render notes?.()}</div></div>
 </div>
 
 <style>
@@ -246,22 +248,46 @@
 		border-top: 1px solid var(--border);
 	}
 	.para-notes {
+		position: relative;
+	}
+	.para-notes-inner {
 		display: flex;
 		flex-direction: column;
 		gap: 0.6rem;
 		padding: 0.35rem 0 0.75rem;
 	}
-	.first .para-notes {
+	.para-notes-inner:empty {
+		display: none;
+	}
+	.first .para-notes-inner {
 		padding-top: 2.25rem;
+	}
+	/* Beside the text the notes do not count for the row's height (a tall card left a gap under a short paragraph);
+	   stackNotes on the grid moves each block down past the one before it and makes room under the last row. */
+	@media (min-width: 900px) {
+		/* a later row's empty cell lies over a card that reaches down from the row above: clicks go through it */
+		:global([data-stacked]) .para-notes {
+			pointer-events: none;
+		}
+		:global([data-stacked]) .para-notes-inner {
+			pointer-events: auto;
+			position: absolute;
+			inset-inline: 0;
+			top: var(--note-shift, 0px);
+		}
+		:global([data-stacked]) .para-row.last {
+			margin-bottom: var(--notes-overflow, 0px);
+		}
 	}
 	@media (max-width: 899px) {
 		.para-row {
 			grid-template-columns: minmax(0, 1fr);
 		}
-		.para-notes:empty {
+		.para-notes:has(> .para-notes-inner:empty) {
 			display: none;
 		}
-		.para-notes {
+		.para-notes-inner,
+		.first .para-notes-inner {
 			padding: 0.25rem 0 0.75rem;
 		}
 	}

@@ -10,6 +10,7 @@
 	import FindingCard from '#lib/components/review/FindingCard.svelte';
 	import HistoryPanel from '#lib/components/review/HistoryPanel.svelte';
 	import ParagraphRow from '#lib/components/review/ParagraphRow.svelte';
+	import { stackNotes } from '#lib/client/stack-notes';
 	import ReviewBar from '#lib/components/review/ReviewBar.svelte';
 	import RewritePreview from '#lib/components/review/RewritePreview.svelte';
 	import SelectionBar from '#lib/components/review/SelectionBar.svelte';
@@ -616,7 +617,7 @@
 
 		<HistoryPanel bind:open={historyOpen} steps={review.steps} view={data.stepView} onview={viewStep} refusal={historyRefusal} submit={historyEnhance} />
 
-		<main class="review-grid">
+		<main class="review-grid" use:stackNotes>
 			{#snippet noticeBlock()}
 				{#if notice}
 					<div id="review-notice" class="review-notice" data-notice={notice}>
