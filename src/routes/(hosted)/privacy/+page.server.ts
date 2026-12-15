@@ -8,5 +8,5 @@ import { hostedOr404, legalHtml, REPOSITORY_URL } from '#lib/server/hosted/index
  */
 export const load: PageServerLoad = ({ locals }) => {
   const h = hostedOr404();
-  return { html: legalHtml('privacy', h.config), signedIn: locals.account !== null, contact: h.config.hosted!.contact, repository: REPOSITORY_URL };
+  return { html: legalHtml('privacy', h.config), signedIn: locals.account !== null, blog: h.config.hosted!.blogDir !== null, origin: h.config.hosted!.origin, contact: h.config.hosted!.contact, repository: REPOSITORY_URL };
 };

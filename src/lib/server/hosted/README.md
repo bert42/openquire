@@ -79,10 +79,11 @@ rate count; other methods answer 405); the rest:
    request). Without a session the cap is 64 KB (the sign-in form is tiny), so an anonymous sender cannot make the
    server read megabytes; the account's limit applies once the session is known. Built assets are exempt.
 3. Built assets (`/_app/immutable/…`, `/_app/version.json`, `/favicon.ico`, `/robots.txt`) resolve at once, without
-   touching the accounts database. So do the landing pictures (`/landing/…`, GET/HEAD only).
+   touching the accounts database. So do the landing pictures (`/landing/…`), the blog's pictures (`/blog/images/…`), its
+   feed (`/blog/feed.xml`) and `/sitemap.xml` (GET/HEAD only).
 4. Elsewhere the `oq_session` cookie is looked up (`sessionAccount`); a suspended account keeps its session
    (`locals.account.suspended`, see "Suspension"). `locals.account` and `locals.ownerId` (always 1: each user database has one owner) are set. The sign-in page, the
-   sign-in links (`/signin`, `/auth/…`) and the public pages (`/welcome`, `/terms`, `/privacy`) then resolve without a runtime, without
+   sign-in links (`/signin`, `/auth/…`) and the public pages (`/welcome`, `/terms`, `/privacy`, `/blog` and `/blog/…`) then resolve without a runtime, without
    the rate count and for a suspended account too.
 5. Without a session (or with one whose account was deleted while the request waited for its body): a page view
    (GET/HEAD asking for HTML, or a page's data request) is sent to `/signin` (303; exactly `/` goes to `/welcome`); anything else answers 401 "Sign in
@@ -133,6 +134,7 @@ See "Running it in a container" for the variables.
 ## Pages (src/routes/(hosted)/)
 
 - `/welcome`, `/terms`, `/privacy`: the public pages (see "Public pages").
+- `/blog`, `/blog/<slug>`, `/blog/images/<file>`, `/blog/feed.xml`, `/sitemap.xml`, `/robots.txt`: see "Blog and SEO".
 - `/signin`: the form and, under its button, the 18-and-agree line linking the Terms and the Privacy notice; a signed-in visitor goes on to `/`.
 - `/auth/<token>`: reads the link read-only and shows "Press the button to finish signing in as <address>." and a
   **Sign in as <address>** button; with a session for another address also "You are signed in as <other> now; this
@@ -590,10 +592,65 @@ of the person or company running the site), `OPENQUIRE_OPERATOR_COUNTRY` (`hoste
   are put in afterwards as escaped plain text, so an operator called `<script>` or `*x*` is shown as typed; a placeholder
   with no value throws. The texts are bundled with the server (Vite glob import; the test runner reads them from the
   source tree). A suspended account may read both.
-- The footer (`PublicFooter.svelte`) on the landing, both legal pages and the sign-in page: Terms, Privacy, Report abuse
-  (`mailto:<contact>`), Source code (`https://github.com/bert42/openquire`).
+- The footer (`PublicFooter.svelte`) on the landing, both legal pages, the blog and the sign-in page: Blog (when there is
+  one, see "Blog and SEO"), Terms, Privacy, Report abuse (`mailto:<contact>`), Source code (`https://github.com/bert42/openquire`).
 - On the request path these pages (and `/landing/…`) resolve with no runtime, no user directory, no rate count and no event,
   with or without a (even forged) cookie; `test/hosted-public.test.ts` checks it.
+
+## Blog and SEO (hosted/blog.ts, hosted/seo.ts, components/hosted/)
+
+A few articles on the hosted site, never a content farm; a self-hosted install has no blog. The posts are not in this
+repository: they live in the Ansible repository and are copied to the server, so publishing is an Ansible run.
+
+- Config: `OPENQUIRE_BLOG_DIR` (optional, hosted only; `hosted.blogDir`). Unset: no blog (`/blog…` answers 404, no page
+  links it, the sitemap has no posts and robots.txt no `Allow: /blog`). Set but not a readable directory: the start stops
+  with "OPENQUIRE_BLOG_DIR must be a readable directory (got "<dir>")".
+- The folder: `<dir>/<slug>.md` and `<dir>/images/<file>`. The slug is the file name without `.md` and must match
+  `^[a-z0-9]+(-[a-z0-9]+)*$`; other files are ignored. A post starts with front matter between two `---` lines, simple
+  `key: value` lines (quotes around a value are dropped; no YAML library):
+
+  ```
+  ---
+  title: Keeping a cast straight across thirty chapters
+  description: The meta description and the list's teaser.
+  date: 2026-12-10
+  updated: 2026-12-14
+  image: cast-library.png
+  ---
+  ```
+
+  `title`, `description` and `date` (`YYYY-MM-DD`) are required; `updated` (a date) and `image` (a file name in
+  images/, the social picture) are optional. A file with missing or bad front matter is skipped with one
+  `console.warn` naming the file and the reason (again only after the file changes); it never breaks the site. A post
+  dated after today's UTC date is hidden everywhere (list, page, sitemap, feed) until that day.
+- `openBlog` reads the folder on every request, but re-reads (and re-renders) only a file whose modification time or
+  size changed, so a copied file shows without a restart. `blogOf(config)` keeps one per folder for the process.
+- The body is rendered by `renderMarkdown` with an image resolver only the blog passes: `![alt](images/name.png)`
+  becomes `<img src="/blog/images/name.png" alt="alt" loading="lazy">` (a path under images/ whose name breaks the
+  picture rule shows the alt text). Story text keeps its own rule. Link other posts as `[text](/blog/slug)`. The posts
+  are trusted operator content; raw HTML in them is still escaped like everywhere else.
+- Pages and files, all under `src/routes/(hosted)/`, all public (signed out, signed in, suspended), all 404 in local mode:
+  - `/blog`: the list, newest first: title, date, description, reading time (words / 220, rounded, at least 1 min).
+  - `/blog/<slug>`: the article (title, date and "Updated" when set, reading time, the text), then "Try OpenQuire" (**Try
+    it** to `/signin` for a visitor, **Open OpenQuire** to `/` when signed in) and up to three other posts.
+  - `/blog/images/<file>`: the name must match `^[a-z0-9][a-z0-9._-]*\.(png|jpe?g|webp)$` and the real path (symlinks
+    resolved) must be inside images/; served with its content type and `cache-control: public, max-age=86400`.
+  - `/blog/feed.xml`: RSS 2.0 of the visible posts (title, link, guid, pubDate, description), XML-escaped.
+  - `/sitemap.xml`: `/welcome`, `/terms`, `/privacy`, and with the blog on `/blog` and each visible post with its
+    `lastmod` (updated, else date). Absolute addresses from `OPENQUIRE_ORIGIN`.
+  - `/robots.txt`: an allow-list (`/$`, `/welcome`, `/blog` when the blog is on, `/terms`, `/privacy`, `/landing/`,
+    `/_app/`), `Disallow: /`, then `Sitemap: <origin>/sitemap.xml` (`robotsTxt`).
+- Head tags: the list and the article have their title ("Blog · OpenQuire", "<post title> · OpenQuire"), meta
+  description, `<link rel="canonical">`, Open Graph (the article: `og:type article`, its image or
+  `/landing/workspace.png`, `article:published_time`), `twitter:card summary_large_image` and the feed's
+  `<link rel="alternate">`; the article also a JSON-LD `BlogPosting` whose author is `OPENQUIRE_OPERATOR`, written by
+  `jsonLdScript` with `<`, `>` and `&` as `\u` escapes. `/welcome`, `/terms` and `/privacy` have their canonical link too.
+- Look: `PublicShell.svelte` (header and footer) around the legal texts and the blog; `Prose.svelte` holds the reading
+  styles both use (pictures take the column's width, rounded, with a border). With the blog on, the header (landing,
+  legal texts, blog) and the footer (also on the sign-in page) link **Blog**; on a phone the header then drops the plain
+  "Sign in" link, since **Create account** opens the same form.
+- Tests: `test/hosted-blog.test.ts`, `test/hosted-seo.test.ts`, the config and request-path tests; `e2e/blog.e2e.ts`
+  (a hosted server with a blog folder on 4438 and one without on 4439) and `e2e/blog-local.e2e.ts` (local mode 404s).
 
 ## Running it in a container
 
@@ -628,6 +685,7 @@ Keep the published port on a private address; the proxy in front is what the pub
 | `OPENQUIRE_SMTP_PASSWORD` / `OPENQUIRE_SMTP_PASSWORD_FILE` | with a user | the password, or a file holding it (trimmed) |
 | `OPENQUIRE_SMTP_TLS_SERVERNAME` | no | the name on the server's certificate when the host is an address |
 | `OPENQUIRE_MAIL_DIR` | the other way | write mails to files instead (development and tests only; not with SMTP) |
+| `OPENQUIRE_BLOG_DIR` | no | the blog's folder (see "Blog and SEO"); mount it read-only. Unset: no blog |
 | `OPENQUIRE_TRUSTED_HOPS`, `OPENQUIRE_TURNSTILE_SECRET` and `_SITEKEY`, the trial's and the limits' variables | no | see the sections above |
 
 **Health check:** `GET /health` answers 200 `ok` (plain text) when `SELECT 1` works on `accounts.db`, else 503 `not ok`. It is public,

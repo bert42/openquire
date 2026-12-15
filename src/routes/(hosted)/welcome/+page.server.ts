@@ -9,5 +9,5 @@ import { hostedOr404, REPOSITORY_URL } from '#lib/server/hosted/index';
 export const load: PageServerLoad = ({ locals }) => {
   const h = hostedOr404();
   if (locals.account) redirect(303, '/');
-  return { trial: h.config.hosted!.trial !== null, origin: h.config.hosted!.origin, contact: h.config.hosted!.contact, repository: REPOSITORY_URL };
+  return { trial: h.config.hosted!.trial !== null, blog: h.config.hosted!.blogDir !== null, origin: h.config.hosted!.origin, contact: h.config.hosted!.contact, repository: REPOSITORY_URL };
 };

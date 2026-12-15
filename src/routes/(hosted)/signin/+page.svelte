@@ -50,7 +50,7 @@
 		</Card.Content>
 	</Card.Root>
 </div>
-<PublicFooter contact={data.contact} repository={data.repository} />
+<PublicFooter contact={data.contact} repository={data.repository} blog={data.blog} />
 
 <style>
 	.agreement a {

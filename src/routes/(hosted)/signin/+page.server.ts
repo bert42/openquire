@@ -11,6 +11,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
     expired: url.searchParams.has('expired'),
     newAccounts: url.searchParams.has('new-accounts') ? TOO_MANY_NEW_ACCOUNTS : null,
     deleted: url.searchParams.has('deleted') ? DELETED_TEXT : null,
+    blog: h.config.hosted!.blogDir !== null,
     contact: h.config.hosted!.contact,
     repository: REPOSITORY_URL,
   };

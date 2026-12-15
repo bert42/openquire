@@ -8,6 +8,7 @@
 
 <svelte:head>
 	<title>Privacy notice · OpenQuire</title>
+	<link rel="canonical" href="{data.origin}/privacy" />
 </svelte:head>
 
-<LegalPage html={data.html} signedIn={data.signedIn} contact={data.contact} repository={data.repository} />
+<LegalPage html={data.html} signedIn={data.signedIn} blog={data.blog} contact={data.contact} repository={data.repository} />
