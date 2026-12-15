@@ -91,10 +91,20 @@ test.describe('hosted mode: two accounts in a browser', () => {
     expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
   }
 
-  /** Makes a story from the New story form and returns to its page. */
-  async function createStory(page: Page, title: string): Promise<void> {
+  /**
+   * Makes a story from the New story form and returns to its page.
+   * @param page the browser page
+   * @param title the story's title
+   * @param newCharacter a name to add to the cast as a new character, if any
+   */
+  async function createStory(page: Page, title: string, newCharacter?: string): Promise<void> {
     await open(page, '/stories/new');
     await page.getByLabel('Title', { exact: true }).fill(title);
+    if (newCharacter) {
+      await page.getByRole('button', { name: '+ New character' }).click();
+      await page.getByLabel('New character name').fill(newCharacter);
+      await page.getByLabel('New character name').press('Enter');
+    }
     await page.getByRole('button', { name: 'Create story' }).click();
     await expect(page).toHaveURL(/\/stories\/\d+$/);
     await page.waitForLoadState('networkidle');
@@ -458,13 +468,43 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(notice.getByRole('link', { name: 'Add a connection' })).toHaveAttribute('href', '/settings/connections');
   });
 
+  test('on the trial, a story with nothing in it is refused before the free answer is spent', async () => {
+    await createStory(pc, "C's story");
+    await expect(pc.locator('[data-no-cast]')).toHaveText('No cast yet: add a character so the writer knows who this story is about');
+    await pc.locator('#brainstorm-question').fill('get ideas based on the title and character');
+    await pc.locator('#ask-btn').click();
+    const ask = pc.locator('#brainstorm .error-slot');
+    await expect(ask).toContainText('Add a character or a premise first, so your free answer has something to work with.');
+    await expect(ask.getByRole('link', { name: 'add a character' })).toHaveAttribute('href', /^\/stories\/\d+\/cast\?add=1$/);
+    await open(pc, '/settings/writer');
+    await expect(pc.getByTestId('trial-notice')).toContainText('Left: 1 brainstorm answer and 1 chapter.');
+  });
+
   test('on the trial: one Ask, one Generate, then each is refused with its sentence and link; Check needs a key', async () => {
     const connections = { name: 'add a connection', href: '/settings/connections' };
-    await createStory(pc, "C's story");
-    await pc.locator('#brainstorm-question').fill('What happens at the lighthouse next?');
+    // the first run as a new user walks it: a starter, the confirmation, Start a story with her
+    await open(pc, '/characters');
+    const starter = pc.locator('#starters [data-starter]:not([data-added]):not([data-locked])').first();
+    const name = (await starter.locator('.starter-name').textContent())!.trim();
+    await starter.getByRole('button', { name: 'Add to my characters' }).click();
+    const added = pc.locator('#added-callout');
+    await expect(added).toContainText(`${name} is in your characters now.`);
+    await added.getByRole('link', { name: `Start a story with ${name}` }).click();
+    await expect(pc.locator('.who-chip', { hasText: name }).locator('input')).toBeChecked();
+    await pc.getByLabel('Title', { exact: true }).fill('The first exile');
+    await pc.getByRole('button', { name: 'Create story' }).click();
+    await expect(pc).toHaveURL(/\/stories\/\d+$/);
+    await pc.waitForLoadState('networkidle');
+    await expect(pc.locator('#context-strip [data-row="cast"]')).toContainText(name);
+    await pc.locator('#brainstorm-question').fill('get ideas based on the title and character');
     await pc.locator('#ask-btn').click();
     await expect(pc.locator('#brainstorm-answer[data-answer]')).toBeVisible({ timeout: 20_000 });
     await expect(pc.locator('#ask-btn')).toHaveText('Ask');
+    // what the trial's model was sent holds the title and the character
+    await pc.locator('#brainstorm-answer').getByRole('link', { name: 'what was sent' }).click();
+    const system = pc.locator('#brainstorm-answer .sent-view [data-role="system"]').first();
+    await expect(system).toContainText('Story title: The first exile');
+    await expect(system).toContainText(`### ${name}`);
 
     await pc.locator('#brainstorm-question').fill('And after that?');
     await pc.locator('#ask-btn').click();
@@ -539,7 +579,8 @@ test.describe('hosted mode: two accounts in a browser', () => {
     const pd = await ctx.newPage();
     try {
       await signIn(pd, D_MAIL);
-      await createStory(pd, "D's story");
+      // someone in the cast, so the trial has something to work with
+      await createStory(pd, "D's story", 'Mara');
       await pd.locator('#brainstorm-question').fill('Who keeps the lighthouse?');
       await pd.locator('#ask-btn').click();
       await expect(pd.locator('#brainstorm-answer[data-answer]')).toBeVisible({ timeout: 20_000 });

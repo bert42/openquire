@@ -122,6 +122,17 @@ test.describe('the getting-started guide', () => {
     await expect(starters).toHaveJSProperty('open', true);
     await starters.locator('[data-starter]').first().getByRole('button', { name: 'Add to my characters' }).click();
     await expect(page.locator('.character-card')).toHaveCount(1);
+    // the confirmation names her where the Add was pressed, and leads on to a story; it stays until dismissed
+    const added = page.locator('#added-callout');
+    await expect(added).toBeVisible();
+    await expect(added.getByRole('link', { name: /^Start a story with / })).toBeVisible();
+    await page.waitForTimeout(6000);
+    await expect(added).toBeVisible();
+    await added.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(added).toHaveCount(0);
+    // the next step of the guide shows on the page
+    await expect(page.locator('#guide-next')).toContainText('Next: Create a story');
+    await expect(page.locator('#guide-next').getByRole('link', { name: 'Create a story' })).toHaveAttribute('href', '/stories/new?guide=story');
     await open(page, '/');
     await expect(card(page)).toContainText('2 of 7');
     await expect(step(page, 'character')).toHaveAttribute('data-done', '');
@@ -178,14 +189,41 @@ test.describe('the getting-started guide', () => {
     await expect(step(page, 'models')).toHaveAttribute('data-done', '');
     await expect(step(page, 'story')).toHaveAttribute('data-next', '');
 
-    // a story from the New story form
+    // Show me rings the New story form
     await card(page).getByRole('link', { name: 'Show me' }).click();
     await expect(page).toHaveURL(/\/stories\/new\?guide=story$/);
     await expect(page.locator('[data-guide="story"]')).toHaveAttribute('data-guide-active', '');
+
+    // the way a new user goes: add a starter, the confirmation, Start a story with her
+    await open(page, '/characters');
+    const starter = page.locator('#starters [data-starter]:not([data-added])').first();
+    const name = (await starter.locator('.starter-name').textContent())!.trim();
+    await starter.getByRole('button', { name: 'Add to my characters' }).click();
+    const added = page.locator('#added-callout');
+    await expect(added).toContainText(`${name} is in your characters now.`);
+    await added.getByRole('link', { name: `Start a story with ${name}` }).click();
+    await expect(page).toHaveURL(/\/stories\/new\?cast=\d+$/);
+    await expect(page.locator('.who-chip', { hasText: name }).locator('input')).toBeChecked();
+    await expect(page.locator('.who-chip input:checked')).toHaveCount(1);
     await page.getByLabel('Title', { exact: true }).fill('The Guide Walk');
     await page.getByRole('button', { name: 'Create story' }).click();
     await expect(page).toHaveURL(/\/stories\/\d+$/);
     await page.waitForLoadState('networkidle');
+    await expect(page.locator('#context-strip [data-row="cast"]')).toContainText(name);
+    await expect(page.locator('[data-no-cast]')).toHaveCount(0);
+    // the strip points at the next step on this page
+    await expect(page.locator('#guide-next')).toContainText('Next: Generate a chapter');
+    await page.locator('#guide-next').getByRole('link', { name: 'Show me' }).click();
+    await expect(page.locator('[data-guide="generate"]')).toHaveAttribute('data-guide-active', '');
+
+    // a brainstorm question: the writer is sent the title and the character
+    await page.locator('#brainstorm-question').fill('Get ideas based on the title and character.');
+    await page.locator('#ask-btn').click();
+    await expect(page.locator('#brainstorm-answer[data-answer] .answer-text')).toBeVisible({ timeout: 30_000 });
+    await page.locator('#brainstorm-answer').getByRole('link', { name: 'what was sent' }).click();
+    const system = page.locator('#brainstorm-answer .sent-view [data-role="system"]').first();
+    await expect(system).toContainText('Story title: The Guide Walk');
+    await expect(system).toContainText(`### ${name}`);
 
     // a generated draft
     await page.locator('#guide').fill('Write the first chapter.');
@@ -201,6 +239,7 @@ test.describe('the getting-started guide', () => {
     await expect(page).toHaveURL(/\/stories\/\d+\?guide=edit$/);
     await expect(page.locator('#draft-block')).toHaveAttribute('data-guide-active', '');
     await expect(page.locator('#guide-hint')).toBeVisible();
+    await expect(page.locator('#guide-next')).toContainText('Next: Edit it');
 
     // Accept without editing
     await page.locator('#draft-block').getByRole('button', { name: /Accept as chapter/ }).click();
