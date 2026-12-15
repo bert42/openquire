@@ -85,7 +85,7 @@ export const actions: Actions = {
     throw redirect(303, `/characters/new?draft=${result.draftId}`);
   },
 
-  /** Creates the character from the edited sheet (or from a blank name) and opens her sheet. */
+  /** Creates the character from the edited sheet (or from a blank name) and opens her sheet, with the added confirmation. */
   create: async ({ request, locals }) => {
     const form = await request.formData();
     const draftId = intOf(form, 'draftId');
@@ -93,10 +93,10 @@ export const actions: Actions = {
     try {
       if (draftId !== null) {
         const id = await runtime().data.builder.createFromDraft(locals.ownerId, draftId, sheetOf(form));
-        throw redirect(303, `/characters/${id}`);
+        throw redirect(303, `/characters/${id}?added=1`);
       }
       const id = await runtime().data.characters.create(locals.ownerId, name);
-      throw redirect(303, `/characters/${id}`);
+      throw redirect(303, `/characters/${id}?added=1`);
     } catch (e) {
       return refuse(e, 'create', { name });
     }

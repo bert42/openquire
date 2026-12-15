@@ -74,6 +74,35 @@ function hrefOf(progress: GuideProgress, key: GuideStepKey): string {
   }
 }
 
+/** Where a next-step strip is shown: the Characters page, or one story's workspace. */
+export type StripPlace = { page: 'characters' } | { page: 'story'; storyId: number };
+
+/** What a next-step strip shows: the step, its label and hint, where its button goes and the button's words. */
+export type StripStep = { key: GuideStepKey; label: string; hint: string; href: string; action: string };
+
+/**
+ * The step a page's slim strip points at while the guide is unfinished, or null when the strip has nothing to say there.
+ * On the Characters page: creating a story, once a character exists and no story does. On a story: generate, edit and
+ * save in turn (edit is skipped once a chapter is saved), ringed on this story's own page.
+ * @param progress the guide's progress
+ * @param place the page asking
+ */
+export function pageStep(progress: GuideProgress, place: StripPlace): StripStep | null {
+  if (progress.finished) return null;
+  const step = (key: GuideStepKey) => GUIDE_STEPS.find((s) => s.key === key)!;
+  if (place.page === 'characters') {
+    if (!isDone(progress, 'character') || isDone(progress, 'story')) return null;
+    const s = step('story');
+    return { key: s.key, label: s.label, hint: s.hint, href: '/stories/new?guide=story', action: 'Create a story' };
+  }
+  if (!isDone(progress, 'story')) return null;
+  const saved = isDone(progress, 'save');
+  const open = (['generate', 'edit', 'save'] as const).find((k) => !isDone(progress, k) && !(k === 'edit' && saved));
+  if (!open) return null;
+  const s = step(open);
+  return { key: s.key, label: s.label, hint: s.hint, href: `/stories/${place.storyId}?guide=${s.key}`, action: 'Show me' };
+}
+
 /** Whether the card was hidden in this browser; false when nothing is stored or storage is unavailable. */
 export function guideHidden(): boolean {
   try {

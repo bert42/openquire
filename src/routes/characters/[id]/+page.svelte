@@ -4,6 +4,7 @@
 	import Shell from '#lib/components/Shell.svelte';
 	import * as Card from '#lib/components/ui/card/index';
 	import CharacterSheet from '#lib/components/characters/CharacterSheet.svelte';
+	import AddedCallout from '#lib/components/characters/AddedCallout.svelte';
 	import ExpansionPanel from '#lib/components/characters/ExpansionPanel.svelte';
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
@@ -17,6 +18,8 @@
 	let followed = $state<number | null>(null);
 	let refreshing = $state(false);
 	let note = $state('');
+	/** The confirmation of a character just created or imported; it stays until dismissed. */
+	let showAdded = $state(untrack(() => data.added));
 	const draft = $derived(data.expansion?.draft ?? null);
 	const live = $derived(draft?.status === 'running' || stream.live || refreshing);
 	const expandError = $derived(form?.scope !== 'picture' && typeof form?.error === 'string' ? form.error : null);
@@ -59,6 +62,9 @@
 	{#snippet center()}
 		<div class="mx-auto grid max-w-2xl gap-4">
 			<h1 class="font-story text-2xl font-semibold" data-sheet-name>{data.character.name}</h1>
+			{#if showAdded}
+				<AddedCallout id={data.character.id} name={data.character.name} anotherHref="/characters" ondismiss={() => (showAdded = false)} />
+			{/if}
 			{#if data.dropped}
 				<p class="dropped-prompt" role="status">This card had its own system prompt. It was not imported: the writer's prompt belongs to the story now.</p>
 			{/if}

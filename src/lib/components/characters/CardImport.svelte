@@ -32,7 +32,7 @@
 		if (picture) formData.set('picture', picture, 'picture.webp');
 		return async ({ result }: { result: any }) => {
 			if (result.type === 'success' && result.data?.id) {
-				await goto(`/characters/${result.data.id}${result.data.droppedSystemPrompt ? '?dropped=1' : ''}`);
+				await goto(`/characters/${result.data.id}?added=1${result.data.droppedSystemPrompt ? '&dropped=1' : ''}`);
 				return;
 			}
 			error = (result.type === 'failure' && result.data?.error) || 'Could not import the card.';

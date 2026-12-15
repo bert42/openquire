@@ -4,6 +4,8 @@
 	import CardImport from '#lib/components/characters/CardImport.svelte';
 	import StarterCard from '#lib/components/characters/StarterCard.svelte';
 	import StarterDialog from '#lib/components/characters/StarterDialog.svelte';
+	import AddedCallout from '#lib/components/characters/AddedCallout.svelte';
+	import NextStep from '#lib/components/guide/NextStep.svelte';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -15,6 +17,23 @@
 
 	const bands = $derived([...new Set(data.starters.map((s) => s.band))]);
 	const failed = $derived((form ?? null) as { error?: string; starter?: string; scope?: string; name?: string } | null);
+
+	/**
+	 * The character a starter Add has just put in the library: the confirmation stays (docked at the bottom of the
+	 * window, or in the detail window when the Add was made there) until dismissed or the page is left.
+	 */
+	let added = $state<{ id: number; name: string } | null>(null);
+	$effect(() => {
+		const f = form as { character?: { id: number; name: string } } | null | undefined;
+		if (f?.character) added = f.character;
+	});
+
+	/** Add another: the confirmation goes, the detail window closes and the starters stay open where they are. */
+	function addAnother(): void {
+		added = null;
+		detailOpen = false;
+		startersOpen = true;
+	}
 
 	/** The words the library uses for a draft's state. */
 	const DRAFT_STATUS: Record<string, string> = {
@@ -73,6 +92,7 @@
 					<a class="tag-filter" href="/characters">showing: {data.tag} ×</a>
 				{/if}
 			</div>
+			<NextStep progress={data.guide} place={{ page: 'characters' }} />
 			{#if data.characters.length === 0 && !data.tag}
 				<p class="muted">No characters yet. Create the first one.</p>
 			{:else if data.characters.length === 0}
@@ -116,10 +136,15 @@
 				<StarterDialog
 					starter={detail}
 					open={detailOpen}
+					added={added && detail?.added ? added : null}
+					onanother={addAnother}
 					error={detail && failed?.starter === detail.slug ? (failed.error ?? null) : null}
 					onclose={() => (detailOpen = false)}
 					onclosed={focusOpener}
 				/>
+			{/if}
+			{#if added && !detailOpen}
+				<div class="added-dock"><AddedCallout id={added.id} name={added.name} onanother={addAnother} ondismiss={() => (added = null)} /></div>
 			{/if}
 		</section>
 	{/snippet}
@@ -193,6 +218,19 @@
 		display: grid;
 		gap: 1rem;
 		grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+	}
+	/* in view wherever the page is scrolled, so the confirmation is where the Add was pressed; nothing scrolls */
+	.added-dock {
+		position: fixed;
+		bottom: 1rem;
+		left: 50%;
+		z-index: 50;
+		width: max-content;
+		max-width: calc(100vw - 2rem);
+		transform: translateX(-50%);
+		border-radius: var(--radius);
+		background: var(--card);
+		box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
 	}
 	.tag-filter {
 		color: var(--brand);

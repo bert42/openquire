@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import * as Dialog from '#lib/components/ui/dialog/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
+	import AddedCallout from './AddedCallout.svelte';
 	import type { StarterCard } from '#lib/server/data';
 
 	/**
@@ -9,15 +10,26 @@
 	 * a narrow screen) the name, band, rating, tags, the full Personality, Looks and Voice, the sample as a quotation, and
 	 * the card's Add action. It stays open after an Add and shows the added state; error is the refusal of that Add.
 	 * Esc, a click outside and Close call onclose; once it has gone, onclosed (the page returns focus to the card).
-	 * starter stays set while it closes, so the content does not vanish during the fade-out.
+	 * starter stays set while it closes, so the content does not vanish during the fade-out. added is the character an
+	 * Add has just made from it: the window then shows the confirmation with Start a story and Add another (onanother).
 	 */
 	let {
 		starter,
 		open,
 		error = null,
+		added = null,
+		onanother,
 		onclose,
 		onclosed
-	}: { starter: StarterCard | null; open: boolean; error?: string | null; onclose: () => void; onclosed: () => void } = $props();
+	}: {
+		starter: StarterCard | null;
+		open: boolean;
+		error?: string | null;
+		added?: { id: number; name: string } | null;
+		onanother?: () => void;
+		onclose: () => void;
+		onclosed: () => void;
+	} = $props();
 
 	/**
 	 * Any dismissal (Esc, a click outside, Close) closes the window.
@@ -57,7 +69,9 @@
 					<h3 class="detail-heading">In a story</h3>
 					<blockquote class="detail-sample font-story">{starter.sample}</blockquote>
 					<div class="detail-action">
-						{#if starter.added}
+						{#if starter.added && added && added.name === starter.name}
+							<AddedCallout id={added.id} name={added.name} onanother={() => onanother?.()} />
+						{:else if starter.added}
 							<span class="detail-added">✓ among your characters</span>
 						{:else}
 							<form method="POST" action="?/addStarter" use:enhance class="contents">

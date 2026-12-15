@@ -22,7 +22,8 @@ export const load: PageServerLoad = async ({ params, locals, depends, url }) => 
   // the offer after Accept: ?offer=<chapterId>, shown only when it can run
   const from = Number(url.searchParams.get('offer'));
   const offer = Number.isInteger(from) && from > 0 ? await data.notes.offer(locals.ownerId, wb.story.id, from) : null;
-  return { wb, offer };
+  // the guide's progress, for the next-step strip
+  return { wb, offer, guide: await data.guide.progress(locals.ownerId) };
 };
 
 export const actions: Actions = {

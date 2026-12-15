@@ -11,6 +11,7 @@
 	import BrainstormBlock from '#lib/components/workbench/BrainstormBlock.svelte';
 	import GuideBlock from '#lib/components/workbench/GuideBlock.svelte';
 	import PlannedLine from '#lib/components/workbench/PlannedLine.svelte';
+	import NextStep from '#lib/components/guide/NextStep.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -59,6 +60,7 @@
 				{#if data.offer}
 					<NotesOffer storyId={wb.story.id} chapterId={data.offer.chapterId} number={data.offer.number} />
 				{/if}
+				<NextStep progress={data.guide} place={{ page: 'story', storyId: wb.story.id }} />
 				<div class="page-head">
 					<h1>{wb.story.title}</h1>
 					<Button variant="ghost" size="sm" href="/stories/{wb.story.id}/settings" title="Title, kicker, byline, lede, generate instruction">⚙ Story settings</Button>

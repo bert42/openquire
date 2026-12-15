@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { GUIDE_STEPS, nextStep, showMeHref } from '#lib/client/guide';
+import { GUIDE_STEPS, nextStep, pageStep, showMeHref } from '#lib/client/guide';
 import type { GuideProgress, GuideStepKey } from '#lib/server/data';
 
 const KEYS: GuideStepKey[] = ['connection', 'models', 'character', 'story', 'generate', 'edit', 'save'];
@@ -76,4 +76,24 @@ test('a finished progress still gives every step a page', () => {
   expect(nextStep(p)).toBeNull();
   expect(showMeHref(p, 'models')).toBe('/settings/editor?guide=models');
   expect(showMeHref(p, 'save')).toBe('/stories/7?guide=save');
+});
+
+test('pageStep on the Characters page: create a story once a character exists and no story does', () => {
+  const where = { page: 'characters' } as const;
+  expect(pageStep(made([]), where)).toBeNull();
+  expect(pageStep(made(['connection', 'models']), where)).toBeNull();
+  // the earlier steps need not be done: a character and no story is enough
+  expect(pageStep(made(['character']), where)).toEqual({ key: 'story', label: 'Create a story', hint: GUIDE_STEPS[3]!.hint, href: '/stories/new?guide=story', action: 'Create a story' });
+  expect(pageStep(made(['connection', 'models', 'character', 'story']), where)).toBeNull();
+});
+
+test('pageStep on a story: generate, edit, save in turn, pointing at this story; nothing once finished', () => {
+  const where = { page: 'story', storyId: 3 } as const;
+  const base: GuideStepKey[] = ['connection', 'models', 'character', 'story'];
+  expect(pageStep(made(['connection']), where)).toBeNull();
+  expect(pageStep(made(base), where)).toMatchObject({ key: 'generate', label: 'Generate a chapter', href: '/stories/3?guide=generate', action: 'Show me' });
+  expect(pageStep(made([...base, 'generate']), where)).toMatchObject({ key: 'edit', href: '/stories/3?guide=edit' });
+  expect(pageStep(made([...base, 'generate', 'edit']), where)).toMatchObject({ key: 'save', href: '/stories/3?guide=save' });
+  expect(pageStep(made([...base, 'generate', 'save']), where)).toBeNull();
+  expect(pageStep(made(KEYS), where)).toBeNull();
 });
