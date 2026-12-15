@@ -149,6 +149,20 @@ test('a mail arrives over STARTTLS and login with the right From, To, Reply-To, 
   expect(m.data.split('\r\n\r\n').slice(1).join('\r\n\r\n')).toContain('Open this link to sign in.');
 });
 
+test('a mail with an HTML part arrives as multipart/alternative with both parts, text first', async () => {
+  const { port, seen } = await smtpServer({ login: { user: 'mailer', pass: PASSWORD } });
+  await sendMail(smtpConfig(port), { ...MAIL, html: '<p>Open <a href="https://openquire.test/auth/x">this link</a> to sign in.</p>' }, TRUST);
+  expect(seen.mails.length).toBe(1);
+  const data = seen.mails[0]!.data;
+  expect(header(data, 'Content-Type')).toMatch(/^multipart\/alternative;/);
+  const plain = data.indexOf('Content-Type: text/plain');
+  const html = data.indexOf('Content-Type: text/html');
+  expect(plain).toBeGreaterThan(0);
+  expect(html).toBeGreaterThan(plain);
+  expect(data).toContain('Open this link to sign in.');
+  expect(data).toContain('href=3D"https://openquire.test/auth/x"');
+});
+
 test('port 465 means TLS from the start', async () => {
   const { port, seen } = await smtpServer({ implicitTls: true });
   await sendMail(smtpConfig(port), MAIL, { ...TRUST, implicitTls: true });

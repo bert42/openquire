@@ -115,13 +115,13 @@ the link stays unused and the sign-in page says "Too many new accounts from your
 Traefik appends the Cloudflare edge, Cloudflare the visitor); entries further left are ignored, and too few entries mean
 the socket address. `addressGroup` is the IPv4 /24 or IPv6 /64.
 
-`sendMail(config, { to, subject, text })` sends one plain-text mail one of two ways, exactly one of which the config must name (the start stops
+`sendMail(config, { to, subject, text, html? })` sends one mail (the text part, plus an optional HTML part as multipart/alternative) one of two ways, exactly one of which the config must name (the start stops
 otherwise: "Hosted mode needs a way to send mail: set OPENQUIRE_SMTP_HOST (and OPENQUIRE_MAIL_FROM), or OPENQUIRE_MAIL_DIR for
 development, not both"):
 
-- `OPENQUIRE_MAIL_DIR` (development, tests): each mail is written as `<dir>/<timestamp>-<random>.json`.
+- `OPENQUIRE_MAIL_DIR` (development, tests): each mail is written as `<dir>/<timestamp>-<random>.json` (`to`, `subject`, `text` and, when it has one, `html`).
 - `OPENQUIRE_SMTP_HOST`: through nodemailer, one transport per process, reused. From is `OPENQUIRE_MAIL_FROM`, Reply-To the contact
-  address (`OPENQUIRE_CONTACT`), `Auto-Submitted: auto-generated`, plain text only. Port 465 means TLS from the start; every other
+  address (`OPENQUIRE_CONTACT`), `Auto-Submitted: auto-generated`. The sign-in mail (`signin-mail.ts`) carries both parts: its HTML is table-based with inline styles, 520 px wide, no images or external resources, every value escaped, and the link is the same URL as in the text. Port 465 means TLS from the start; every other
   port requires STARTTLS, and a server that does not offer it is refused before anything (the login included) is sent. The
   server's certificate is always checked. Connecting, the greeting and a silent socket each time out after 15 seconds. A
   failed send logs its cause (code and message; the password and login blanked out) and throws "The mail could not be sent",

@@ -5,8 +5,8 @@ import { createTransport, type Transporter } from 'nodemailer';
 import type SMTPTransport from 'nodemailer/lib/smtp-transport';
 import type { Config, SmtpConfig } from '../config';
 
-/** One plain-text mail. */
-export type Mail = { to: string; subject: string; text: string };
+/** One mail: the plain text, and optionally an HTML version of it (sent as multipart/alternative, text first). */
+export type Mail = { to: string; subject: string; text: string; html?: string };
 
 /** How long connecting, the server's greeting and a silent socket may take before a send fails: 15 seconds. */
 const SMTP_TIMEOUT_MS = 15_000;
@@ -50,8 +50,8 @@ export function smtpOptions(smtp: SmtpConfig, test?: MailTestOptions): SMTPTrans
 
 /**
  * Sends a mail. With SMTP configured it goes through nodemailer: From is OPENQUIRE_MAIL_FROM, Reply-To the contact
- * address, `Auto-Submitted: auto-generated`, plain text only. Otherwise it is written to
- * `<OPENQUIRE_MAIL_DIR>/<timestamp>-<random>.json` (for development and the browser tests). A failed SMTP send logs its
+ * address, `Auto-Submitted: auto-generated`, the text part and, when the mail has one, the HTML part (multipart/alternative). Otherwise it is written to
+ * `<OPENQUIRE_MAIL_DIR>/<timestamp>-<random>.json` with `to`, `subject`, `text` and, if any, `html` (for development and the browser tests). A failed SMTP send logs its
  * cause (never the credentials) and throws a plain error.
  * @param config the config; its hosted settings say how mail is sent
  * @param mail the mail
@@ -73,6 +73,7 @@ export async function sendMail(config: Config, mail: Mail, test?: MailTestOption
         replyTo: config.hosted!.contact,
         subject: mail.subject,
         text: mail.text,
+        ...(mail.html !== undefined ? { html: mail.html } : {}),
         headers: { 'Auto-Submitted': 'auto-generated' },
       });
     } catch (e) {
@@ -87,7 +88,7 @@ export async function sendMail(config: Config, mail: Mail, test?: MailTestOption
   if (!dir) throw new Error('Mail is not configured');
   await mkdir(dir, { recursive: true });
   const name = `${Date.now()}-${randomBytes(6).toString('hex')}.json`;
-  await writeFile(join(dir, name), JSON.stringify({ to: mail.to, subject: mail.subject, text: mail.text }, null, 2), { flag: 'wx' });
+  await writeFile(join(dir, name), JSON.stringify({ to: mail.to, subject: mail.subject, text: mail.text, ...(mail.html !== undefined ? { html: mail.html } : {}) }, null, 2), { flag: 'wx' });
 }
 
 /**

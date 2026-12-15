@@ -4,6 +4,7 @@ import { countLinks, countNewAccounts, dropLink, issueLink, linkState, normalise
 import { addressGroup, refusalGroup } from './address';
 import { makeThrottle, recordEvent } from './events';
 import { sendMail } from './mail';
+import { signinMail } from './signin-mail';
 import { isThrowaway } from './throwaway-domains';
 
 /** One signup-refused event per refusal group (IPv4 /24, IPv6 /48) and detail per minute, per accounts database. */
@@ -119,11 +120,7 @@ export async function requestLink(
   }
   const { token } = issueLink(accounts, email, now, group);
   try {
-    await sendMail(config, {
-      to: email,
-      subject: 'Your OpenQuire sign-in link',
-      text: `Open this link to sign in to OpenQuire:\n\n${config.hosted.origin}/auth/${token}\n\nIt works once and for 20 minutes. If you did not ask for it, ignore this mail.\n`,
-    });
+    await sendMail(config, signinMail({ email, link: `${config.hosted.origin}/auth/${token}`, origin: config.hosted.origin, contact: config.hosted.contact }));
   } catch (e) {
     // the link never went out: it must not count against the hourly limits
     dropLink(accounts, token);
