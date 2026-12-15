@@ -132,14 +132,14 @@
 	<div class="row" data-row="cast">
 		<span class="row-label">Cast</span>
 		<div class="chips">
-			{#if cast.length === 0}<span class="muted">no cast yet</span>{/if}
+			{#if cast.length === 0}<span class="no-cast" data-no-cast>No cast yet: add a character so the writer knows who this story is about</span>{/if}
 			{#each cast as m (m.characterId)}
 				<a class="cast-chip" href="/stories/{storyId}/cast?member={m.characterId}">
 					<span aria-hidden="true" class="cast-dot"><Portrait id={m.characterId} name={m.name} version={m.pictureVersion} size="xs" /></span>
 					<span>{m.name}</span>
 				</a>
 			{/each}
-			<a class="chip dashed" href="/stories/{storyId}/cast?add=1">+ add</a>
+			<a class="chip dashed" class:emphasis={cast.length === 0} href="/stories/{storyId}/cast?add=1">+ add</a>
 		</div>
 	</div>
 	<div class="row" data-row="sent">
@@ -215,6 +215,16 @@
 		border-style: dashed;
 		background: transparent;
 		color: var(--muted-foreground);
+	}
+	.no-cast {
+		font-size: 0.82rem;
+	}
+	.chip.dashed.emphasis {
+		border-style: solid;
+		border-color: var(--brand);
+		background: color-mix(in srgb, var(--brand) 12%, var(--card));
+		color: var(--brand);
+		font-weight: 600;
 	}
 	.cast-chip {
 		display: inline-flex;
