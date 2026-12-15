@@ -6,6 +6,10 @@ OpenQuire is a writing workbench that runs on your own machine. You plan a story
 
 ![The Workspace: a guide, Generate, and the draft under it](docs/screenshots/workspace.png)
 
+## Try it without installing
+
+<https://openquire.ai> is the same app, hosted. Sign in with an email address (a new address gets an account), and you get one brainstorm answer and one short chapter for free on our key. After that, add your own API key (OpenRouter, OpenAI or any compatible provider) and carry on. Stories there are private, but the operator may check stored content to keep illegal material out; see the [Terms](https://openquire.ai/terms) and the [Privacy notice](https://openquire.ai/privacy). For full privacy, install it locally as described below.
+
 ## What it does
 
 - **A character library.** Characters have a sheet (personality, looks, voice) and a portrait, and are shared between stories. Sixteen ready-made starter characters come with it; the writer can also draft a sheet from two sentences.

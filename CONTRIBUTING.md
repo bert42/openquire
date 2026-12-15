@@ -23,6 +23,8 @@ Built with Bun, SvelteKit 3 (Svelte 5, `@sveltejs/adapter-bun`), Vite 8, TypeScr
 
 `start` sets `HOST=127.0.0.1`, `PORT` from `OPENQUIRE_PORT` and `ORIGIN` to the same address. SvelteKit's built-in CSRF check (form posts) compares the request's `Origin` with `ORIGIN`, so pages opened on `127.0.0.1:<port>` pass it; `csrf.trustedOrigins` adds only `http://localhost:<port>` (see `vite.config.ts`), which the local-only guard also allows. That list is fixed at build time from `OPENQUIRE_PORT` (default 4317): `start` builds and serves with the same value, so set `OPENQUIRE_PORT` before `bun run start`, not only before `bun ./build`. `bun run dev` skips SvelteKit's check. On top of it, the guard in `src/hooks.server.ts` (`src/lib/server/guard.ts`) checks `Sec-Fetch-Site`, `Origin` and `Host` on every request, the JSON and beacon endpoints included.
 
+To run your own hosted copy (the multi-user site with sign-in by emailed link, as at <https://openquire.ai>), see `src/lib/server/hosted/README.md`: its configuration, the container image and the operator's duties.
+
 Request bodies up to 128 MiB are accepted (adapter-bun's default would be 512 KiB, too small for a chat export or an import); `BODY_SIZE_LIMIT` in the environment overrides it.
 
 ## Config (environment)
