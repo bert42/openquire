@@ -106,7 +106,7 @@ test('the rewrite request of a next-chapter draft: system, every chapter, then t
   const { db, threadId, draftId, requests } = setup();
   const marked = markRun(TEXT, 2, 2);
   const expected: ChatMessage[] = [
-    { role: 'system', content: 'You write as Mara for Sam.\n\n## Cast\n\n### Mara\nKeeper of the light.\n\n## Story notes\nFog season.' },
+    { role: 'system', content: 'You write as Mara for Sam.\n\nStory title: The Lighthouse\n\n## Cast\n\n### Mara\nKeeper of the light.\n\n## Story notes\nFog season.' },
     { role: 'assistant', content: 'Chapter one: the keeper has two lamps.' },
     { role: 'assistant', content: 'Chapter two: the gulls arrive.' },
     { role: 'user', content: filled(3, marked, 'Make it two gulls.') },
@@ -133,7 +133,7 @@ test('the rewrite request of a rework of chapter 2 of 3 sends only chapter 1', (
   const id = Number(db.query("INSERT INTO threads (story_id, kind, chapter_id) VALUES (?, 'rework', ?)").run(storyId, c2.id).lastInsertRowid);
   const ctx = rewriteContextFor(db, threads.get(db, id)!, 'MARKED', 'Shorter.', ENV);
   expect(ctx.messages).toEqual([
-    { role: 'system', content: 'You write as Mara for Sam.\n\n## Cast\n\n### Mara\nKeeper of the light.\n\n## Story notes\nFog season.' },
+    { role: 'system', content: 'You write as Mara for Sam.\n\nStory title: The Lighthouse\n\n## Cast\n\n### Mara\nKeeper of the light.\n\n## Story notes\nFog season.' },
     { role: 'assistant', content: 'Chapter one: the keeper has two lamps.' },
     { role: 'user', content: filled(2, 'MARKED', 'Shorter.') },
   ]);

@@ -124,7 +124,7 @@ test('a second Ask sends only the current question: no earlier question or answe
   expect(contents).not.toContain('FIRST-QUESTION');
   expect(contents).not.toContain('FIRST-ANSWER');
   expect(contents).not.toContain('R-SECRET');
-  expect(second.messages).toEqual([{ role: 'system', content: `${DEFAULT_WRITER_PROMPT}\n\n## Cast\n\n### Mara` }, { role: 'assistant', content: 'C1' }, { role: 'system', content: BI }, { role: 'user', content: 'second question' }]);
+  expect(second.messages).toEqual([{ role: 'system', content: `${DEFAULT_WRITER_PROMPT}\n\nStory title: T\n\n## Cast\n\n### Mara` }, { role: 'assistant', content: 'C1' }, { role: 'system', content: BI }, { role: 'user', content: 'second question' }]);
   // the "what was sent" view of the second answer shows no earlier Q&A either
   const view = JSON.stringify(requestView(s.db, generationId));
   expect(view).toContain('second question');

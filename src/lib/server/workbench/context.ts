@@ -3,6 +3,8 @@ import type { ChatMessage } from '../llm/client';
 
 /** Everything the workbench knows when it assembles a prompt for one generation. */
 export type ContextInput = {
+  /** The story's title: sent as one line after the writer prompt (storyTitleLine), unless blank or untitled. */
+  title: string;
   /** The story's effective writer prompt. */
   writerPrompt: string;
   /** What this story is: sent after the writer prompt and before the cast when not blank. */
@@ -51,6 +53,18 @@ export function fillNames(text: string, char: string, user: string): string {
   return text.replace(/\{\{(char|user)\}\}|<(bot|user)>/gi, (_m, a?: string, b?: string) => ((a ?? b)!.toLowerCase() === 'user' ? user : char));
 }
 
+/** Titles that mean the story has none yet. */
+const UNTITLED = /^untitled( story)?$/i;
+
+/**
+ * The line that tells the writer the story's title, or '' when the title is blank or still an untitled default.
+ * @param title the story's title as stored
+ */
+export function storyTitleLine(title: string): string {
+  const t = title.trim();
+  return t === '' || UNTITLED.test(t) ? '' : `Story title: ${t}`;
+}
+
 /**
  * Builds the exact message list sent to the model, per spec section 8.
  * Deterministic and free of I/O: the same input always yields the same messages.
@@ -64,6 +78,8 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
   const parts: string[] = [];
   const prompt = fill(input.writerPrompt).trim();
   if (prompt) parts.push(prompt);
+  const title = storyTitleLine(input.title);
+  if (title) parts.push(title);
   const premise = fill(input.premise).trim();
   if (premise) parts.push('## What this story is\n' + premise);
   const cast = castBlock(fillCastText(input.cast, fill)).trim();

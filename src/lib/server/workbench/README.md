@@ -8,9 +8,11 @@ built from.
   model run; such a version has no generation row, and Accept takes it as finished), Generate, draft selection and Revert, Accept, `setPlanChapter`/`draftFromPlanCard` (a planned card becomes the thread's guide and the thread writes that card), and `setPov` (follow the story, the narrator,
   or a cast member; refusals are 404 for an unknown or another owner's thread, 409 for an accepted or rework thread,
   400 for a character not in the cast). It also loads `workbenchState`, which carries the active thread's resolved
-  point of view (`thread.pov`) and what a Generate request sends (`sent`: the premise when set, chapters, notes, cast
+  point of view (`thread.pov`) and what a Generate request sends (`sent`: the title when it is sent, the premise when set, chapters, notes, cast
   and the point-of-view name).
 - `context.ts` is pure: `buildMessages` assembles the exact chat messages, `estimateTokens` and `budget` the meter. The
+  story's title goes in as one line `Story title: <title>` right after the writer prompt (`storyTitleLine`: not when
+  blank or `Untitled`), in every request kind. The
   premise goes into the system message as `## What this story is` after the writer prompt and before the cast; planned
   chapters go in as `## Planned ahead` after the notes, and only for a brainstorm or a plan ask (never a draft request
   or a rewrite).

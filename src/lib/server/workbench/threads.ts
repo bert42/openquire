@@ -173,6 +173,7 @@ function loadInput(db: Database, storyId: number, action: ActionRequest) {
         ? { kind: 'plan', instruction: action.instruction, request: action.request, chapterNumber: number }
         : { kind: 'generate', guide: action.guide, template: action.template, chapterNumber: number };
   const input: ContextInput = {
+    title: story.title,
     writerPrompt: settings.prompt,
     premise: story.premise,
     cast,
@@ -273,6 +274,7 @@ export function rewriteContextFor(
   const cast = castInputFor(db, thread.story_id, threadPov(db, thread).effectiveId);
   const before = chaptersBefore(db, thread);
   const input: ContextInput = {
+    title: story.title,
     writerPrompt: settings.prompt,
     premise: story.premise,
     cast,

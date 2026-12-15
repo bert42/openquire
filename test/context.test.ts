@@ -3,6 +3,7 @@ import { budget, buildMessages, estimateTokens, PLAN_REMINDER, REWRITE_TEMPLATE,
 
 const member = (over: Record<string, unknown> = {}) => ({ name: 'Mara', tags: [] as string[], personality: 'D', looks: '', voice: '', layer: '', ...over });
 const base = (over: Partial<ContextInput> = {}): ContextInput => ({
+  title: '',
   writerPrompt: 'SP',
   premise: '',
   cast: { members: [member()], povName: null },
@@ -150,6 +151,29 @@ test('the premise sits after the writer prompt and before the cast; blank adds n
   expect(generate[0]!.content).toContain('## What this story is\nA story of fog.');
   const rewrite = buildMessages(base({ premise: 'A story of fog.', action: { kind: 'rewrite', marked: 'M', instruction: 'I', chapterNumber: 2 } }));
   expect(rewrite[0]!.content).toContain('## What this story is\nA story of fog.');
+});
+
+test('the story title is a short line after the writer prompt, before the premise, in every kind of request', () => {
+  const kinds: ContextInput['action'][] = [
+    { kind: 'brainstorm', question: 'ideas?', draft: null, chapterNumber: 1 },
+    { kind: 'generate', guide: 'G', chapterNumber: 1, template: 'W {guide}' },
+    { kind: 'plan', instruction: 'PI', request: 'R', chapterNumber: 1 },
+    { kind: 'rewrite', marked: 'M', instruction: 'I', chapterNumber: 1 },
+  ];
+  for (const action of kinds) {
+    const m = buildMessages(base({ title: '  The first exile ', premise: 'Fog.', action }));
+    expect(m[0]!.content).toBe('SP\n\nStory title: The first exile\n\n## What this story is\nFog.\n\n## Cast\n\n### Mara\nD\n\n## Story notes\nN');
+  }
+  // with nothing else in the system message the title still goes
+  const alone = buildMessages(base({ title: 'Ash', writerPrompt: '', cast: { members: [], povName: null }, notes: '' }));
+  expect(alone[0]).toEqual({ role: 'system', content: 'Story title: Ash' });
+});
+
+test('a blank or untitled story title is not sent', () => {
+  for (const title of ['', '   ', 'Untitled', 'untitled story', ' Untitled Story ']) {
+    const m = buildMessages(base({ title }));
+    expect(m[0]!.content).not.toContain('Story title');
+  }
 });
 
 test('planned chapters follow the notes for a brainstorm, numbered on from the written chapters, and are absent from a generate and a rewrite', () => {

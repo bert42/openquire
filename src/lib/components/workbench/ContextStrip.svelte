@@ -45,7 +45,7 @@
 
 	const chaptersText = $derived(sent.chapters === 0 ? 'no chapters yet' : sent.chapters === 1 ? 'chapter 1' : `chapters 1–${sent.chapters}`);
 	const parts = $derived(
-		[sent.premise ? 'premise' : null, chaptersText, sent.notes ? 'notes' : null, sent.cast ? 'cast' : null, 'the guide', sent.povName ? `from ${sent.povName}'s point of view` : null].filter(
+		[sent.title ? 'title' : null, sent.premise ? 'premise' : null, chaptersText, sent.notes ? 'notes' : null, sent.cast ? 'cast' : null, 'the guide', sent.povName ? `from ${sent.povName}'s point of view` : null].filter(
 			(p): p is string => p !== null,
 		),
 	);

@@ -203,19 +203,38 @@ test('the meter estimates the real Generate request for the active thread and it
   db.close();
 });
 
+test('every writer request carries the story title; an untitled story sends none', () => {
+  const { db } = configuredDb();
+  const s = makeStory(db, ['Mara', 'Ben'], 'The first exile');
+  const title = `Story title: The first exile ${titleN}`;
+  for (const ctx of [
+    contextFor(db, s.storyId, { kind: 'generate', guide: 'G', template: 'Write {n}. {guide}' }, ENV),
+    contextFor(db, s.storyId, { kind: 'brainstorm', question: 'get ideas based on the title and character' }, ENV),
+    contextFor(db, s.storyId, { kind: 'plan', instruction: 'Plan.', request: 'Two chapters.' }, ENV),
+    rewriteContextFor(db, threads.get(db, s.thread.id)!, 'marked', 'change it', ENV),
+  ]) {
+    expect(systemOf(ctx.messages)).toContain(title);
+    expect(systemOf(ctx.messages)).toContain('### Mara');
+  }
+  stories.update(db, OWNER, s.storyId, { title: 'Untitled' });
+  expect(systemOf(contextFor(db, s.storyId, { kind: 'brainstorm', question: 'Q' }, ENV).messages)).not.toContain('Story title');
+  expect(workbenchState(db, OWNER, s.storyId)!.sent.title).toBe(false);
+  db.close();
+});
+
 test('the workbench state carries the thread point of view and what a request sends', () => {
   const { db } = configuredDb();
   const empty = stories.create(db, OWNER, { title: 'Empty story' });
-  expect(workbenchState(db, OWNER, empty)!.sent).toEqual({ premise: false, chapters: 0, notes: false, cast: false, povName: null });
+  expect(workbenchState(db, OWNER, empty)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: false, povName: null });
 
   const s = makeStory(db);
   stories.update(db, OWNER, s.storyId, { notes: '  \n ' });
-  expect(workbenchState(db, OWNER, s.storyId)!.sent).toEqual({ premise: false, chapters: 0, notes: false, cast: true, povName: null });
+  expect(workbenchState(db, OWNER, s.storyId)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: true, povName: null });
   stories.update(db, OWNER, s.storyId, { notes: 'Notes.' });
   chapters.add(db, s.storyId, 'Chapter one.', 'imported');
   cast.setPov(db, s.storyId, s.mara);
   const following = workbenchState(db, OWNER, s.storyId)!;
-  expect(following.sent).toEqual({ premise: false, chapters: 1, notes: true, cast: true, povName: 'Mara' });
+  expect(following.sent).toEqual({ title: true, premise: false, chapters: 1, notes: true, cast: true, povName: 'Mara' });
   expect(following.thread.pov).toEqual({ mode: 'story', characterId: null, effectiveId: s.mara });
   setPov(db, OWNER, s.thread.id, 'narrator');
   expect(workbenchState(db, OWNER, s.storyId)!.sent.povName).toBeNull();

@@ -32,7 +32,7 @@ function buildV8Db(baseUrl: string): Database {
   return db;
 }
 
-test('migration keeps the stored generate request byte for byte except ## Character becomes ## Cast with a member heading', async () => {
+test('migration keeps the stored generate request byte for byte except ## Character becomes ## Cast with a member heading, and the title line is added', async () => {
   const m = startMockOpenAI({ chat: () => ({ stream: [{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }] }) });
   stops.push(m.stop);
   const db = buildV8Db(m.url);
@@ -49,7 +49,7 @@ test('migration keeps the stored generate request byte for byte except ## Charac
   await new Promise<void>((resolve) => subscribe(db, generationId, { onDelta() {}, onEnd: () => resolve() }));
   // the request as the old code built it (a literal, from the same data)
   const oldSystem = 'You are the writer.\n\n## Character\nKeeper of the light.\n\n## Story notes\nN';
-  const newSystem = oldSystem.replace('## Character\nKeeper of the light.', '## Cast\n\n### Mara\nKeeper of the light.');
+  const newSystem = oldSystem.replace('## Character\nKeeper of the light.', 'Story title: The Ledger\n\n## Cast\n\n### Mara\nKeeper of the light.');
   const stored = JSON.parse(getGeneration(db, generationId)!.request_json!).messages;
   expect(stored).toEqual([
     { role: 'system', content: newSystem },

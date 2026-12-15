@@ -12,6 +12,7 @@ import { steps, tokenOf } from '../review/steps';
 import { acceptDraft, currentText, drafts, type DraftRow } from './drafts';
 import { latestGenerationFor, startGeneration, type GenerationRow, type GenerationStatus } from './generations';
 import { contextFor, meterFor, threads, type ThreadRow } from './threads';
+import { storyTitleLine } from './context';
 
 type Env = Record<string, string | undefined>;
 
@@ -52,8 +53,8 @@ export type WorkbenchState = {
   chapters: { id: number; position: number; title: string; latest: boolean; rework: boolean }[];
   meter: { estimate: number; limit: number | null; level: 'ok' | 'warn' | 'over' | 'none' };
   templateLacksGuide: boolean;
-  /** What a Generate request carries now: the premise, storyline chapters, notes, cast and point of view. */
-  sent: { premise: boolean; chapters: number; notes: boolean; cast: boolean; povName: string | null };
+  /** What a Generate request carries now: the title, the premise, storyline chapters, notes, cast and point of view. */
+  sent: { title: boolean; premise: boolean; chapters: number; notes: boolean; cast: boolean; povName: string | null };
   /** The plan as the Workspace shows it: the first planned chapter (null with none), and the card this thread used in its guide. */
   plan: { next: { id: number; number: number; title: string } | null; using: number | null };
 };
@@ -577,7 +578,7 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
     chapters: list.map((c) => ({ id: c.id, position: c.position, title: c.title, latest: c.id === latest, rework: reworking.has(c.id) })),
     meter: { estimate: b.estimate, limit: b.limit, level: meterLevel(b.estimate, b.limit) },
     templateLacksGuide: lacksGuide(story.generate_template),
-    sent: { premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName },
+    sent: { title: storyTitleLine(story.title) !== '', premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName },
     plan: { next: nextPlanned ? { id: nextPlanned.id, number: list.length + 1, title: nextPlanned.title } : null, using: thread.plan_chapter_id },
   };
 }
