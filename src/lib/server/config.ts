@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 import type { ReasoningEffort } from './llm/client';
 import { readMasterKey } from './policy/keys';
 
@@ -58,6 +58,8 @@ export interface HostedConfig {
   contact: string;
   /** Who runs this site (OPENQUIRE_OPERATOR and OPENQUIRE_OPERATOR_COUNTRY); named in the Terms and the Privacy notice. */
   operator: { name: string; country: string };
+  /** The folder of blog posts (OPENQUIRE_BLOG_DIR, `<slug>.md` and `images/`); null when the site has no blog. */
+  blogDir: string | null;
 }
 
 export interface Config {
@@ -144,7 +146,26 @@ function loadHosted(env: Record<string, string | undefined>): HostedConfig {
     contact: readContact(env),
     operator: { name: required(env, 'OPENQUIRE_OPERATOR', 'the name of the person or company running this site (it appears in the Terms and the Privacy notice)'), country: required(env, 'OPENQUIRE_OPERATOR_COUNTRY', 'the country the operator is in (it appears in the Terms and the Privacy notice)') },
     ...readMailWay(env),
+    blogDir: readBlogDir(env),
   };
+}
+
+/**
+ * Reads OPENQUIRE_BLOG_DIR, the folder the blog's posts are read from at request time.
+ * @param env environment variables
+ * @returns the trimmed path, or null when it is unset or blank (no blog)
+ * @throws Error naming the variable when it is set but not a directory this process can read
+ */
+function readBlogDir(env: Record<string, string | undefined>): string | null {
+  const dir = env.OPENQUIRE_BLOG_DIR?.trim();
+  if (!dir) return null;
+  try {
+    if (!statSync(dir).isDirectory()) throw new Error('not a directory');
+    accessSync(dir, constants.R_OK | constants.X_OK);
+  } catch {
+    throw new Error(`OPENQUIRE_BLOG_DIR must be a readable directory (got "${dir}")`);
+  }
+  return dir;
 }
 
 /**

@@ -47,14 +47,14 @@ test('hosted mode defaults', () => {
   const c = loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test', ...MK });
   expect(c.mode).toBe('hosted');
   expect(c.dbPath).toBe('');
-  expect(c.hosted).toEqual({ dataDir: '/d', origin: 'https://x.test', trustedHops: 2, mailDir: '/nonexistent/openquire-test-mail', smtp: null, turnstile: null, allowOutbound: [], connectionTestsPerHour: 10, limits: LIMITS, masterKey: MASTER, trial: null, contact: 'abuse@example.org', operator: { name: 'Test Operator', country: 'Testland' } });
+  expect(c.hosted).toEqual({ dataDir: '/d', origin: 'https://x.test', trustedHops: 2, mailDir: '/nonexistent/openquire-test-mail', smtp: null, turnstile: null, allowOutbound: [], connectionTestsPerHour: 10, limits: LIMITS, masterKey: MASTER, trial: null, contact: 'abuse@example.org', operator: { name: 'Test Operator', country: 'Testland' }, blogDir: null });
 });
 test('hosted mode reads hops, mail dir and turnstile', () => {
   const c = loadConfig({
     OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test',
     OPENQUIRE_TRUSTED_HOPS: '1', OPENQUIRE_TURNSTILE_SECRET: 's', OPENQUIRE_TURNSTILE_SITEKEY: 'k', ...MK, OPENQUIRE_MAIL_DIR: '/m',
   });
-  expect(c.hosted).toEqual({ dataDir: '/d', origin: 'https://x.test', trustedHops: 1, mailDir: '/m', smtp: null, turnstile: { secret: 's', sitekey: 'k' }, allowOutbound: [], connectionTestsPerHour: 10, limits: LIMITS, masterKey: MASTER, trial: null, contact: 'abuse@example.org', operator: { name: 'Test Operator', country: 'Testland' } });
+  expect(c.hosted).toEqual({ dataDir: '/d', origin: 'https://x.test', trustedHops: 1, mailDir: '/m', smtp: null, turnstile: { secret: 's', sitekey: 'k' }, allowOutbound: [], connectionTestsPerHour: 10, limits: LIMITS, masterKey: MASTER, trial: null, contact: 'abuse@example.org', operator: { name: 'Test Operator', country: 'Testland' }, blogDir: null });
   expect(() => loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test', OPENQUIRE_TRUSTED_HOPS: 'x' })).toThrow('OPENQUIRE_TRUSTED_HOPS');
   expect(() => loadConfig({ OPENQUIRE_MODE: 'weird', HOME: '/h' })).toThrow('OPENQUIRE_MODE');
 });
@@ -102,4 +102,18 @@ test('hosted SMTP: the password file is read and trimmed, and an empty one is re
   writeFileSync(join(dir, 'empty'), '\n');
   expect(loadConfig({ ...SMTP, OPENQUIRE_SMTP_USER: 'u', OPENQUIRE_SMTP_PASSWORD_FILE: join(dir, 'pw') }).hosted!.smtp!.password).toBe('s3cret');
   expect(() => loadConfig({ ...SMTP, OPENQUIRE_SMTP_USER: 'u', OPENQUIRE_SMTP_PASSWORD_FILE: join(dir, 'empty') })).toThrow('OPENQUIRE_SMTP_PASSWORD_FILE is empty');
+});
+
+test('hosted blog: unset means no blog; a readable directory is kept; anything else stops the start', () => {
+  const env = { OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test', ...MK };
+  expect(loadConfig(env).hosted?.blogDir).toBeNull();
+  expect(loadConfig({ ...env, OPENQUIRE_BLOG_DIR: '  ' }).hosted?.blogDir).toBeNull();
+  const dir = mkdtempSync(join(tmpdir(), 'oq-blogdir-'));
+  expect(loadConfig({ ...env, OPENQUIRE_BLOG_DIR: ` ${dir} ` }).hosted?.blogDir).toBe(dir);
+  expect(() => loadConfig({ ...env, OPENQUIRE_BLOG_DIR: join(dir, 'missing') })).toThrow(`OPENQUIRE_BLOG_DIR must be a readable directory (got "${join(dir, 'missing')}")`);
+  const notDir = join(dir, 'post.md');
+  writeFileSync(notDir, 'x');
+  expect(() => loadConfig({ ...env, OPENQUIRE_BLOG_DIR: notDir })).toThrow('OPENQUIRE_BLOG_DIR must be a readable directory');
+  // local mode ignores it
+  expect(loadConfig({ HOME: '/h', OPENQUIRE_BLOG_DIR: join(dir, 'missing') }).hosted).toBeNull();
 });

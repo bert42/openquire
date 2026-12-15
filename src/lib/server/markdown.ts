@@ -29,11 +29,43 @@ const md = new Marked({
   },
 });
 
+/** Options of renderMarkdown that only some callers use. */
+export type MarkdownOptions = {
+  /**
+   * Where an image's picture comes from: given the written address (already checked as safe), the src to use, or null to
+   * show the alt text instead. With it, images get `loading="lazy"`. Only the blog passes one.
+   */
+  image?: (href: string) => string | null;
+};
+
+/**
+ * A renderer like the default one whose images go through a resolver and load lazily.
+ * @param resolve the image resolver (see MarkdownOptions.image)
+ */
+function withImages(resolve: (href: string) => string | null): Marked {
+  return new Marked({
+    renderer: {
+      html: ({ text }) => escapeHtml(text),
+      link(token) {
+        return safeUrl(token.href) ? false : this.parser.parseInline(token.tokens);
+      },
+      image(token) {
+        const src = safeUrl(token.href) ? resolve(token.href) : null;
+        if (src === null) return escapeHtml(token.text);
+        const title = token.title ? ` title="${escapeHtml(token.title)}"` : '';
+        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(token.text)}"${title} loading="lazy">`;
+      },
+    },
+  });
+}
+
 /**
  * Renders Markdown to HTML. Raw HTML in the input is escaped, not rendered.
  * @param src Markdown source
+ * @param options an image resolver (the blog only); without one images render as before
  * @returns HTML string
  */
-export function renderMarkdown(src: string): string {
+export function renderMarkdown(src: string, options: MarkdownOptions = {}): string {
+  if (options.image) return withImages(options.image).parse(src, { async: false });
   return md.parse(src, { async: false });
 }

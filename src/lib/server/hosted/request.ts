@@ -55,21 +55,23 @@ function isAsset(path: string): boolean {
 
 /**
  * Whether a path is the sign-in page, a sign-in link or one of the public pages (the landing page, the Terms, the
- * Privacy notice): public (no runtime, no rate count), but its pages need to know who is signed in.
+ * Privacy notice, the blog's list and articles): public (no runtime, no rate count), but its pages need to know who is
+ * signed in.
  * @param path the request's pathname (SvelteKit has already removed a data request's suffix)
  */
 function isPublicPage(path: string): boolean {
-  return path === '/signin' || path.startsWith('/auth/') || path === '/welcome' || path === '/terms' || path === '/privacy';
+  return path === '/signin' || path.startsWith('/auth/') || path === '/welcome' || path === '/terms' || path === '/privacy' || path === '/blog' || path.startsWith('/blog/');
 }
 
 /**
- * Whether a request is for one of the landing page's pictures (`/landing/…`): fixed files, served like built assets
- * (reading only).
+ * Whether a request reads one of the public files: the landing page's pictures (`/landing/…`), the blog's pictures
+ * (`/blog/images/…`) and feed, and the sitemap. Served like built assets (reading only, no session lookup).
  * @param method the request's method
  * @param path the request's pathname
  */
-function isLandingPicture(method: string, path: string): boolean {
-  return (method === 'GET' || method === 'HEAD') && path.startsWith('/landing/');
+function isPublicFile(method: string, path: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  return path.startsWith('/landing/') || path.startsWith('/blog/images/') || path === '/blog/feed.xml' || path === '/sitemap.xml';
 }
 
 /** The most an anonymous request's body may have: the sign-in form is tiny. */
@@ -181,9 +183,9 @@ async function bodyTooLarge(request: Request, max: number): Promise<boolean> {
 /**
  * The hosted request path: `/health` (GET and HEAD only, else 405) resolves first, before the Host check, with no session,
  * runtime or rate count. Then the hosted guard (403 plain text on refusal). Built assets then resolve at once, without
- * touching the accounts database (the landing pictures, `/landing/…`, are served the same way). Everywhere else the
- * session cookie is looked up; the sign-in page, the sign-in links and the public pages (/welcome, /terms, /privacy)
- * resolve without a runtime and without counting against the rate. A suspended account may read the public pages too.
+ * touching the accounts database (the landing and blog pictures, the feed and the sitemap are served the same way).
+ * Everywhere else the session cookie is looked up; the sign-in page, the sign-in links and the public pages (/welcome,
+ * /terms, /privacy, /blog and its articles) resolve without a runtime and without counting against the rate. A suspended account may read the public pages too.
  * A suspended account keeps its session (`locals.account.suspended`) but may otherwise only use the account page, its
  * sign-out actions and the download: a page view elsewhere is sent to /account (303),
  * anything else answers 403 "This account is suspended.". The download (`/account/download`) never counts against
@@ -229,7 +231,7 @@ export function hostedHandle(h: Hosted): Handle {
     if (refusal) return new Response(refusal, { status: 403, headers: TEXT });
     const path = event.url.pathname;
     event.locals.ownerId = LOCAL_OWNER_ID;
-    if (isAsset(path) || isLandingPicture(event.request.method, path)) {
+    if (isAsset(path) || isPublicFile(event.request.method, path)) {
       event.locals.account = null;
       return resolve(event);
     }

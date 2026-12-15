@@ -11,7 +11,9 @@ import { startIdleSweep } from './runtimes';
 export { accountById, endAllSessions, endSession, linkState } from './accounts';
 export { DELETED_TEXT, deleteAccount, WRONG_ADDRESS_TEXT } from './delete';
 export { clientAddress } from './address';
+export { blogOf, type Post } from './blog';
 export { legalHtml, REPOSITORY_URL } from './legal';
+export { BLOG_DESCRIPTION, DEFAULT_SOCIAL_IMAGE, feedXml, jsonLdScript, postImageUrl, postJsonLd, robotsTxt, sitemapXml } from './seo';
 export { hostedHandle, SESSION_COOKIE, sessionCookie, type Hosted } from './request';
 export { finishSignIn, requestLink, TOO_MANY_NEW_ACCOUNTS } from './signin';
 

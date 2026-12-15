@@ -207,3 +207,30 @@ test('100 requests to /terms with a session count neither against the rate nor i
   expect(usageOf(accounts, a.id).today.requests).toBe(0);
   expect(accounts.query("SELECT COUNT(*) AS n FROM events").get()).toEqual({ n: 0 });
 });
+
+test('the blog pages resolve like the public pages (knowing who is signed in, a suspended account too); its files, the feed and the sitemap without a session lookup', async () => {
+  const { handle, accounts, dir } = setup();
+  const a = signIn(accounts, 'a@example.org');
+  accounts.query("UPDATE accounts SET status = 'suspended' WHERE id = ?").run(a.id);
+  for (const path of ['/blog', '/blog/some-post']) {
+    for (const cookie of [undefined, 'forged', a.session]) {
+      const ev = event(path, { session: cookie });
+      const res = (await run(handle, ev, async (e) => {
+        expect(context()).toBeUndefined();
+        return new Response('public ' + e.url.pathname);
+      })) as Response;
+      expect(await res.text()).toBe('public ' + path);
+      expect(ev.locals.account?.email ?? null).toBe(cookie === a.session ? 'a@example.org' : null);
+    }
+  }
+  for (const path of ['/blog/images/cast.png', '/blog/feed.xml', '/sitemap.xml', '/robots.txt']) {
+    const ev = event(path, { session: a.session, accept: '*/*' });
+    const res = (await run(handle, ev, async () => new Response('file'))) as Response;
+    expect(await res.text()).toBe('file');
+    expect(ev.locals.account).toBeNull();
+  }
+  expect(((await run(handle, event('/sitemap.xml', { method: 'POST' }), never)) as Response).status).toBe(401);
+  expect(await run(handle, event('/blogs'), never)).toEqual({ redirect: '/signin', status: 303 });
+  expect(existsSync(join(dir, 'users'))).toBe(false);
+  expect(usageOf(accounts, a.id).today.requests).toBe(0);
+});
