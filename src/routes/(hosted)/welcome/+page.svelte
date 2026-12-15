@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
-	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
+	import PublicNav from '#lib/components/hosted/PublicNav.svelte';
 	import PublicFooter from '#lib/components/hosted/PublicFooter.svelte';
 	import { tryLine } from '#lib/components/hosted/landing';
 	import { Button } from '#lib/components/ui/button/index';
@@ -38,9 +38,9 @@
 </svelte:head>
 
 <div class="landing">
-	<header class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-4">
-		<p class="flex items-center gap-2 font-story text-xl font-semibold text-brand"><Logo size={26} />OpenQuire</p>
-		<ThemeToggle />
+	<header class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-4">
+		<p class="flex items-center gap-2 font-story text-lg font-semibold text-brand sm:text-xl"><Logo size={26} />OpenQuire</p>
+		<PublicNav />
 	</header>
 
 	<main>

@@ -189,13 +189,35 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', `${BASE}/landing/workspace.png`);
     const abuse = page.getByRole('link', { name: 'Report abuse' });
     await expect(abuse).toHaveAttribute('href', 'mailto:abuse@example.org');
+    // the header offers both ways to the one sign-in form, on a phone too
+    const nav = page.getByRole('navigation', { name: 'Account' });
+    await expect(nav.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/signin');
+    await expect(nav.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/signin');
     // Try it leads to the sign-in page, which shows the agreement line and the footer
     await page.getByRole('link', { name: 'Try it' }).click();
     await expect(page).toHaveURL(`${BASE}/signin`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in or create an account' })).toBeVisible();
+    await expect(page.getByText('Enter your email address. We send you a link; if you are new, it creates your account.')).toBeVisible();
     await expect(page.getByText('By signing in you confirm that you are 18 or older and agree to the Terms and the Privacy notice.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Report abuse' })).toHaveAttribute('href', 'mailto:abuse@example.org');
     await page.locator('.agreement').getByRole('link', { name: 'Terms' }).click();
     await expect(page).toHaveURL(`${BASE}/terms`);
+    await ctx.close();
+  });
+
+  test('on the landing page the Sign in link and the Create account button each lead to /signin, in one row on a phone', async ({ browser }) => {
+    const ctx = await browser.newContext({ baseURL: BASE, viewport: { width: 390, height: 800 } });
+    const page = await ctx.newPage();
+    for (const name of ['Sign in', 'Create account']) {
+      await page.goto('/welcome');
+      const nav = page.getByRole('navigation', { name: 'Account' });
+      await expect(nav.getByRole('link', { name: 'Sign in' })).toBeVisible();
+      await expect(nav.getByRole('link', { name: 'Create account' })).toBeVisible();
+      const wide = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 0.5).map((e) => e.tagName + '.' + String(e.className).slice(0, 40) + ' ' + Math.round(e.getBoundingClientRect().right) + ' ' + window.innerWidth + ' ' + document.documentElement.scrollWidth));
+      expect(wide).toEqual([]);
+      await nav.getByRole('link', { name }).click();
+      await expect(page).toHaveURL(`${BASE}/signin`);
+    }
     await ctx.close();
   });
 
@@ -217,6 +239,8 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(page.locator('main table')).toBeVisible();
     // the table scrolls inside its own box; the page itself does not scroll sideways
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Create account' })).toBeVisible();
     await page.getByRole('link', { name: 'OpenQuire' }).click();
     await expect(page).toHaveURL(`${BASE}/welcome`);
     await ctx.close();
@@ -235,7 +259,9 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await open(pa, '/welcome');
     await expect(pa).toHaveURL(`${BASE}/`);
     await open(pa, '/terms');
-    await expect(pa.getByRole('link', { name: 'OpenQuire' })).toHaveAttribute('href', '/');
+    await expect(pa.getByRole('link', { name: 'OpenQuire', exact: true })).toHaveAttribute('href', '/');
+    await expect(pa.getByRole('link', { name: 'Open OpenQuire' })).toHaveAttribute('href', '/');
+    await expect(pa.getByRole('link', { name: 'Create account' })).toHaveCount(0);
     await open(pa, '/');
   });
 

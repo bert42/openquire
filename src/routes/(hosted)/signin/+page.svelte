@@ -22,7 +22,9 @@
 <div class="signin mx-auto grid max-w-md gap-6 px-4 py-16">
 	<p class="flex items-center justify-center gap-2 font-story text-2xl font-semibold text-brand"><Logo />OpenQuire</p>
 	<Card.Root size="sm">
-		<Card.Header><Card.Title role="heading" aria-level={1}>Sign in</Card.Title></Card.Header>
+		<Card.Header><Card.Title role="heading" aria-level={1}>Sign in or create an account</Card.Title>
+			<p class="text-sm text-muted-foreground">Enter your email address. We send you a link; if you are new, it creates your account.</p>
+		</Card.Header>
 		<Card.Content>
 			{#if form && 'sent' in form}
 				<Callout tone="success">Check your inbox. We sent a sign-in link to {form.sent}. It works once and for 20 minutes.</Callout>

@@ -1,11 +1,11 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
-	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import PublicFooter from './PublicFooter.svelte';
+	import PublicNav from './PublicNav.svelte';
 
 	/**
 	 * A legal text (Terms or Privacy notice) in a readable column: the logo linking to the landing page (or to the
-	 * Stories page when signed in), the rendered text and the footer. html must come from legalHtml on the server (raw
+	 * Stories page when signed in) with the sign-in links (or "Open OpenQuire") and the theme toggle, the rendered text and the footer. html must come from legalHtml on the server (raw
 	 * HTML and Markdown in the operator's values is already escaped there): this and the Markdown component are the app's
 	 * only {@html}.
 	 */
@@ -13,9 +13,9 @@
 </script>
 
 <div class="legal-page">
-	<header class="mx-auto flex max-w-3xl items-center justify-between gap-4 px-4 py-4">
-		<a class="flex items-center gap-2 font-story text-xl font-semibold text-brand no-underline" href={signedIn ? '/' : '/welcome'}><Logo />OpenQuire</a>
-		<ThemeToggle />
+	<header class="mx-auto flex max-w-3xl items-center justify-between gap-2 px-4 py-4">
+		<a class="flex items-center gap-2 font-story text-lg font-semibold text-brand no-underline sm:text-xl" href={signedIn ? '/' : '/welcome'}><Logo />OpenQuire</a>
+		<PublicNav {signedIn} />
 	</header>
 	<main class="legal mx-auto max-w-3xl px-4 pt-4 pb-16">{@html html}</main>
 	<PublicFooter {contact} {repository} />
