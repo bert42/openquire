@@ -13,11 +13,12 @@ WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 OPENQUIRE_PORT=3000
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
-COPY --from=build /app/build ./build
+COPY --from=build --chown=bun:bun /app/build ./build
 # the admin tool (bun run admin) runs from source
-COPY src ./src
-COPY scripts ./scripts
-COPY tsconfig.json ./
+COPY --chown=bun:bun src ./src
+COPY --chown=bun:bun scripts ./scripts
+# owned by the app user, so a build from a checkout with tight file modes still runs
+COPY --chown=bun:bun tsconfig.json ./
 USER bun
 EXPOSE 3000
 CMD ["bun", "./build"]
