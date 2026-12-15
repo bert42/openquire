@@ -33,6 +33,12 @@ test('the shipped set: sixteen, unique, complete, each with its picture file', (
   }
 });
 
+test('the ratings: eleven general (Chorus among them), five mature', () => {
+  expect(STARTERS.find((s) => s.slug === 'chorus')?.rating).toBe('general');
+  expect(STARTERS.filter((s) => s.rating === 'general')).toHaveLength(11);
+  expect(STARTERS.filter((s) => s.rating === 'mature')).toHaveLength(5);
+});
+
 test('every starter has a sample of 80 to 400 characters, shown in its detail window', () => {
   for (const s of STARTERS) {
     const length = typeof s.sample === 'string' ? s.sample.trim().length : 0;
