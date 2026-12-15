@@ -9,5 +9,5 @@
 <svelte:head><title>New story · OpenQuire</title></svelte:head>
 
 <Shell section="stories" page="New story">
-	{#snippet center()}<NewStoryCard title="New story" {form} library={data.library} />{/snippet}
+	{#snippet center()}<NewStoryCard title="New story" {form} library={data.library} preselected={data.preselected} />{/snippet}
 </Shell>

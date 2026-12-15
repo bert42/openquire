@@ -13,13 +13,13 @@
 	 * The new-story form in a centred card (the new-story page, mockup 4): Title, then "Who is in it?" with the library as
 	 * toggle chips (checkboxes named `characters`) and **+ New character**, which adds a named chip, selected
 	 * (checkboxes named `newCharacter`). It posts to the page's own `?/create` action; a refusal shows above the fields
-	 * and the title and the selection stay.
+	 * and the title and the selection stay. preselected (library ids, from `?cast=`) start picked.
 	 */
-	let { title, form, library }: { title: string; form: NewStoryForm | undefined; library: LibraryPick[] } = $props();
+	let { title, form, library, preselected = [] }: { title: string; form: NewStoryForm | undefined; library: LibraryPick[]; preselected?: number[] } = $props();
 
-	// Typed and picked values come back with a refusal; otherwise the title starts empty and nobody is picked.
+	// Typed and picked values come back with a refusal; otherwise the title starts empty and the preselected are picked.
 	let titleText = $state('');
-	let picked = $state<string[]>([]);
+	let picked = $state<string[]>(untrack(() => preselected.map(String)));
 	let newNames = $state<string[]>([]);
 	let newPicked = $state<string[]>([]);
 	$effect(() => {
