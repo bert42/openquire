@@ -1,5 +1,3 @@
-import type { Toast } from '#lib/client/toast';
-
 /*
  * What a form action answers, as both sides see it: the refusal `refuse` produces, the place on the page it belongs to
  * (its scope), and the notice a success shows. The server answers through #lib/server/respond, the browser reads the
@@ -29,7 +27,7 @@ export type Refusal<S extends string = Scope> = { error: string; field?: string;
 export type RefusalView = { error: string; link?: RefusalLink };
 
 /** The notice a successful action shows as a toast, under the one key `notice` of its answer. */
-export type Notice = Toast;
+export type Notice = { message: string; category: 'success' | 'error' | 'info' };
 
 /** A successful answer that carries a notice. */
 export type Noticed = { ok: true; notice: Notice };

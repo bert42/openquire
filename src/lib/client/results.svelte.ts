@@ -2,7 +2,11 @@ import type { ActionResult, SubmitFunction } from '$app/forms';
 import { isRefusal, type Notice, type Refusal } from '#lib/results/scopes';
 import { toast } from './toast';
 
-/** The notices already shown, so a notice seen by two readers (the button and the page) is shown once. */
+/**
+ * The notices already shown, so a notice seen by two readers (the button and the page) is shown once. This relies on
+ * SvelteKit handing both readers the same object (page.form and the form prop are both result.data, unproxied); if a
+ * later version wraps one of them, a notice would show twice.
+ */
 const shown = new WeakSet<object>();
 
 /**

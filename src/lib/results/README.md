@@ -26,8 +26,8 @@ runtime dependencies; the server answers through `#lib/server/respond`, the brow
 
 - Server: a `+page.server.ts` makes its refuse once, `const refuse = refuser<ReviewScope>();`, then answers
   `return refuse(e, 'bar')` (or `refuse(e, findingScope(id), extra)`). A scope of another page, or one spelled
-  wrong, does not compile. A refusal decided in the action itself is `refuse(new UserError(text, 400), scope)`, never a
-  hand-built `fail(...)`. A success with a toast answers `noticed(message, { scope, ... }, category?)`.
+  wrong, does not compile. On a page with scopes, a refusal decided in the action itself is `refuse(new UserError(text, 400), scope)`, not a
+  hand-built `fail(...)` (pages with one place to show a refusal still answer `failure` or `fail` without a scope). A success with a toast answers `noticed(message, { scope, ... }, category?)`.
 - Browser: a block that keeps its refusal in its own state (page.form is cleared by an invalidation running at the same
   time) uses `createRefusals<ReviewScope>()` and asks `refusals.for('bar')`; one that reads the applied form uses
   `refusalIn`. Where the page reads a success's scope from its typed `form` (`form?.scope === 'writer'`), SvelteKit's

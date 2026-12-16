@@ -1,5 +1,7 @@
+import type { Notice } from '#lib/results/scopes';
+
 /** One notification. */
-export type Toast = { message: string; category: 'success' | 'error' | 'info' };
+export type Toast = Notice;
 
 /** How long a toast stays on screen, in milliseconds. */
 export const TOAST_MS = 3000;
