@@ -7,7 +7,7 @@ export const GET: RequestHandler = () => {
   const h = hostedOr404();
   const blog = blogOf(h.config);
   if (!blog) error(404, 'Not Found');
-  return new Response(feedXml(h.config.hosted!.origin, blog.posts()), {
+  return new Response(feedXml(h.config.hosted.origin, blog.posts()), {
     headers: { 'content-type': 'application/rss+xml; charset=utf-8', 'cache-control': 'public, max-age=3600' },
   });
 };

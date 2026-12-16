@@ -1,23 +1,20 @@
 import { redirect } from '@sveltejs/kit';
 import type { Handle } from '@sveltejs/kit/hooks';
 import type { Database } from 'bun:sqlite';
-import type { Config } from '../config';
+import type { HostedModeConfig } from '../config';
 import type { Runtime } from '../runtime';
 import { checkHosted } from '../guard';
 import { LOCAL_OWNER_ID, withRuntime } from '../runtime';
 import { megabytes } from '../policy/limits';
 import { sessionAccount } from './accounts';
 import { blogHasPosts } from './blog';
+import { sessionToken, setSessionCookie } from './cookie';
 import { makeThrottle, recordEvent } from './events';
 import { makeRateLimiter } from './ratelimit';
 import { userRuntime } from './runtimes';
 import { countRequest, refreshUsage } from './usage';
 import { join } from 'node:path';
 
-/** The session cookie's name. */
-export const SESSION_COOKIE = 'oq_session';
-/** A session cookie lasts as long as a session: 30 days. */
-const SESSION_MAX_AGE_S = 30 * 86_400;
 /** Said (with a 429) to an account that makes too many requests in a minute. */
 export const SLOW_DOWN_TEXT = 'Slow down a little. Try again in a minute.';
 /** Said (with a 403) to a suspended account for anything but the account page, signing out and the download. */
@@ -34,45 +31,58 @@ const DOWNLOAD_PATH = '/account/download';
 export const BROKEN_TEXT = 'Your data could not be updated. We have been told and will fix it.';
 const TEXT = { 'content-type': 'text/plain; charset=utf-8' };
 
-/** What a hosted process holds: its config and the open accounts database. */
-export type Hosted = { config: Config; accounts: Database };
+/** What a hosted process holds: its config (known to be hosted) and the open accounts database. */
+export type Hosted = { config: HostedModeConfig; accounts: Database };
 
 /**
- * The session cookie's attributes: Path=/; HttpOnly; SameSite=Lax; Secure (left out only for an http:// origin), kept
- * 30 days.
- * @param config the hosted config
+ * How a public path is served:
+ * - `asset`: a built asset or a fixed file, for any method: no session lookup, no runtime.
+ * - `file`: a public file, for GET and HEAD only (any other method falls through to the entries after it): no session
+ *   lookup, no runtime.
+ * - `page`: a public page: the session is looked up (its pages need to know who is signed in), but no runtime, no rate
+ *   count, and a suspended account may use it too.
  */
-export function sessionCookie(config: Config): { path: string; httpOnly: true; sameSite: 'lax'; secure: boolean; maxAge: number } {
-  return { path: '/', httpOnly: true, sameSite: 'lax', secure: !config.hosted?.origin.startsWith('http://'), maxAge: SESSION_MAX_AGE_S };
-}
+export type PublicKind = 'asset' | 'file' | 'page';
+
+/** One public path: an exact path, or with `prefix` every path that starts with it. */
+export type PublicPath = { kind: PublicKind; path: string; prefix?: true };
 
 /**
- * Whether a path is a built asset or a fixed file: answered without a session lookup and without a runtime.
- * @param path the request's pathname
+ * Every public path of the hosted site, in the order they are tried. Anything not here needs a session. Adding a public
+ * page means adding it here; `test/hosted-paths.test.ts` checks this table against the folders under
+ * `src/routes/(hosted)/`.
  */
-function isAsset(path: string): boolean {
-  return path.startsWith('/_app/immutable/') || path === '/_app/version.json' || path === '/favicon.ico' || path === '/robots.txt';
-}
+export const PUBLIC_PATHS: readonly PublicPath[] = [
+  { kind: 'asset', path: '/_app/immutable/', prefix: true },
+  { kind: 'asset', path: '/_app/version.json' },
+  { kind: 'asset', path: '/favicon.ico' },
+  { kind: 'asset', path: '/robots.txt' },
+  { kind: 'file', path: '/landing/', prefix: true },
+  { kind: 'file', path: '/blog/images/', prefix: true },
+  { kind: 'file', path: '/blog/feed.xml' },
+  { kind: 'file', path: '/sitemap.xml' },
+  { kind: 'page', path: '/signin' },
+  { kind: 'page', path: '/auth/', prefix: true },
+  { kind: 'page', path: '/welcome' },
+  { kind: 'page', path: '/terms' },
+  { kind: 'page', path: '/privacy' },
+  { kind: 'page', path: '/blog' },
+  { kind: 'page', path: '/blog/', prefix: true },
+];
 
 /**
- * Whether a path is the sign-in page, a sign-in link or one of the public pages (the landing page, the Terms, the
- * Privacy notice, the blog's list and articles): public (no runtime, no rate count), but its pages need to know who is
- * signed in.
+ * How a request's path is served when it is public (the first entry of `PUBLIC_PATHS` that matches), or null when it
+ * needs a session.
+ * @param method the request's method (a `file` entry matches only GET and HEAD)
  * @param path the request's pathname (SvelteKit has already removed a data request's suffix)
  */
-function isPublicPage(path: string): boolean {
-  return path === '/signin' || path.startsWith('/auth/') || path === '/welcome' || path === '/terms' || path === '/privacy' || path === '/blog' || path.startsWith('/blog/');
-}
-
-/**
- * Whether a request reads one of the public files: the landing page's pictures (`/landing/…`), the blog's pictures
- * (`/blog/images/…`) and feed, and the sitemap. Served like built assets (reading only, no session lookup).
- * @param method the request's method
- * @param path the request's pathname
- */
-function isPublicFile(method: string, path: string): boolean {
-  if (method !== 'GET' && method !== 'HEAD') return false;
-  return path.startsWith('/landing/') || path.startsWith('/blog/images/') || path === '/blog/feed.xml' || path === '/sitemap.xml';
+export function publicKind(method: string, path: string): PublicKind | null {
+  const reads = method === 'GET' || method === 'HEAD';
+  for (const entry of PUBLIC_PATHS) {
+    if (entry.kind === 'file' && !reads) continue;
+    if (entry.prefix ? path.startsWith(entry.path) : path === entry.path) return entry.kind;
+  }
+  return null;
 }
 
 /** The most an anonymous request's body may have: the sign-in form is tiny. */
@@ -203,9 +213,8 @@ async function bodyTooLarge(request: Request, max: number): Promise<boolean> {
  * @returns the SvelteKit handle
  */
 export function hostedHandle(h: Hosted): Handle {
-  const origin = h.config.hosted?.origin;
-  if (!origin) throw new Error('The hosted request path needs the hosted config');
-  const { bodyBytes, requestsPerMinute } = h.config.hosted!.limits;
+  const { origin, limits } = h.config.hosted;
+  const { bodyBytes, requestsPerMinute } = limits;
   const limiter = makeRateLimiter(requestsPerMinute);
   const downloads = makeRateLimiter(DOWNLOADS_PER_HOUR, 60 * 60_000);
   const rateEvents = makeThrottle(60_000);
@@ -232,22 +241,24 @@ export function hostedHandle(h: Hosted): Handle {
     );
     if (refusal) return new Response(refusal, { status: 403, headers: TEXT });
     const path = event.url.pathname;
+    const method = event.request.method;
+    const kind = publicKind(method, path);
     event.locals.ownerId = LOCAL_OWNER_ID;
     event.locals.blog = false;
-    if (isAsset(path) || isPublicFile(event.request.method, path)) {
+    if (kind === 'asset' || kind === 'file') {
       event.locals.account = null;
       return resolve(event);
     }
-    const token = event.cookies.get(SESSION_COOKIE);
+    const token = sessionToken(event.cookies);
     const found = token ? sessionAccount(h.accounts, token) : null;
     const account = found ? { id: found.id, email: found.email, suspended: found.status === 'suspended' } : null;
     event.locals.account = account;
-    // the app's top bar links the blog for a signed-in user once a post is visible
-    event.locals.blog = account !== null && blogHasPosts(h.config);
+    // the one place that asks whether the blog has a visible post: for a signed-in request (the app's top bar) and for
+    // the public pages (their nav and footer); a signed-out request elsewhere is turned away below and never asks
+    event.locals.blog = (account !== null || kind === 'page') && blogHasPosts(h.config);
     const cap = account ? bodyBytes : Math.min(bodyBytes, ANONYMOUS_BODY_BYTES);
     if (await bodyTooLarge(event.request, cap)) return new Response(`That is too much at once (${megabytes(cap)} MB at most).`, { status: 413, headers: TEXT });
-    if (isPublicPage(path)) return resolve(event);
-    const method = event.request.method;
+    if (kind === 'page') return resolve(event);
     const pageView = (method === 'GET' || method === 'HEAD') && (event.isDataRequest || (event.request.headers.get('accept') ?? '').includes('text/html'));
     // an account deleted while this request waited for its body counts as signed out
     if (!account || !token || !stillThere(h, account.id)) {
@@ -266,7 +277,7 @@ export function hostedHandle(h: Hosted): Handle {
       }
       note(() => countRequest(h.accounts, account.id));
     }
-    if (pageView && !event.isDataRequest) event.cookies.set(SESSION_COOKIE, token, sessionCookie(h.config));
+    if (pageView && !event.isDataRequest) setSessionCookie(event.cookies, h.config, token);
     let rt: Runtime;
     try {
       rt = userRuntime(h.config, account.id, account.email, h.accounts);
@@ -279,7 +290,7 @@ export function hostedHandle(h: Hosted): Handle {
     // an account that deleted itself in this request has nothing left to measure
     if (changesData(method, path) && usageRefreshes.ready(account.id) && stillThere(h, account.id)) {
       try {
-        refreshUsage(h.accounts, account.id, rt.db, join(h.config.hosted!.dataDir, 'users', account.id));
+        refreshUsage(h.accounts, account.id, rt.db, join(h.config.hosted.dataDir, 'users', account.id));
         usageRefreshes.keep(account.id);
       } catch (e) {
         console.error(e);

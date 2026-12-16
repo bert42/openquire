@@ -29,20 +29,20 @@
 <svelte:head>
 	<title>{TITLE}</title>
 	<meta name="description" content={SUMMARY} />
-	<link rel="canonical" href="{data.origin}/welcome" />
+	<link rel="canonical" href="{data.frame.origin}/welcome" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="OpenQuire" />
 	<meta property="og:title" content={TITLE} />
 	<meta property="og:description" content={SUMMARY} />
-	<meta property="og:image" content="{data.origin}/landing/workspace.png" />
-	<meta property="og:url" content="{data.origin}/welcome" />
+	<meta property="og:image" content="{data.frame.origin}/landing/workspace.png" />
+	<meta property="og:url" content="{data.frame.origin}/welcome" />
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <div class="landing">
 	<header class="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 py-4">
 		<p class="flex items-center gap-2 font-story text-lg font-semibold text-brand sm:text-xl"><Logo size={26} />OpenQuire</p>
-		<PublicNav blog={data.blog} />
+		<PublicNav />
 	</header>
 
 	<main>
@@ -59,7 +59,7 @@
 					</p>
 				</div>
 				<div class="way flex flex-col items-center gap-3">
-					<Button href={data.repository} variant="outline" class="h-11 px-6 text-base">Install it yourself</Button>
+					<Button href={data.frame.repository} variant="outline" class="h-11 px-6 text-base">Install it yourself</Button>
 					<p class="text-sm leading-relaxed text-muted-foreground">Open source, AGPL-3.0. Runs on your own machine with your own models.</p>
 				</div>
 			</div>
@@ -103,7 +103,7 @@
 		{/if}
 	</main>
 
-	<PublicFooter contact={data.contact} repository={data.repository} blog={data.blog} />
+	<PublicFooter />
 </div>
 
 <style>

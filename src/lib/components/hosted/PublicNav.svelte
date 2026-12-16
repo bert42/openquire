@@ -1,15 +1,18 @@
 <script lang="ts">
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
+	import { page } from '$app/state';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { Button } from '#lib/components/ui/button/index';
+	import { frameOf } from './frame';
 
 	/**
 	 * The right-hand end of a public page's header: the Blog link (with a small book) when the site has a blog; for a visitor, a plain
 	 * "Sign in" link and a "Create account" button (both lead to the one sign-in form, which makes an account for an
 	 * address that has none); for a signed-in visitor, a single "Open OpenQuire" link to the Stories page. The theme
-	 * toggle sits last.
+	 * toggle sits last. Both come from the public frame in the page data.
 	 */
-	let { signedIn = false, blog = false }: { signedIn?: boolean; blog?: boolean } = $props();
+	const signedIn = $derived(frameOf(page.data).signedIn);
+	const blog = $derived(frameOf(page.data).blog);
 	const LINK = 'px-1 text-sm sm:px-2 font-medium whitespace-nowrap text-foreground underline-offset-4 hover:underline';
 </script>
 

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { chmodSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { Config } from '../config';
+import { hostedMode, type Config } from '../config';
 import { renderStoryHtml } from '../export/html';
 import { KeyUnreadable, makeCodec, SEALED_PREFIX } from '../policy/keys';
 import type { ChapterRow } from '../storyline/repo';
@@ -64,7 +64,7 @@ export function adminState(config: Config): Hosted {
   if (!config.hosted) throw new Error('The admin tool needs the hosted config');
   const path = join(config.hosted.dataDir, 'accounts.db');
   if (!existsSync(path)) throw new Error(`No accounts database at ${path}: check OPENQUIRE_DATA.`);
-  return { config, accounts: openAccounts(path) };
+  return { config: hostedMode(config), accounts: openAccounts(path) };
 }
 
 /**
@@ -123,7 +123,7 @@ export function stats(h: Hosted, now: Date = new Date()): { accounts: number; co
   const n = (sql: string, ...args: string[]) => (h.accounts.query(sql).get(...args) as { n: number }).n;
   const seenSince = (ms: number) => n('SELECT COUNT(*) n FROM accounts WHERE last_seen_at >= ?', new Date(now.getTime() - ms).toISOString());
   const { calls, tokens } = trialToday(h.accounts, now);
-  const dataDir = h.config.hosted!.dataDir;
+  const dataDir = h.config.hosted.dataDir;
   return {
     accounts: n('SELECT COUNT(*) n FROM accounts'),
     confirmed: n('SELECT COUNT(*) n FROM accounts WHERE confirmed_at IS NOT NULL'),
@@ -140,7 +140,7 @@ export function stats(h: Hosted, now: Date = new Date()): { accounts: number; co
  * @param h the hosted state
  */
 function userDirs(h: Hosted): string[] {
-  const root = join(h.config.hosted!.dataDir, 'users');
+  const root = join(h.config.hosted.dataDir, 'users');
   if (!existsSync(root)) return [];
   return readdirSync(root)
     .filter((name) => USER_ID.test(name) && !name.startsWith(DELETED_PREFIX))
@@ -218,7 +218,7 @@ export function peek(h: Hosted, email: string, opts: { story?: number; out?: str
   const reason = needReason(opts.reason);
   const id = accountIdOf(h, email);
   writeAudit(h, 'peek', id, reason, now);
-  const path = join(h.config.hosted!.dataDir, 'users', id, 'openquire.db');
+  const path = join(h.config.hosted.dataDir, 'users', id, 'openquire.db');
   if (!existsSync(path)) {
     if (opts.story !== undefined) throw new Error(`There is no story ${opts.story}.`);
     return { stories: [], characters: [], wrote: null };
@@ -326,9 +326,9 @@ export function rotateMasterKey(
   newKey: Uint8Array,
   now: Date = new Date(),
 ): { users: number; rewritten: number; alreadyNew: number; unreadable: { userId: string; connectionId: number }[]; failed: { userId: string; error: string }[] } {
-  const oldKey = h.config.hosted!.masterKey;
+  const oldKey = h.config.hosted.masterKey;
   makeCodec(newKey, 'check'); // throws for a key that is not 32 bytes
-  const root = join(h.config.hosted!.dataDir, 'users');
+  const root = join(h.config.hosted.dataDir, 'users');
   const result = { users: 0, rewritten: 0, alreadyNew: 0, unreadable: [] as { userId: string; connectionId: number }[], failed: [] as { userId: string; error: string }[] };
   try {
     for (const userId of userDirs(h)) {

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig } from '../config';
+import { hostedMode, loadConfig } from '../config';
 import { openAccounts } from './accounts';
 import type { Hosted } from './request';
 import { checkLegal } from './legal';
@@ -11,10 +11,12 @@ import { startIdleSweep } from './runtimes';
 export { accountById, endAllSessions, endSession, linkState } from './accounts';
 export { DELETED_TEXT, deleteAccount, WRONG_ADDRESS_TEXT } from './delete';
 export { clientAddress } from './address';
-export { blogHasPosts, blogOf, type Post } from './blog';
-export { legalHtml, REPOSITORY_URL } from './legal';
+export { blogOf, type Post } from './blog';
+export { clearSessionCookie, sessionToken, setSessionCookie } from './cookie';
+export { publicFrame } from './frame';
+export { legalHtml } from './legal';
 export { BLOG_DESCRIPTION, DEFAULT_SOCIAL_IMAGE, feedXml, jsonLdScript, postImageUrl, postJsonLd, robotsTxt, sitemapXml } from './seo';
-export { hostedHandle, SESSION_COOKIE, sessionCookie, type Hosted } from './request';
+export { hostedHandle, type Hosted } from './request';
 export { finishSignIn, requestLink, TOO_MANY_NEW_ACCOUNTS } from './signin';
 
 const KEY = Symbol.for('openquire.hosted.state');
@@ -30,9 +32,9 @@ export function hosted(): Hosted | null {
   const slot = globalThis as unknown as Record<symbol, Hosted | undefined>;
   const existing = slot[KEY];
   if (existing) return existing;
-  const config = loadConfig(process.env);
+  const config = hostedMode(loadConfig(process.env));
   checkLegal(config);
-  const dataDir = config.hosted!.dataDir;
+  const dataDir = config.hosted.dataDir;
   mkdirSync(dataDir, { recursive: true });
   const made: Hosted = { config, accounts: openAccounts(join(dataDir, 'accounts.db')) };
   slot[KEY] = made;

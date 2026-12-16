@@ -27,7 +27,7 @@ export const DELETED_TEXT = 'Your account and everything in it was deleted.';
  */
 export function deleteAccount(h: Hosted, accountId: string, action: 'self-delete' | 'delete', reason?: string, now: Date = new Date()): void {
   if (!USER_ID.test(accountId)) throw new Error('Not a valid user id');
-  const users = resolve(h.config.hosted!.dataDir, 'users');
+  const users = resolve(h.config.hosted.dataDir, 'users');
   const dir = resolve(users, accountId);
   if (dirname(dir) !== users || dir !== join(users, accountId)) throw new Error("Not a user's directory");
   const row = h.accounts.query('SELECT email FROM accounts WHERE id = ?').get(accountId) as { email: string } | null;
