@@ -18,7 +18,7 @@
 	import { acceptConfirm, CHAPTER_CHANGED_CONFIRM, DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { toast, type Toast } from '#lib/client/toast';
-	import type { Mark } from '#lib/client/highlight';
+	import { activeFinding, cardsFor, checkView, editParagraph, marksFor, select } from '#lib/client/review-model';
 	import type { FindingView } from '#lib/server/data';
 	import type { PageProps } from './$types';
 
@@ -99,26 +99,10 @@
 	/** Per paragraph, the underlines the highlight could not find in the rendered text. */
 	let missed = $state<Record<number, number[]>>({});
 
-	const activeId = $derived(review.findings.some((f) => f.id === openId && f.state === 'open' && !f.outdated) ? openId : null);
-	const activeParagraph = $derived(review.findings.find((f) => f.id === activeId)?.paragraph ?? null);
+	const active = $derived(activeFinding(review.findings, openId));
+	const activeId = $derived(active?.id ?? null);
 	const kept = $derived(review.findings.filter((f) => f.state === 'kept'));
 	const counts = $derived(review.counts);
-
-	/**
-	 * The findings underlined in a paragraph: open ones whose quote is in the text.
-	 * @param n paragraph number
-	 */
-	function marksFor(n: number): Mark[] {
-		return review.findings
-			.filter((f) => f.paragraph === n && f.state === 'open' && !f.outdated && f.located)
-			.map((f) => ({ id: f.id, n: f.n, quote: f.quote, category: f.category, possible: f.confidence === 'possible', active: f.id === activeId }));
-	}
-
-	/**
-	 * The cards beside a paragraph: its open, outdated and fixed findings (kept ones sit in their own group).
-	 * @param n paragraph number
-	 */
-	const cardsFor = (n: number): FindingView[] => review.findings.filter((f) => f.paragraph === n && f.state !== 'kept');
 
 	/**
 	 * Notes which underlines of a paragraph were not found in its rendered text, so their cards show the quote.
@@ -126,7 +110,7 @@
 	 * @param found the ids that were found
 	 */
 	function located(n: number, found: number[]): void {
-		const lost = marksFor(n)
+		const lost = marksFor(review.findings, n, activeId)
 			.map((m) => m.id)
 			.filter((id) => !found.includes(id));
 		if ((missed[n] ?? []).join() !== lost.join()) missed = { ...missed, [n]: lost };
@@ -217,16 +201,13 @@
 	}
 
 	/**
-	 * Opens the edit box on a paragraph. The text around it is taken as it is now, so every save posts that text with
-	 * this paragraph replaced, joined with the original gaps.
+	 * Opens the edit box on a paragraph; each save posts the text as it is now with this paragraph replaced.
 	 * @param n paragraph number
 	 */
 	async function startEdit(n: number): Promise<void> {
 		if (editing !== null || !toolsOn) return;
-		const lead = review.lead;
-		const around = review.paragraphs.map((p) => ({ n: p.n, source: p.source, gap: p.gap }));
-		const compose = (value: string) => lead + around.map((p) => (p.n === n ? value : p.source) + p.gap).join('');
-		editValue = around.find((p) => p.n === n)?.source ?? '';
+		const { value, compose } = editParagraph(review.lead, review.paragraphs, n);
+		editValue = value;
 		editBase = review.draft.base;
 		selection = null;
 		editing = { n, compose };
@@ -270,33 +251,18 @@
 	const cardsOff = $derived(live || locked || editing !== null);
 
 	/**
-	 * The gutter button. The first click picks a paragraph; a click on another one grows the run to reach it, so a run
-	 * needs no modifier key (Shift still measures from the first one picked, and can shrink the run that way). A click
-	 * on a picked paragraph takes it out again: the first or last one alone, one in the middle together with those
-	 * after it; taking out the only one clears the selection.
+	 * The gutter button (the rule is the model's `select`): a new selection clears the instruction and its finding.
 	 * @param n paragraph number
 	 * @param extend Shift was held
 	 */
 	function toggleSelect(n: number, extend: boolean): void {
-		if (extend && selection) {
-			selection = { from: Math.min(anchor, n), to: Math.max(anchor, n) };
-			return;
+		const next = select({ run: selection, anchor }, n, extend);
+		selection = next.run;
+		anchor = next.anchor;
+		if (next.fresh) {
+			fromFinding = null;
+			instruction = '';
 		}
-		if (selection && n >= selection.from && n <= selection.to) {
-			if (selection.from === selection.to) selection = null;
-			else if (n === selection.from) selection = { from: n + 1, to: selection.to };
-			else selection = { from: selection.from, to: n - 1 };
-			if (selection && (anchor < selection.from || anchor > selection.to)) anchor = selection.from;
-			return;
-		}
-		if (selection) {
-			selection = { from: Math.min(selection.from, n), to: Math.max(selection.to, n) };
-			return;
-		}
-		anchor = n;
-		selection = { from: n, to: n };
-		fromFinding = null;
-		instruction = '';
 	}
 
 	/**
@@ -353,13 +319,6 @@
 	};
 
 	const rewriteRefusal = $derived(refusal?.scope === 'rewrite' ? refusal : null);
-
-	/**
-	 * The cards beside the rewrite preview: those of every paragraph of its run.
-	 * @param from first paragraph
-	 * @param to last paragraph
-	 */
-	const cardsOfRun = (from: number, to: number): FindingView[] => review.findings.filter((f) => f.paragraph >= from && f.paragraph <= to && f.state !== 'kept');
 
 	// --- history --------------------------------------------------------------------------------------------------
 
@@ -438,33 +397,9 @@
 	// --- bar ------------------------------------------------------------------------------------------------------
 
 	const title = $derived(review.kind === 'rework' ? `Reworking Chapter ${review.chapter.number}` : `Reviewing draft v${review.draft.version} of Chapter ${review.chapter.number}`);
-	/** A check has given findings or read well: the counts mean something. */
-	const checked = $derived(review.check !== null && (review.check.outcome === 'ok' || review.findings.length > 0));
-	const status = $derived.by((): { text: string; tone: 'idle' | 'busy' | 'ok' | 'open' } => {
-		if (live) return { text: 'the editor is reading…', tone: 'busy' };
-		if (!checked) return { text: 'not checked yet', tone: 'idle' };
-		return { text: `checked · ${counts.open} open · ${counts.fixed} resolved`, tone: counts.open > 0 ? 'open' : 'ok' };
-	});
-	const staleNote = $derived(!live && checked && review.check?.stale ? 'text changed since the last check' : null);
-	const message = $derived.by((): { text: string; tone: 'error' | 'muted' } | null => {
-		if (live) return null;
-		if (check.error) return { text: check.error, tone: 'error' };
-		if (generation?.status === 'error' && generation.error) return { text: generation.error, tone: 'error' };
-		if (generation?.status === 'aborted') return { text: 'Stopped before the editor finished.', tone: 'muted' };
-		return null;
-	});
+	/** The bar's status, stale note and message, the margin's notice and the check's reasoning. */
+	const { status, staleNote, message, notice, reasoning } = $derived(checkView(review, live, check.error));
 	const barRefusal = $derived(refusal?.scope === 'bar' ? refusal : null);
-	/** The notice at the top of the margin: reading, nothing to flag, or a reply that could not be used. */
-	const notice = $derived.by((): 'reading' | 'none' | 'unreadable' | 'cut' | null => {
-		if (live) return 'reading';
-		const outcome = review.check?.outcome;
-		if (outcome === 'unreadable' || outcome === 'cut') return outcome;
-		// only when the latest check itself found nothing, not when the user has dealt with every finding
-		if (outcome === 'ok' && review.check?.found === 0) return 'none';
-		return null;
-	});
-	/** The reasoning text of the latest check, shown collapsed once it has ended ('' when the model gave none). */
-	const reasoning = $derived(live ? '' : (review.check?.reasoning.trim() ?? ''));
 </script>
 
 <svelte:window onscroll={measureFindings} onresize={measureFindings} />
@@ -658,17 +593,17 @@
 						<ParagraphRow paragraph={p} marks={[]} first={i === 0} last={rewrite.to === review.paragraphs.length} rewriteRow body={previewBlock}>
 							{#snippet notes()}
 								{#if i === 0}{@render noticeBlock()}{/if}
-								{@render cardList(cardsOfRun(rewrite.from, rewrite.to))}
+								{@render cardList(cardsFor(review.findings, rewrite.from, rewrite.to))}
 							{/snippet}
 						</ParagraphRow>
 					{/if}
 				{:else}
 					<ParagraphRow
 						paragraph={p}
-						marks={marksFor(p.n)}
+						marks={marksFor(review.findings, p.n, activeId)}
 						first={i === 0}
 						last={i === review.paragraphs.length - 1}
-						active={activeParagraph === p.n}
+						active={active?.paragraph === p.n}
 						selected={selection !== null && p.n >= selection.from && p.n <= selection.to}
 						tools={toolsOn}
 						picking={selection !== null}
@@ -681,7 +616,7 @@
 					>
 						{#snippet notes()}
 							{#if i === 0}{@render noticeBlock()}{/if}
-							{@render cardList(cardsFor(p.n))}
+							{@render cardList(cardsFor(review.findings, p.n))}
 						{/snippet}
 					</ParagraphRow>
 				{/if}
