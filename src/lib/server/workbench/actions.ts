@@ -228,7 +228,7 @@ export function ask(db: Database, env: Env, threadId: number, question: string |
       threads.setQuestion(db, thread.id, text);
       threads.addMessage(db, thread.id, 'user', sent);
       const answerId = threads.addMessage(db, thread.id, 'assistant', '');
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'brainstorm', messageId: answerId }, conn: ctx.conn, params: ctx.params, trial: ctx.trial });
+      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'brainstorm', messageId: answerId }, conn: ctx.conn, params: ctx.request.params, trial: ctx.trial });
       return { answerId, generationId };
     })();
   } catch (e) {
@@ -376,7 +376,7 @@ export function generate(db: Database, env: Env, threadId: number, guide: string
     return db.transaction(() => {
       drafts.setGuide(db, thread.id, text);
       const d = drafts.create(db, thread.id, text);
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'draft', draftId: d.id }, conn: ctx.conn, params: ctx.params, trial: ctx.trial });
+      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'draft', draftId: d.id }, conn: ctx.conn, params: ctx.request.params, trial: ctx.trial });
       return { draftId: d.id, generationId };
     })();
   } catch (e) {

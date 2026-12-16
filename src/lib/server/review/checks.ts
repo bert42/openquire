@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { ACCEPTED_TEXT, REWORK_SAVED_TEXT, REWRITE_PENDING_TEXT, UserError, refuseBusy, toUserError } from '../errors';
-import type { ChatParams, Usage } from '../llm/client';
+import type { Usage } from '../llm/client';
 import { castInputFor } from '../cast/repo';
 import { stories } from '../stories/repo';
 import { estimateTokens } from '../workbench/context';
@@ -12,6 +12,7 @@ import { pendingRewrite } from './pending';
 import { buildCheckMessages } from './prompts';
 import { parseFindings, type Category, type Confidence } from './reply';
 import { editorSettings, resolveModel } from '../models/settings';
+import { modelRequest, refuseOverContext } from '../models/request';
 import { steps, type StepRow } from './steps';
 
 type Env = Record<string, string | undefined>;
@@ -161,19 +162,11 @@ export function startCheck(db: Database, env: Env, draftId: number): { checkId: 
     const step = steps.latest(db, draftId);
     if (step.text.trim() === '') throw new UserError('There is no text to check yet.', 400);
     const { settings, conn } = resolveModel('editor', db, thread.story_id, env);
-    const messages = checkMessages(db, thread, draftId, step.text, settings.prompt);
-    const estimate = estimateTokens(messages);
-    const limit = settings.context_length;
-    if (limit !== null && estimate > limit) {
-      throw new UserError(
-        `This check needs about ${estimate.toLocaleString('en')} tokens, but the editor model takes ${limit.toLocaleString('en')}. Choose a model with a larger context in the editor settings.`,
-        400,
-      );
-    }
-    const params: ChatParams = { model: settings.model!, messages, temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
+    const request = modelRequest(settings, checkMessages(db, thread, draftId, step.text, settings.prompt));
+    refuseOverContext(request);
     return db.transaction(() => {
       const checkId = Number(db.query('INSERT INTO checks (draft_id, step_id) VALUES (?, ?)').run(draftId, step.id).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'check', checkId }, conn, params, onEnd: (s) => finishCheck(db, checkId, s) });
+      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'check', checkId }, conn, params: request.params, onEnd: (s) => finishCheck(db, checkId, s) });
       return { checkId, generationId };
     })();
   } catch (e) {

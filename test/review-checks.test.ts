@@ -208,7 +208,7 @@ test('a request over the context length refuses, naming both numbers', () => {
   expect(estimate).toBeGreaterThan(1200);
   expect(refusal(() => startCheck(db, ENV, draftId))).toEqual({
     status: 400,
-    message: `This check needs about ${estimate.toLocaleString('en')} tokens, but the editor model takes 1,200. Choose a model with a larger context in the editor settings.`,
+    message: `This needs about ${estimate.toLocaleString('en')} tokens, but the editor model takes 1,200. Choose a model with a larger context in the editor settings.`,
     link: undefined,
   });
   expect(estimate.toLocaleString('en')).toContain(',');

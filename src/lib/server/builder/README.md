@@ -25,7 +25,7 @@ One live run per draft. A second `startSheet` on a draft whose sheet run is pend
 
 ## Request and storage
 
-The run uses the writer's **global** connection and model (`resolveGlobalModel`) with its temperature, token limit and reasoning setting; with no global connection or model it throws `NotConfiguredError`. Each draft stores its owner, optional character, description, reply, reasoning, model, usage, outcome, proposal and creation time. Tests never touch the real database.
+The run uses the writer's **global** connection and model (`resolveGlobalModel`) with its temperature, token limit and reasoning setting (`models/request.ts`); with no global connection or model it throws `NotConfiguredError`. A request over the global writer settings' context length is refused with the writer's over-long sentence (`refuseOverContext`) before anything is stored. Each draft stores its owner, optional character, description, reply, reasoning, model, usage, outcome, proposal and creation time. Tests never touch the real database.
 
 The facade group `data.builder` mirrors these functions with `ownerId` first and no `db` or `env`.
 

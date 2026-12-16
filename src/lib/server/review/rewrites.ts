@@ -54,7 +54,7 @@ export function startRewrite(db: Database, env: Env, draftId: number, input: { f
           .query('INSERT INTO rewrites (draft_id, step_id, from_par, to_par, original, instruction, finding_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
           .run(draftId, step.id, from, to, runText(step.text, from, to), instruction, input.findingId ?? null).lastInsertRowid,
       );
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'rewrite', rewriteId }, conn: ctx.conn, params: ctx.params });
+      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'rewrite', rewriteId }, conn: ctx.conn, params: ctx.request.params });
       return { rewriteId, generationId };
     })();
   } catch (e) {

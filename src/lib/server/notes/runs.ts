@@ -1,12 +1,11 @@
 import type { Database } from 'bun:sqlite';
 import { UserError, toUserError } from '../errors';
-import type { ChatParams } from '../llm/client';
 import { usedWholeLimit } from '../review/checks';
 import { resolveModel } from '../models/settings';
+import { modelRequest, refuseOverContext } from '../models/request';
 import { castInputFor } from '../cast/repo';
 import { stories } from '../stories/repo';
 import { chapters } from '../storyline/repo';
-import { estimateTokens } from '../workbench/context';
 import { startGeneration, type EndStatus } from '../workbench/generations';
 import { parseSuggestions } from './reply';
 import { buildNotesMessages } from './prompts';
@@ -130,7 +129,7 @@ export function startNotesRun(
     const from = readFrom(db, storyId, input);
     const { settings, conn } = resolveModel('editor', db, storyId, env);
     const cast = castInputFor(db, storyId);
-    const messages = buildNotesMessages({
+    const request = modelRequest(settings, buildNotesMessages({
       editorPrompt: settings.prompt,
       cast,
       userName: story.user_name,
@@ -138,21 +137,13 @@ export function startNotesRun(
       mode: input.mode,
       chapters: from.chapters,
       laterExist: from.laterExist,
-    });
-    const estimate = estimateTokens(messages);
-    const limit = settings.context_length;
-    if (limit !== null && estimate > limit) {
-      throw new UserError(
-        `This needs about ${estimate.toLocaleString('en')} tokens, but the editor model takes ${limit.toLocaleString('en')}. Choose a model with a larger context in the editor settings.`,
-        400,
-      );
-    }
+    }));
+    refuseOverContext(request);
     // asked last: there is no point in confirming a start-over for a run that cannot start
     refusePending(db, storyId, replace);
-    const params: ChatParams = { model: settings.model!, messages, temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
     return db.transaction(() => {
       const runId = Number(db.query('INSERT INTO notes_runs (story_id, kind, chapter_id) VALUES (?, ?, ?)').run(storyId, input.mode, from.chapterId).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'notes', runId }, conn, params, onEnd: (s) => finishNotesRun(db, runId, s) });
+      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'notes', runId }, conn, params: request.params, onEnd: (s) => finishNotesRun(db, runId, s) });
       return { runId, generationId };
     })();
   } catch (e) {

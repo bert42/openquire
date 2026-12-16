@@ -113,7 +113,7 @@ test('the rewrite request of a next-chapter draft: system, every chapter, then t
   ];
   const ctx = rewriteContextFor(db, threads.get(db, threadId)!, marked, 'Make it two gulls.', ENV);
   expect(ctx.messages).toEqual(expected);
-  expect(ctx.params.model).toBe('writer-model');
+  expect(ctx.request.params.model).toBe('writer-model');
   await rewrite(db, draftId, { from: 2, to: 2, instruction: 'Make it two gulls.' });
   const body = requests.find((r) => r.path === '/v1/chat/completions')!.body;
   expect(body.model).toBe('writer-model');

@@ -7,6 +7,7 @@ import { contextFor } from '../workbench/threads';
 import { beatsOf, outline } from './outline';
 import { chapters as chapterRepo } from '../storyline/repo';
 import { PLAN_INSTRUCTION, planRequest } from './prompts';
+import { refuseOverContext } from '../models/request';
 import { parseDirections, type Direction } from './reply';
 
 type Env = Record<string, string | undefined>;
@@ -282,16 +283,11 @@ export function startAsk(db: Database, env: Env, storyId: number, input: { kind:
     const story = stories.byId(db, storyId);
     if (!story) throw new UserError('Story not found', 404);
     db.query('UPDATE stories SET plan_lean = ? WHERE id = ?').run(lean, storyId);
-    const { params, conn, budget } = contextFor(db, storyId, { kind: 'plan', instruction: PLAN_INSTRUCTION, request: planRequest(input.kind, input.count, lean) }, env);
-    if (budget.limit !== null && budget.estimate > budget.limit) {
-      throw new UserError(
-        `This needs about ${budget.estimate.toLocaleString('en')} tokens, but the writer model takes ${budget.limit.toLocaleString('en')}. Choose a model with a larger context in the writer settings.`,
-        400,
-      );
-    }
+    const { request, conn } = contextFor(db, storyId, { kind: 'plan', instruction: PLAN_INSTRUCTION, request: planRequest(input.kind, input.count, lean) }, env);
+    refuseOverContext(request);
     return db.transaction(() => {
       const runId = Number(db.query('INSERT INTO plan_runs (story_id, kind, lean, count) VALUES (?, ?, ?, ?)').run(storyId, input.kind, lean, input.count).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'plan', runId }, conn, params, onEnd: (status) => finishAsk(db, runId, status) });
+      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'plan', runId }, conn, params: request.params, onEnd: (status) => finishAsk(db, runId, status) });
       return { runId, generationId };
     })();
   } catch (e) {

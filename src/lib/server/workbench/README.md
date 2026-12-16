@@ -17,7 +17,7 @@ built from.
   chapters go in as `## Planned ahead` after the notes, and only for a brainstorm or a plan ask (never a draft request
   or a rewrite).
 - `threads.ts` owns thread and message rows and the request builders: `contextFor` for a draft, a brainstorm or a plan
-  ask and `rewriteContextFor` for a partial rewrite both use `threadPov(...).effectiveId` for the cast's point of view
+  ask and `rewriteContextFor` for a partial rewrite return the `ModelRequest` (`models/request.ts`) with the budget, and both use `threadPov(...).effectiveId` for the cast's point of view
   and `{{char}}`; `meterFor` estimates a Generate request with the active thread's saved guide.
 - `drafts.ts` holds draft versions and `acceptDraft`: Accept stores the thread's effective point of view on the new
   chapter and opens a fresh thread that follows the story. A thread that used a planned card in its guide marks that card

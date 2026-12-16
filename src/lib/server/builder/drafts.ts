@@ -2,8 +2,8 @@ import type { Database } from 'bun:sqlite';
 import { characters, type CharacterRow } from '../characters/repo';
 import * as characterService from '../characters/service';
 import { UserError } from '../errors';
-import type { ChatParams } from '../llm/client';
 import { resolveGlobalModel } from '../models/settings';
+import { modelRequest, refuseOverContext } from '../models/request';
 import { abortGeneration, latestGenerationFor, startGeneration, type EndStatus, type GenerationRow } from '../workbench/generations';
 import { expandMessages, sheetMessages } from './prompts';
 import { parseSheet, type Sheet } from './reply';
@@ -198,7 +198,8 @@ function deleteDraftRows(db: Database, draftId: number): void {
 export function startSheet(db: Database, env: Env, ownerId: number, description: string, draftId?: number): { draftId: number; generationId: number } {
   const text = checkedDescription(description);
   const { settings, conn } = resolveGlobalModel('writer', db, env);
-  const params: ChatParams = { model: settings.model!, messages: sheetMessages(text), temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
+  const request = modelRequest(settings, sheetMessages(text));
+  refuseOverContext(request);
   return db.transaction(() => {
     let id: number;
     if (draftId !== undefined) {
@@ -213,7 +214,7 @@ export function startSheet(db: Database, env: Env, ownerId: number, description:
       scope: { ownerId },
       target: { kind: 'sheet', draftId: id },
       conn,
-      params,
+      params: request.params,
       onEnd: (status) => finishDraft(db, id, status),
     });
     return { draftId: id, generationId };
@@ -244,7 +245,8 @@ export function startExpansion(db: Database, env: Env, ownerId: number, characte
     looks: character.looks,
     voice: character.voice,
   };
-  const params: ChatParams = { model: settings.model!, messages: expandMessages(current, text), temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
+  const request = modelRequest(settings, expandMessages(current, text));
+  refuseOverContext(request);
   return db.transaction(() => {
     const existing = db.query('SELECT id FROM character_drafts WHERE owner_id = ? AND character_id = ?').all(ownerId, characterId) as { id: number }[];
     for (const old of existing) deleteDraftRows(db, old.id);
@@ -253,7 +255,7 @@ export function startExpansion(db: Database, env: Env, ownerId: number, characte
       scope: { ownerId },
       target: { kind: 'sheet', draftId: id },
       conn,
-      params,
+      params: request.params,
       onEnd: (status) => finishDraft(db, id, status),
     });
     return { draftId: id, generationId };

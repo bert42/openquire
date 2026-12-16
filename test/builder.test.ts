@@ -101,6 +101,19 @@ test('startSheet refuses a blank description, 2001 characters and no writer conf
   expect(await thrown(() => startSheet(bare, ENV, OWNER, 'A retired keeper.'))).toBeInstanceOf(NotConfiguredError);
 });
 
+test('a draft or an expansion over the writer model\'s global context is refused with the writer sentence, and nothing is stored', async () => {
+  const { db } = setup();
+  const id = makeCharacter(db, 'Iris Vale', { looks: 'Oilskins.' });
+  writerSettings.update(db, writerSettings.global(db).id, { context_length: 10 });
+  const sentence = /^This needs about [\d,]+ tokens, but the writer model takes 10\. Choose a model with a larger context in the writer settings\.$/;
+  const sheet = await refusal(() => startSheet(db, ENV, OWNER, 'A retired keeper.'));
+  expect(sheet.status).toBe(400);
+  expect(sheet.message).toMatch(sentence);
+  expect((await refusal(() => startExpansion(db, ENV, OWNER, id, 'More voice.'))).message).toMatch(sentence);
+  expect(db.query('SELECT COUNT(*) AS n FROM character_drafts').get()).toEqual({ n: 0 });
+  expect(db.query('SELECT COUNT(*) AS n FROM generations').get()).toEqual({ n: 0 });
+});
+
 test('a clean reply gives a ready proposal, and the request is the builder instruction plus the description on the writer model', async () => {
   const { db, mock } = setup();
   const run = startSheet(db, ENV, OWNER, 'A retired lighthouse keeper who secretly writes poems.');
