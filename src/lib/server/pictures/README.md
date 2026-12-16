@@ -38,5 +38,7 @@ one.
   as an upload is shrunk (768 px, WebP), posts it to the ordinary picture route (so the 5 MB and PNG/JPEG/WebP rules
   hold and cards stay light), then discards the candidate. A failure at any point leaves the candidate and the saved
   picture as they were. There is no server-side keep. `discard` aborts a live run and deletes the draft and its runs;
-  `stop` aborts the run only, leaving the prompt for another try. Every call is owner-checked and answers 404 for
+  `stop` aborts the run only, leaving the prompt for another try. Status, stop and discard go through `workbench/runs.ts`
+  (`runState`, `stopRun`, `discardRuns`); the start stays `startPictureGeneration`, since a picture sends an image
+  request and has no reply to read. Every call is owner-checked and answers 404 for
   another owner's character or draft.

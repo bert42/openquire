@@ -17,16 +17,30 @@ built from.
   chapters go in as `## Planned ahead` after the notes, and only for a brainstorm or a plan ask (never a draft request
   or a rewrite).
 - `threads.ts` owns thread and message rows and the request builders: `contextFor` for a draft, a brainstorm or a plan
-  ask and `rewriteContextFor` for a partial rewrite both use `threadPov(...).effectiveId` for the cast's point of view
+  ask and `rewriteContextFor` for a partial rewrite return the `ModelRequest` (`models/request.ts`) with the budget, and both use `threadPov(...).effectiveId` for the cast's point of view
   and `{{char}}`; `meterFor` estimates a Generate request with the active thread's saved guide.
 - `drafts.ts` holds draft versions and `acceptDraft`: Accept stores the thread's effective point of view on the new
   chapter and opens a fresh thread that follows the story. A thread that used a planned card in its guide marks that card
   written; the fresh thread follows no card until one is used.
+- `runs.ts` is the run lifecycle every chat kind shares, on top of `generations.ts`: `startRun(db, prepare)` takes a
+  kind's plan (scope, kind, resolved connection, the `ModelRequest` of `models/request.ts`, an optional trial ticket,
+  `insert` for the kind's own row and `finish` for its onEnd), refuses a request over the model's context unless the
+  plan says `overContext: 'allow'` (the brainstorm, the draft and the partial rewrite, whose pages show a budget
+  instead), inserts the row and starts the generation in one transaction, and turns every refusal on the way into the
+  user's sentence (`toUserError`). The editor check, rewrite, notes run, plan ask, character sheet, brainstorm and draft
+  all start through it; a kind keeps only its prompt, its row and its reply parsing. `replyOutcome` is the one
+  `ok`/`cut`/`unreadable` decision (cut: the completion tokens reached the request's `max_tokens`). `runState`
+  (none, running, failed, stopped, done), `stopRun` and `discardRuns` (stop, then delete the target's generation
+  rows) serve the kinds that follow one target row (character drafts, picture drafts, rewrites); `untilEnded` waits on
+  a run's end through `subscribe` (Try again on a rewrite). Picture runs keep their own start
+  (`startPictureGeneration` with an image request, no chat request, no outcome) but use `runState`, `stopRun` and
+  `discardRuns`.
 - `generations.ts` starts, streams and aborts runs, and stores each request exactly as sent. A run is scoped to exactly
   one of a thread, a story (a notes run or a plan ask) or the owner's library (a `sheet` run writing into
   `character_drafts`). Kinds are `brainstorm`, `draft`, `check`, `rewrite`, `notes`, `sheet`, `picture` and `plan` (the
   last writes into `plan_runs`). One live story-scoped run: an ask and a notes run block each other, but not a draft
-  being written in a thread. One live run per draft: a second `sheet` start on the same draft throws `DraftBusyError`,
+  being written in a thread; `StoryBusyError` carries the live run's kind, and `toUserError` answers with that kind's
+  sentence and page (`NOTES_BUSY_TEXT` and the notes, or `PLAN_BUSY_TEXT` and the plan). One live run per draft: a second `sheet` start on the same draft throws `DraftBusyError`,
   while different drafts and thread or story runs do not block each other. `liveRuns` lists the owner's live runs and
   links a sheet run to `/characters/new?draft=<id>` (a new character) or `/characters/<characterId>` (an expansion), a
   plan run to `/stories/<id>/plan`, and the other kinds as before.

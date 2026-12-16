@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
-import type { ChatMessage, ChatParams, Conn } from '../llm/client';
+import type { ChatMessage, Conn } from '../llm/client';
 import { resolveModel, writerSettings, type Purpose } from '../models/settings';
+import { modelRequest, type ModelRequest } from '../models/request';
 import { emptyStoryRefusal, tooLongRefusal, trialEstimate, trialTicket, wrapTrial, type TrialTicket } from '../policy/trial';
 import { castInputFor, threadPov } from '../cast/repo';
 import { checkRoom } from '../policy/limits';
@@ -207,7 +208,7 @@ export function meterFor(db: Database, storyId: number): ReturnType<typeof budge
  * @param storyId story id
  * @param action what is being asked; for a brainstorm the draft and chapter number are loaded unless given
  * @param env environment variables, for connections whose key comes from an env var
- * @returns the messages, parameters, connection and budget; trial is the run's ticket when it goes on the free trial
+ * @returns the messages, the request (parameters and measure, see models/request.ts), connection and budget; trial is the run's ticket when it goes on the free trial
  *   (a brainstorm or a generate in hosted mode without a writer connection), else null
  * @throws NotConfiguredError when the writer has no connection or model
  * @throws UserError in hosted mode: a trial refusal, the too-long sentence, or the needs-key sentence
@@ -218,7 +219,7 @@ export function contextFor(
   storyId: number,
   action: ActionRequest,
   env: Record<string, string | undefined> = process.env,
-): { messages: ChatMessage[]; params: ChatParams; conn: Conn; budget: ReturnType<typeof budget>; trial: TrialTicket | null } {
+): { messages: ChatMessage[]; request: ModelRequest; conn: Conn; budget: ReturnType<typeof budget>; trial: TrialTicket | null } {
   const { input } = loadInput(db, storyId, action);
   const purpose: Purpose = action.kind === 'brainstorm' ? 'brainstorm' : action.kind === 'generate' ? 'chapter' : 'other';
   return writerRequest(db, storyId, input, env, purpose);
@@ -250,12 +251,12 @@ function writerRequest(db: Database, storyId: number, input: ContextInput, env: 
   if (trial && storyIsEmpty(input)) throw emptyStoryRefusal(storyId);
   const built = buildMessages(input);
   const messages = trial ? wrapTrial(built, trial.kind) : built;
-  const estimate = estimateTokens(messages);
   // the trial measures by UTF-8 bytes, which non-Latin text cannot slip under
   const size = trial ? trialEstimate(messages) : 0;
   if (trial && size > trial.policy.inputTokens) throw tooLongRefusal();
-  const params: ChatParams = { model: settings.model!, messages, temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
-  return { messages, params, conn, budget: budget(estimate, settings.context_length), trial: trial ? trialTicket(trial.policy, trial.kind, size) : null };
+  // the brainstorm and the draft do not refuse an over-long request: the meter shows the budget instead
+  const request = modelRequest(settings, messages);
+  return { messages, request, conn, budget: budget(request.estimate, request.limit), trial: trial ? trialTicket(trial.policy, trial.kind, size) : null };
 }
 
 /**

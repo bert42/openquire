@@ -1,17 +1,18 @@
 import type { Database } from 'bun:sqlite';
-import { ACCEPTED_TEXT, REWORK_SAVED_TEXT, REWRITE_PENDING_TEXT, UserError, refuseBusy, toUserError } from '../errors';
-import type { ChatParams, Usage } from '../llm/client';
+import { ACCEPTED_TEXT, REWORK_SAVED_TEXT, REWRITE_PENDING_TEXT, UserError, refuseBusy } from '../errors';
 import { castInputFor } from '../cast/repo';
 import { stories } from '../stories/repo';
 import { estimateTokens } from '../workbench/context';
 import { currentText, drafts, type DraftRow } from '../workbench/drafts';
-import { latestGenerationFor, startGeneration, type EndStatus } from '../workbench/generations';
+import type { EndStatus } from '../workbench/generations';
+import { replyOutcome, startRun } from '../workbench/runs';
 import { chaptersBefore, threads, type ThreadRow } from '../workbench/threads';
 import { locateQuote, normaliseQuote, replaceQuote, splitText } from './paragraphs';
 import { pendingRewrite } from './pending';
 import { buildCheckMessages } from './prompts';
 import { parseFindings, type Category, type Confidence } from './reply';
 import { editorSettings, resolveModel } from '../models/settings';
+import { modelRequest } from '../models/request';
 import { steps, type StepRow } from './steps';
 
 type Env = Record<string, string | undefined>;
@@ -156,45 +157,21 @@ export function assertEditable(db: Database, draftId: number): DraftRow {
  *   request over the editor model's context length)
  */
 export function startCheck(db: Database, env: Env, draftId: number): { checkId: number; generationId: number } {
-  try {
+  const { id, generationId } = startRun(db, () => {
     const thread = threads.get(db, assertEditable(db, draftId).thread_id)!;
     const step = steps.latest(db, draftId);
     if (step.text.trim() === '') throw new UserError('There is no text to check yet.', 400);
     const { settings, conn } = resolveModel('editor', db, thread.story_id, env);
-    const messages = checkMessages(db, thread, draftId, step.text, settings.prompt);
-    const estimate = estimateTokens(messages);
-    const limit = settings.context_length;
-    if (limit !== null && estimate > limit) {
-      throw new UserError(
-        `This check needs about ${estimate.toLocaleString('en')} tokens, but the editor model takes ${limit.toLocaleString('en')}. Choose a model with a larger context in the editor settings.`,
-        400,
-      );
-    }
-    const params: ChatParams = { model: settings.model!, messages, temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
-    return db.transaction(() => {
-      const checkId = Number(db.query('INSERT INTO checks (draft_id, step_id) VALUES (?, ?)').run(draftId, step.id).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'check', checkId }, conn, params, onEnd: (s) => finishCheck(db, checkId, s) });
-      return { checkId, generationId };
-    })();
-  } catch (e) {
-    throw toUserError(e) ?? e;
-  }
-}
-
-/**
- * Whether a run's reply used the whole output limit of its request: the provider's completion tokens reached the
- * request's max_tokens.
- * @param db open database
- * @param target where the reply and usage live: an editor check or a notes run
- * @param id the checks or notes_runs row
- */
-export function usedWholeLimit(db: Database, target: 'check' | 'notes' | 'plan', id: number): boolean {
-  const table = target === 'check' ? 'checks' : target === 'notes' ? 'notes_runs' : 'plan_runs';
-  const row = db.query(`SELECT usage_json FROM ${table} WHERE id = ?`).get(id) as { usage_json: string | null };
-  const usage = row.usage_json ? (JSON.parse(row.usage_json) as Usage) : null;
-  const gen = latestGenerationFor(db, target, id);
-  const maxTokens = gen ? (JSON.parse(gen.request_json) as { max_tokens?: unknown }).max_tokens : undefined;
-  return usage !== null && typeof maxTokens === 'number' && usage.completionTokens >= maxTokens;
+    return {
+      scope: { threadId: thread.id },
+      kind: 'check',
+      conn,
+      request: modelRequest(settings, checkMessages(db, thread, draftId, step.text, settings.prompt)),
+      insert: () => Number(db.query('INSERT INTO checks (draft_id, step_id) VALUES (?, ?)').run(draftId, step.id).lastInsertRowid),
+      finish: (checkId, status) => finishCheck(db, checkId, status),
+    };
+  });
+  return { checkId: id, generationId };
 }
 
 /** The key under which two findings count as the same: category and normalised quote. */
@@ -218,7 +195,7 @@ export function finishCheck(db: Database, checkId: number, status: EndStatus): v
   const step = db.query('SELECT text FROM draft_steps WHERE id = ?').get(check.step_id) as { text: string } | null;
   const parsed = parseFindings(check.reply, splitText(step?.text ?? '').paragraphs.length);
   if (!parsed.readable) {
-    db.query('UPDATE checks SET outcome = ? WHERE id = ?').run(usedWholeLimit(db, 'check', check.id) ? 'cut' : 'unreadable', checkId);
+    db.query('UPDATE checks SET outcome = ? WHERE id = ?').run(replyOutcome(db, 'check', check.id, false), checkId);
     return;
   }
   db.transaction(() => {

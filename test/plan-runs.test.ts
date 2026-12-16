@@ -2,7 +2,7 @@ import { afterEach, expect, setDefaultTimeout, test } from 'bun:test';
 import type { Database } from 'bun:sqlite';
 import { connections } from '../src/lib/server/connections/repo';
 import { LOCAL_OWNER_ID } from '../src/lib/server/db';
-import { UserError } from '../src/lib/server/errors';
+import { NOTES_BUSY_TEXT, PLAN_BUSY_TEXT, UserError } from '../src/lib/server/errors';
 import { editorSettings, writerSettings } from '../src/lib/server/models/settings';
 import { startNotesRun } from '../src/lib/server/notes/runs';
 import { chapters } from '../src/lib/server/storyline/repo';
@@ -168,8 +168,7 @@ test('an ask refuses a bad count or a long lean, and a story-scoped run blocks i
 
   db.query("INSERT INTO generations (kind, story_id, target_id, status, request_json) VALUES ('notes', ?, 1, 'streaming', '{}')").run(storyId);
   const busy = await refusal(() => startAsk(db, ENV, storyId, { kind: 'next', count: 2, lean: '' }));
-  expect(busy.status).toBe(409);
-  expect(busy.message).toBe('Something is already reading this story. Wait for it to finish or stop it first.');
+  expect(busy).toEqual({ status: 409, message: NOTES_BUSY_TEXT, link: { href: `/stories/${storyId}/notes`, label: 'open the notes' } });
 });
 
 test('an ask needs a configured writer and room in its context', async () => {
@@ -192,14 +191,14 @@ test('a second ask and a notes run are both refused while an ask is live', async
   const first = startAsk(db, ENV, storyId, { kind: 'next', count: 2, lean: '' });
   expect(askState(db, storyId).live).toBe(true);
 
+  const planLink = { href: `/stories/${storyId}/plan`, label: 'open the plan' };
   const second = await refusal(() => startAsk(db, ENV, storyId, { kind: 'next', count: 2, lean: '' }));
-  expect(second.status).toBe(409);
-  expect(second.message).toBe('Something is already reading this story. Wait for it to finish or stop it first.');
+  expect(second).toEqual({ status: 409, message: PLAN_BUSY_TEXT, link: planLink });
 
   const connectionId = writerSettings.global(db).connection_id!;
   editorSettings.update(db, editorSettings.global(db).id, { connection_id: connectionId, model: 'editor-model' });
   const notes = await refusal(() => startNotesRun(db, ENV, storyId, { mode: 'distill' }, false));
-  expect(notes.status).toBe(409);
+  expect(notes).toEqual({ status: 409, message: PLAN_BUSY_TEXT, link: planLink });
 
   stopAsk(db, storyId);
   expect(await ended(db, first.generationId)).toBe('aborted');

@@ -43,7 +43,7 @@ test('migration keeps the stored generate request byte for byte except ## Charac
     scope: { threadId: 1 },
     target: { kind: 'draft', draftId: 1 },
     conn: request.conn,
-    params: request.params,
+    params: request.request.params,
     onEnd: () => {},
   });
   await new Promise<void>((resolve) => subscribe(db, generationId, { onDelta() {}, onEnd: () => resolve() }));

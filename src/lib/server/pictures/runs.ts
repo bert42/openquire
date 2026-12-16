@@ -2,7 +2,8 @@ import type { Database } from 'bun:sqlite';
 import { characters } from '../characters/repo';
 import { connections } from '../connections/repo';
 import { UserError } from '../errors';
-import { abortGeneration, latestGenerationFor, startPictureGeneration, type EndStatus } from '../workbench/generations';
+import { startPictureGeneration, type EndStatus } from '../workbench/generations';
+import { discardRuns, runState, stopRun } from '../workbench/runs';
 import { pictureSettings, resolvePictureModel } from './settings';
 
 /** A picture draft as the sheet sees it: its prompt, the derived run state, and the candidate once there is one. */
@@ -58,16 +59,6 @@ function ownedDraft(db: Database, ownerId: number, draftId: number): DraftRow {
 }
 
 /**
- * The id of the draft's picture run that is pending or streaming, or null.
- * @param db open database
- * @param draftId picture draft id
- */
-function liveRunId(db: Database, draftId: number): number | null {
-  const row = db.query("SELECT id FROM generations WHERE kind = 'picture' AND target_id = ? AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1").get(draftId) as { id: number } | null;
-  return row?.id ?? null;
-}
-
-/**
  * When a run ended, as digits ('' while it runs or when there is none); part of a candidate's stamp.
  * @param db open database
  * @param generationId the run
@@ -98,9 +89,8 @@ export function state(db: Database, ownerId: number, characterId: number): Pictu
     | (Omit<DraftRow, 'bytes'> & { created_at: string; size: number | null })
     | null;
   if (!row) return { configured, hasLooks, prompt, draft: null };
-  const gen = latestGenerationFor(db, 'picture', row.id);
-  const status: PictureDraftView['status'] =
-    gen === null ? 'empty' : gen.status === 'pending' || gen.status === 'streaming' ? 'running' : gen.status === 'error' ? 'failed' : gen.status === 'aborted' ? 'stopped' : 'ready';
+  const { generation: gen, state: run } = runState(db, 'picture', row.id);
+  const status: PictureDraftView['status'] = run === 'none' ? 'empty' : run === 'done' ? 'ready' : run;
   return {
     configured,
     hasLooks,
@@ -133,10 +123,8 @@ export function startPictureRun(db: Database, env: Record<string, string | undef
   const prompt = typed !== undefined ? typed.trim() : promptFor(character.looks, settings.style);
   const existing = db.query('SELECT id FROM picture_drafts WHERE character_id = ?').get(characterId) as { id: number } | null;
   if (existing) {
-    const live = liveRunId(db, existing.id);
-    if (live !== null) abortGeneration(db, live);
     db.transaction(() => {
-      db.query("DELETE FROM generations WHERE kind = 'picture' AND target_id = ?").run(existing.id);
+      discardRuns(db, 'picture', existing.id);
       db.query('DELETE FROM picture_drafts WHERE id = ?').run(existing.id);
     })();
   }
@@ -193,10 +181,8 @@ export function candidate(db: Database, ownerId: number, characterId: number): {
  */
 export function discard(db: Database, ownerId: number, draftId: number): void {
   ownedDraft(db, ownerId, draftId);
-  const live = liveRunId(db, draftId);
-  if (live !== null) abortGeneration(db, live);
   db.transaction(() => {
-    db.query("DELETE FROM generations WHERE kind = 'picture' AND target_id = ?").run(draftId);
+    discardRuns(db, 'picture', draftId);
     db.query('DELETE FROM picture_drafts WHERE id = ?').run(draftId);
   })();
 }
@@ -210,6 +196,5 @@ export function discard(db: Database, ownerId: number, draftId: number): void {
  */
 export function stop(db: Database, ownerId: number, draftId: number): void {
   ownedDraft(db, ownerId, draftId);
-  const live = liveRunId(db, draftId);
-  if (live !== null) abortGeneration(db, live);
+  stopRun(db, 'picture', draftId);
 }

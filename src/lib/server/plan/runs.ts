@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite';
-import { UserError, toUserError } from '../errors';
-import { usedWholeLimit } from '../review/checks';
+import { UserError } from '../errors';
 import { stories } from '../stories/repo';
-import { abortGeneration, latestGenerationFor, startGeneration, StoryBusyError, type EndStatus } from '../workbench/generations';
+import { abortGeneration, getGeneration, latestGenerationFor, liveStoryGenerationId, type EndStatus } from '../workbench/generations';
+import { replyOutcome, startRun } from '../workbench/runs';
 import { contextFor } from '../workbench/threads';
 import { beatsOf, outline } from './outline';
 import { chapters as chapterRepo } from '../storyline/repo';
@@ -32,10 +32,10 @@ export type AskState = {
 /** One plan run row and its stored text. */
 type RunRow = { id: number; story_id: number; kind: 'next' | 'ending'; lean: string; count: number; reply: string; outcome: 'ok' | 'unreadable' | 'cut' | null; created_at: string };
 
-/** The live plan generation of a story, or null. */
+/** The live plan generation of a story (its live story-scoped run, when that is an ask), or null. */
 function liveGenerationId(db: Database, storyId: number): number | null {
-  const row = db.query("SELECT id FROM generations WHERE story_id = ? AND kind = 'plan' AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1").get(storyId) as { id: number } | null;
-  return row?.id ?? null;
+  const id = liveStoryGenerationId(db, storyId);
+  return id !== null && getGeneration(db, id)?.kind === 'plan' ? id : null;
 }
 
 /** One direction row, or null. */
@@ -272,32 +272,27 @@ function viewChapters(chaptersJson: string, usedJson: string): DirectionView['ch
  * @param input next or ending, 2–6 chapters, and the author's optional lean
  * @returns the new run and generation ids
  * @throws UserError 400 (bad count, lean over 500 characters, writer not configured, request over its context), 404
- *   (no story), 409 (a notes run or another ask is already live)
+ *   (no story), 409 (a notes run or another ask is already live: the live run's sentence, toUserError)
  */
 export function startAsk(db: Database, env: Env, storyId: number, input: { kind: 'next' | 'ending'; count: number; lean: string }): { runId: number; generationId: number } {
-  try {
+  const { id, generationId } = startRun(db, () => {
     if (!Number.isInteger(input.count) || input.count < 2 || input.count > 6) throw new UserError('Ask for 2 to 6 chapters.', 400);
     const lean = input.lean.trim();
     if (lean.length > 500) throw new UserError('The lean can be 500 characters at most.', 400);
     const story = stories.byId(db, storyId);
     if (!story) throw new UserError('Story not found', 404);
     db.query('UPDATE stories SET plan_lean = ? WHERE id = ?').run(lean, storyId);
-    const { params, conn, budget } = contextFor(db, storyId, { kind: 'plan', instruction: PLAN_INSTRUCTION, request: planRequest(input.kind, input.count, lean) }, env);
-    if (budget.limit !== null && budget.estimate > budget.limit) {
-      throw new UserError(
-        `This needs about ${budget.estimate.toLocaleString('en')} tokens, but the writer model takes ${budget.limit.toLocaleString('en')}. Choose a model with a larger context in the writer settings.`,
-        400,
-      );
-    }
-    return db.transaction(() => {
-      const runId = Number(db.query('INSERT INTO plan_runs (story_id, kind, lean, count) VALUES (?, ?, ?, ?)').run(storyId, input.kind, lean, input.count).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'plan', runId }, conn, params, onEnd: (status) => finishAsk(db, runId, status) });
-      return { runId, generationId };
-    })();
-  } catch (e) {
-    if (e instanceof StoryBusyError) throw new UserError('Something is already reading this story. Wait for it to finish or stop it first.', 409);
-    throw toUserError(e) ?? e;
-  }
+    const { request, conn } = contextFor(db, storyId, { kind: 'plan', instruction: PLAN_INSTRUCTION, request: planRequest(input.kind, input.count, lean) }, env);
+    return {
+      scope: { storyId },
+      kind: 'plan',
+      conn,
+      request,
+      insert: () => Number(db.query('INSERT INTO plan_runs (story_id, kind, lean, count) VALUES (?, ?, ?, ?)').run(storyId, input.kind, lean, input.count).lastInsertRowid),
+      finish: (runId, status) => finishAsk(db, runId, status),
+    };
+  });
+  return { runId: id, generationId };
 }
 
 /**
@@ -314,7 +309,7 @@ export function finishAsk(db: Database, runId: number, status: EndStatus): void 
   if (!run || run.outcome !== null) return;
   const parsed = parseDirections(run.reply);
   if (!parsed.readable) {
-    db.query('UPDATE plan_runs SET outcome = ? WHERE id = ?').run(usedWholeLimit(db, 'plan', runId) ? 'cut' : 'unreadable', runId);
+    db.query('UPDATE plan_runs SET outcome = ? WHERE id = ?').run(replyOutcome(db, 'plan', runId, false), runId);
     return;
   }
   storeDirections(db, run, parsed.directions);

@@ -2,9 +2,10 @@ import type { Database } from 'bun:sqlite';
 import { characters, type CharacterRow } from '../characters/repo';
 import * as characterService from '../characters/service';
 import { UserError } from '../errors';
-import type { ChatParams } from '../llm/client';
 import { resolveGlobalModel } from '../models/settings';
-import { abortGeneration, latestGenerationFor, startGeneration, type EndStatus, type GenerationRow } from '../workbench/generations';
+import { modelRequest } from '../models/request';
+import type { EndStatus } from '../workbench/generations';
+import { discardRuns, runState, startRun, stopRun, type RunState } from '../workbench/runs';
 import { expandMessages, sheetMessages } from './prompts';
 import { parseSheet, type Sheet } from './reply';
 
@@ -97,17 +98,9 @@ function proposalOf(row: Pick<DraftRow, 'proposal_json'>): Sheet | null {
   }
 }
 
-/** The newest sheet generation that wrote into a draft, or null. */
-function latestSheetGeneration(db: Database, draftId: number): GenerationRow | null {
-  return latestGenerationFor(db, 'sheet', draftId);
-}
-
-/** The status derived from the draft and its newest generation. */
-function statusOf(db: Database, row: DraftRow): DraftStatus {
-  const gen = latestSheetGeneration(db, row.id);
-  if (gen && (gen.status === 'pending' || gen.status === 'streaming')) return 'running';
-  if (gen?.status === 'error') return 'failed';
-  if (gen?.status === 'aborted') return 'stopped';
+/** The status derived from the draft's outcome and where its newest sheet run is (runState). */
+function statusOf(row: DraftRow, run: RunState): DraftStatus {
+  if (run === 'running' || run === 'failed' || run === 'stopped') return run;
   if (row.outcome === 'ok') return 'ready';
   if (row.outcome === 'unreadable') return 'unreadable';
   return 'empty';
@@ -115,12 +108,12 @@ function statusOf(db: Database, row: DraftRow): DraftStatus {
 
 /** A draft row as the pages show it. */
 function viewOf(db: Database, row: DraftRow): DraftView {
-  const gen = latestSheetGeneration(db, row.id);
+  const { generation: gen, state } = runState(db, 'sheet', row.id);
   return {
     id: row.id,
     characterId: row.character_id,
     description: row.description,
-    status: statusOf(db, row),
+    status: statusOf(row, state),
     generationId: gen?.id ?? null,
     proposal: proposalOf(row),
     reply: row.reply,
@@ -175,9 +168,7 @@ function fieldsFor(character: CharacterRow, proposal: Sheet): FieldProposal[] {
  * rows and the draft, so nothing dangles.
  */
 function deleteDraftRows(db: Database, draftId: number): void {
-  const live = db.query("SELECT id FROM generations WHERE kind = 'sheet' AND target_id = ? AND status IN ('pending','streaming')").all(draftId) as { id: number }[];
-  for (const g of live) abortGeneration(db, g.id);
-  db.query("DELETE FROM generations WHERE kind = 'sheet' AND target_id = ?").run(draftId);
+  discardRuns(db, 'sheet', draftId);
   db.query('DELETE FROM character_drafts WHERE id = ?').run(draftId);
 }
 
@@ -191,33 +182,29 @@ function deleteDraftRows(db: Database, draftId: number): void {
  * @param description the author's description
  * @param draftId the new-character draft to try again, if any
  * @returns the draft id and the generation id
- * @throws UserError 400 (blank or over-long description, 404 when the draft is not the owner's new-character draft)
- * @throws NotConfiguredError when the writer has no global connection or model
- * @throws DraftBusyError when the draft already has a live sheet run
+ * @throws UserError 400 (blank or over-long description, writer not configured, request over the writer model's
+ *   context), 404 (the draft is not the owner's new-character draft), 409 (the draft already has a live sheet run)
  */
 export function startSheet(db: Database, env: Env, ownerId: number, description: string, draftId?: number): { draftId: number; generationId: number } {
-  const text = checkedDescription(description);
-  const { settings, conn } = resolveGlobalModel('writer', db, env);
-  const params: ChatParams = { model: settings.model!, messages: sheetMessages(text), temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
-  return db.transaction(() => {
-    let id: number;
-    if (draftId !== undefined) {
-      const row = ownedDraft(db, ownerId, draftId);
-      if (row.character_id !== null) throw new UserError('Draft not found', 404);
-      db.query("UPDATE character_drafts SET description = ?, reply = '', reasoning = '', outcome = NULL, proposal_json = NULL, model = NULL, usage_json = NULL WHERE id = ?").run(text, draftId);
-      id = draftId;
-    } else {
-      id = Number(db.query('INSERT INTO character_drafts (owner_id, description) VALUES (?, ?)').run(ownerId, text).lastInsertRowid);
-    }
-    const generationId = startGeneration(db, {
+  const { id, generationId } = startRun(db, () => {
+    const text = checkedDescription(description);
+    const { settings, conn } = resolveGlobalModel('writer', db, env);
+    return {
       scope: { ownerId },
-      target: { kind: 'sheet', draftId: id },
+      kind: 'sheet',
       conn,
-      params,
-      onEnd: (status) => finishDraft(db, id, status),
-    });
-    return { draftId: id, generationId };
-  })();
+      request: modelRequest(settings, sheetMessages(text)),
+      insert: () => {
+        if (draftId === undefined) return Number(db.query('INSERT INTO character_drafts (owner_id, description) VALUES (?, ?)').run(ownerId, text).lastInsertRowid);
+        const row = ownedDraft(db, ownerId, draftId);
+        if (row.character_id !== null) throw new UserError('Draft not found', 404);
+        db.query("UPDATE character_drafts SET description = ?, reply = '', reasoning = '', outcome = NULL, proposal_json = NULL, model = NULL, usage_json = NULL WHERE id = ?").run(text, draftId);
+        return draftId;
+      },
+      finish: (id, status) => finishDraft(db, id, status),
+    };
+  });
+  return { draftId: id, generationId };
 }
 
 /**
@@ -229,35 +216,36 @@ export function startSheet(db: Database, env: Env, ownerId: number, description:
  * @param characterId the character to expand
  * @param note what to change or add; blank asks for what is empty
  * @returns the new draft id and the generation id
- * @throws UserError 404 (the character is not the owner's), 400 (the note is over the limit)
- * @throws NotConfiguredError when the writer has no global connection or model
+ * @throws UserError 404 (the character is not the owner's), 400 (the note is over the limit, writer not configured,
+ *   request over the writer model's context)
  */
 export function startExpansion(db: Database, env: Env, ownerId: number, characterId: number, note: string): { draftId: number; generationId: number } {
-  const character = characters.owned(db, ownerId, characterId);
-  if (!character) throw new UserError('Character not found', 404);
-  const text = checkedNote(note);
-  const { settings, conn } = resolveGlobalModel('writer', db, env);
-  const current: Sheet = {
-    name: character.name,
-    tags: tagsOf(character.tags),
-    personality: character.personality,
-    looks: character.looks,
-    voice: character.voice,
-  };
-  const params: ChatParams = { model: settings.model!, messages: expandMessages(current, text), temperature: settings.temperature, maxTokens: settings.max_tokens, reasoningEffort: settings.reasoning_effort };
-  return db.transaction(() => {
-    const existing = db.query('SELECT id FROM character_drafts WHERE owner_id = ? AND character_id = ?').all(ownerId, characterId) as { id: number }[];
-    for (const old of existing) deleteDraftRows(db, old.id);
-    const id = Number(db.query('INSERT INTO character_drafts (owner_id, character_id, description) VALUES (?, ?, ?)').run(ownerId, characterId, text).lastInsertRowid);
-    const generationId = startGeneration(db, {
+  const { id, generationId } = startRun(db, () => {
+    const character = characters.owned(db, ownerId, characterId);
+    if (!character) throw new UserError('Character not found', 404);
+    const text = checkedNote(note);
+    const { settings, conn } = resolveGlobalModel('writer', db, env);
+    const current: Sheet = {
+      name: character.name,
+      tags: tagsOf(character.tags),
+      personality: character.personality,
+      looks: character.looks,
+      voice: character.voice,
+    };
+    return {
       scope: { ownerId },
-      target: { kind: 'sheet', draftId: id },
+      kind: 'sheet',
       conn,
-      params,
-      onEnd: (status) => finishDraft(db, id, status),
-    });
-    return { draftId: id, generationId };
-  })();
+      request: modelRequest(settings, expandMessages(current, text)),
+      insert: () => {
+        const existing = db.query('SELECT id FROM character_drafts WHERE owner_id = ? AND character_id = ?').all(ownerId, characterId) as { id: number }[];
+        for (const old of existing) deleteDraftRows(db, old.id);
+        return Number(db.query('INSERT INTO character_drafts (owner_id, character_id, description) VALUES (?, ?, ?)').run(ownerId, characterId, text).lastInsertRowid);
+      },
+      finish: (id, status) => finishDraft(db, id, status),
+    };
+  });
+  return { draftId: id, generationId };
 }
 
 /**
@@ -279,7 +267,7 @@ export function draft(db: Database, ownerId: number, draftId: number): DraftView
  */
 export function openDrafts(db: Database, ownerId: number): { id: number; description: string; status: DraftStatus }[] {
   const rows = db.query(`SELECT ${DRAFT_COLS} FROM character_drafts WHERE owner_id = ? AND character_id IS NULL ORDER BY id DESC`).all(ownerId) as DraftRow[];
-  return rows.map((row) => ({ id: row.id, description: row.description, status: statusOf(db, row) }));
+  return rows.map((row) => ({ id: row.id, description: row.description, status: statusOf(row, runState(db, 'sheet', row.id).state) }));
 }
 
 /**
@@ -380,8 +368,7 @@ export function discardDraft(db: Database, ownerId: number, draftId: number): vo
  */
 export function stopDraft(db: Database, ownerId: number, draftId: number): void {
   ownedDraft(db, ownerId, draftId);
-  const live = db.query("SELECT id FROM generations WHERE kind = 'sheet' AND target_id = ? AND status IN ('pending','streaming')").all(draftId) as { id: number }[];
-  for (const g of live) abortGeneration(db, g.id);
+  stopRun(db, 'sheet', draftId);
 }
 
 /**
