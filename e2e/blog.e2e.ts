@@ -191,7 +191,7 @@ test.describe('hosted blog: list, articles, pictures, feed, sitemap and robots',
     const robots = await request.get('/robots.txt');
     expect(robots.headers()['content-type']).toContain('text/plain');
     expect(await robots.text()).toBe(
-      `User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /blog\nAllow: /terms\nAllow: /privacy\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: ${BASE}/sitemap.xml\n`,
+      `User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /blog\nAllow: /terms\nAllow: /privacy\nAllow: /sitemap.xml\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: ${BASE}/sitemap.xml\n`,
     );
   });
 

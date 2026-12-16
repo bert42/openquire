@@ -12,13 +12,13 @@ export function xmlEscape(s: string): string {
 }
 
 /**
- * The robots.txt: an allow-list of the public pages and the files they need, everything else disallowed, and where
- * the sitemap is.
+ * The robots.txt: an allow-list of the public pages and the files they need (the sitemap among them: a crawler does
+ * not fetch a sitemap its rules disallow), everything else disallowed, and where the sitemap is.
  * @param origin the site's address, no trailing slash
  * @param blog whether the blog is on (adds `Allow: /blog`)
  */
 export function robotsTxt(origin: string, blog: boolean): string {
-  const allow = ['/$', '/welcome', ...(blog ? ['/blog'] : []), '/terms', '/privacy', '/landing/', '/_app/'];
+  const allow = ['/$', '/welcome', ...(blog ? ['/blog'] : []), '/terms', '/privacy', '/sitemap.xml', '/landing/', '/_app/'];
   return ['User-agent: *', ...allow.map((p) => `Allow: ${p}`), 'Disallow: /', '', `Sitemap: ${origin}/sitemap.xml`, ''].join('\n');
 }
 

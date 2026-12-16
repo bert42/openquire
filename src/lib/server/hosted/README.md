@@ -643,8 +643,8 @@ repository: they live in the Ansible repository and are copied to the server, so
   - `/blog/feed.xml`: RSS 2.0 of the visible posts (title, link, guid, pubDate, description), XML-escaped.
   - `/sitemap.xml`: `/welcome`, `/terms`, `/privacy`, and with the blog on `/blog` and each visible post with its
     `lastmod` (updated, else date). Absolute addresses from `OPENQUIRE_ORIGIN`.
-  - `/robots.txt`: an allow-list (`/$`, `/welcome`, `/blog` when the blog is on, `/terms`, `/privacy`, `/landing/`,
-    `/_app/`), `Disallow: /`, then `Sitemap: <origin>/sitemap.xml` (`robotsTxt`).
+  - `/robots.txt`: an allow-list (`/$`, `/welcome`, `/blog` when the blog is on, `/terms`, `/privacy`, `/sitemap.xml`,
+    `/landing/`, `/_app/`), `Disallow: /`, then `Sitemap: <origin>/sitemap.xml` (`robotsTxt`).
 - Head tags: the list and the article have their title ("Blog · OpenQuire", "<post title> · OpenQuire"), meta
   description, `<link rel="canonical">`, Open Graph (the article: `og:type article`, its image or
   `/landing/workspace.png`, `article:published_time`), `twitter:card summary_large_image` and the feed's

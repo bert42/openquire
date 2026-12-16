@@ -11,10 +11,10 @@ function post(o: Partial<Post> = {}): Post {
 
 test('robots.txt is the allow-list, with the Blog line only when the blog is on', () => {
   expect(robotsTxt(ORIGIN, true)).toBe(
-    'User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /blog\nAllow: /terms\nAllow: /privacy\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: https://openquire.test/sitemap.xml\n',
+    'User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /blog\nAllow: /terms\nAllow: /privacy\nAllow: /sitemap.xml\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: https://openquire.test/sitemap.xml\n',
   );
   expect(robotsTxt(ORIGIN, false)).toBe(
-    'User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /terms\nAllow: /privacy\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: https://openquire.test/sitemap.xml\n',
+    'User-agent: *\nAllow: /$\nAllow: /welcome\nAllow: /terms\nAllow: /privacy\nAllow: /sitemap.xml\nAllow: /landing/\nAllow: /_app/\nDisallow: /\n\nSitemap: https://openquire.test/sitemap.xml\n',
   );
 });
 
