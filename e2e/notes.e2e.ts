@@ -150,6 +150,28 @@ test.describe('the story notes suggestions screen', () => {
     await expect(page.locator('#notes-run').getByRole('link', { name: 'what was sent' })).toHaveAttribute('href', /^\/generations\/\d+\/request$/);
   });
 
+  test('a run whose stream cannot be reached stops looking busy and says so; a reload follows it again', async ({ page, request }) => {
+    await setModel(request, 'mock-editor-slow');
+    await open(page);
+    // the connection to the run's stream drops at once, every time: the page re-attaches once, then gives up
+    await page.route('**/generations/*/stream', (route) => route.abort());
+    await page.getByRole('button', { name: 'Suggest from chapter' }).click();
+    try {
+      await dialog(page).waitFor({ state: 'visible', timeout: 1500 });
+      await dialog(page).locator('[data-confirm-ok]').click();
+    } catch {
+      // no undecided suggestions: it started at once
+    }
+    // the editor still reads on the server (3 s), but the page no longer looks busy
+    await expect(page.locator('#notes-lost')).toHaveText('Lost the connection to OpenQuire. Reload the page to see the latest text.', { timeout: 2500 });
+    await expect(page.locator('#notes-lost')).toHaveAttribute('role', 'alert');
+    await expect(reading(page)).toHaveCount(0);
+    await page.unroute('**/generations/*/stream');
+    await page.reload();
+    await expect(cards(page)).toHaveCount(5, { timeout: 15_000 });
+    await expect(page.locator('#notes-lost')).toHaveCount(0);
+  });
+
   test('a line a hand edit took away refuses in place, writes nothing, and shows the new text selectable', async ({ page }) => {
     await open(page);
     await start(page);

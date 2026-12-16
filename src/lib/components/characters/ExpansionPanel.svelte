@@ -21,17 +21,21 @@
 		error = null,
 		note = $bindable(''),
 		live = false,
+		lost = null,
 	}: {
 		expansion: { draft: DraftView; fields: FieldProposal[] } | null;
 		configured: boolean;
 		error?: string | null;
 		note?: string;
 		live?: boolean;
+		/** The lost-connection sentence while the run is still live on the server but the page gave up following it. */
+		lost?: string | null;
 	} = $props();
 
 	const draft = $derived(expansion?.draft ?? null);
 	const fields = $derived(expansion?.fields ?? []);
-	const running = $derived(live || draft?.status === 'running');
+	/** A run is going on, unless the page gave up following it. */
+	const running = $derived(live || (draft?.status === 'running' && lost === null));
 	let open = $state(false);
 
 	/** A refusal stays on this page: SvelteKit would otherwise navigate to the action's own path. */
@@ -131,6 +135,8 @@
 				<p class="error">{draft.error ?? 'The writer failed.'}</p>
 			{:else if draft.status === 'stopped'}
 				<p class="muted text-sm">Stopped.</p>
+			{:else if lost}
+				<p class="error" role="alert" data-expansion-lost>{lost}</p>
 			{/if}
 
 			{#if draft.status !== 'ready' && draft.reply !== ''}

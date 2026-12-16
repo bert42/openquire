@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
 	import * as Card from '#lib/components/ui/card/index';
@@ -8,49 +8,24 @@
 	import ExpansionPanel from '#lib/components/characters/ExpansionPanel.svelte';
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
-	import { createGenerationStream } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import type { PageProps } from './$types';
 
 	/** One character's sheet: picture, the writer's expansion, autosaving fields, tags, the stories used in, and Delete. */
 	let { data, form }: PageProps = $props();
 
-	const stream = createGenerationStream();
-	let followed = $state<number | null>(null);
-	let refreshing = $state(false);
 	let note = $state('');
 	/** The confirmation of a character just created or imported; it stays until dismissed. */
 	let showAdded = $state(untrack(() => data.added));
 	const draft = $derived(data.expansion?.draft ?? null);
-	const live = $derived(draft?.status === 'running' || stream.live || refreshing);
+	/** A running expansion (just started, or found by a reload) is followed to its end; then the sheet is re-read, so the proposals or its failure show. */
+	const expansion = createFollower({
+		stored: () => (draft?.generationId == null ? null : { id: draft.generationId, live: draft.status === 'running' }),
+		refresh: () => invalidateAll(),
+	});
 	const expandError = $derived(form?.scope !== 'picture' && typeof form?.error === 'string' ? form.error : null);
 	const pictureError = $derived(form?.scope === 'picture' && typeof form.error === 'string' ? form.error : null);
 
-	/** Reloads the sheet once a followed expansion ends, so the proposals or its failure show. */
-	async function ended(): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidateAll();
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	// A running expansion (just started, or found by a reload) is followed to its end.
-	$effect(() => {
-		const id = draft?.status === 'running' ? draft.generationId : null;
-		if (id === null) {
-			// nothing runs: forget the last run, since the database may give the next one the same id
-			untrack(() => (followed = null));
-			return;
-		}
-		if (followed === id) return;
-		untrack(() => {
-			followed = id;
-			stream.attach(id, () => void ended());
-		});
-	});
-
-	onDestroy(() => stream.detach());
 </script>
 
 <svelte:head><title>{data.character.name} · OpenQuire</title></svelte:head>
@@ -78,7 +53,7 @@
 					</div>
 				</Card.Content>
 			</Card.Root>
-			<ExpansionPanel expansion={data.expansion} configured={data.configured} error={expandError} bind:note {live} />
+			<ExpansionPanel expansion={data.expansion} configured={data.configured} error={expandError} bind:note live={expansion.live} lost={expansion.error} />
 			<Card.Root size="sm">
 				<Card.Content><CharacterSheet character={data.character} tags={data.character.tags} suggestions={data.suggestions} /></Card.Content>
 			</Card.Root>

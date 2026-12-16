@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, tick, untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -16,7 +16,7 @@
 	import SelectionBar from '#lib/components/review/SelectionBar.svelte';
 	import { confirm } from '#lib/client/confirm.svelte';
 	import { acceptConfirm, CHAPTER_CHANGED_CONFIRM, DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
-	import { createGenerationStream, type EndStatus } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import { toast, type Toast } from '#lib/client/toast';
 	import type { Mark } from '#lib/client/highlight';
 	import type { FindingView } from '#lib/server/data';
@@ -39,18 +39,24 @@
 
 	const review = $derived(data.review);
 
-	const stream = createGenerationStream();
-	/** The check generation being followed (or last followed): each one is attached once. */
-	let followedId = $state<number | null>(null);
-	/** The stream has ended and the page data is being re-read. */
-	let refreshing = $state(false);
 	let bar = $state<ReviewBar | null>(null);
 
 	const generation = $derived(review.check?.generation ?? null);
-	const storedLive = $derived(generation?.live === true);
-	/** The editor is reading: streaming, being re-read after its end, or live on the server (until followed). */
-	const live = $derived(stream.live || refreshing || (storedLive && stream.error === null));
-	const liveId = $derived(followedId ?? (storedLive ? generation!.id : null));
+	/**
+	 * The check, followed only to learn its end: then the page is re-read so its findings show, and Check flashes: green
+	 * only for a run that ended done with a reply that read well, red for an error or a reply that could not be read (or
+	 * was cut), nothing for a Stop.
+	 */
+	const check = createFollower({
+		stored: () => generation,
+		refresh: () => invalidate('openquire:review'),
+		onEnd: (status) => {
+			if (status === 'aborted') return;
+			bar?.showOutcome(status === 'done' && review.check?.outcome === 'ok' ? 'ok' : 'fail');
+		},
+	});
+	/** The editor is reading: streaming, being re-read after its end, or live on the server (until given up on). */
+	const live = $derived(check.live);
 
 	type Refusal = {
 		error?: string;
@@ -78,54 +84,11 @@
 		refusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
 	}
 
-	/**
-	 * Follows a check's stream, once per generation.
-	 * @param id the generation
-	 */
-	function follow(id: number): void {
-		if (id === followedId) return;
-		followedId = id;
-		stream.attach(id, (status) => void ended(status));
-	}
-
-	/**
-	 * The check ended: re-read the page so its findings show, then flash Check: green only for a run that ended done with
-	 * a reply that read well, red for an error or a reply that could not be read (or was cut), nothing for a Stop.
-	 * @param status how the generation ended
-	 */
-	async function ended(status: EndStatus): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidate('openquire:review');
-		} finally {
-			refreshing = false;
-		}
-		if (status === 'aborted') return;
-		bar?.showOutcome(status === 'done' && review.check?.outcome === 'ok' ? 'ok' : 'fail');
-	}
-
-	// A check still running when the page loads (a reload, or coming back): follow it at once.
-	$effect(() => {
-		if (generation?.live) {
-			const id = generation.id;
-			untrack(() => follow(id));
-		}
-	});
-
-	onDestroy(() => stream.detach());
-
-	/** Stop: aborts the running check; its stream then ends and the findings stay as they were. */
-	async function stop(): Promise<'fail' | void> {
-		if (liveId === null) return;
-		const res = await fetch(`/api/generations/${liveId}/abort`, { method: 'POST' }).catch(() => null);
-		return res?.ok ? undefined : 'fail';
-	}
-
 	/** Check / Check again: follows the new check at once. */
 	const checkEnhance: SubmitFunction = () => async ({ result, update }) => {
 		noteResult(result);
 		const id = result.type === 'success' ? result.data?.generationId : undefined;
-		if (typeof id === 'number') follow(id);
+		if (typeof id === 'number') check.follow(id);
 		await update({ reset: false });
 	};
 
@@ -355,56 +318,16 @@
 		if (selection && selection.to > review.paragraphs.length) untrack(() => (selection = null));
 	});
 
-	const rwStream = createGenerationStream();
-	let rwFollowedId = $state<number | null>(null);
-	let rwRefreshing = $state(false);
 	const rwGeneration = $derived(rewrite?.generation ?? null);
+	/** The writer's rewrite; at its end the page is re-read for its stored text. Its Stop keeps what it wrote so far. */
+	const rwStream = createFollower({ stored: () => rwGeneration, refresh: () => invalidate('openquire:review') });
 	/** The writer is still writing the rewrite (or it has just ended and the page is being re-read). */
-	const rwLive = $derived(rwStream.live || rwRefreshing || (rwGeneration?.live === true && rwStream.error === null));
+	const rwLive = $derived(rwStream.live);
 	const rwFailure = $derived.by(() => {
 		if (rwLive) return null;
 		if (rwGeneration?.status === 'error') return rwGeneration.error ?? 'The writer failed.';
-		if (rwGeneration?.live && rwStream.error) return rwStream.error;
-		return null;
+		return rwStream.error;
 	});
-
-	/**
-	 * Follows a rewrite's stream, once per generation; at its end the page is re-read.
-	 * @param id the generation
-	 */
-	function followRewrite(id: number): void {
-		if (id === rwFollowedId) return;
-		rwFollowedId = id;
-		rwStream.attach(id, () => void rewriteEnded());
-	}
-
-	/** The rewrite ended: re-read the page for its stored text. */
-	async function rewriteEnded(): Promise<void> {
-		rwRefreshing = true;
-		try {
-			await invalidate('openquire:review');
-		} finally {
-			rwRefreshing = false;
-		}
-	}
-
-	// A rewrite still being written when the page loads (a reload, or coming back): follow it at once.
-	$effect(() => {
-		if (rwGeneration?.live) {
-			const id = rwGeneration.id;
-			untrack(() => followRewrite(id));
-		}
-	});
-
-	onDestroy(() => rwStream.detach());
-
-	/** Stop: aborts the writer; the rewrite stays with what it wrote so far. */
-	async function stopRewrite(): Promise<'fail' | void> {
-		const id = rwFollowedId ?? rwGeneration?.id;
-		if (id == null) return;
-		const res = await fetch(`/api/generations/${id}/abort`, { method: 'POST' }).catch(() => null);
-		return res?.ok ? undefined : 'fail';
-	}
 
 	/**
 	 * Rewrite with writer, Use this, Try again and Discard: a started rewrite is followed at once; a refused Try again
@@ -418,7 +341,7 @@
 			instruction = '';
 		}
 		const id = result.type === 'success' ? result.data?.generationId : undefined;
-		if (typeof id === 'number') followRewrite(id);
+		if (typeof id === 'number') rwStream.follow(id);
 		await update({ reset: false });
 		const r = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
 		if (r && review.rewrite === null && typeof r.from === 'number' && typeof r.to === 'number') {
@@ -525,7 +448,7 @@
 	const staleNote = $derived(!live && checked && review.check?.stale ? 'text changed since the last check' : null);
 	const message = $derived.by((): { text: string; tone: 'error' | 'muted' } | null => {
 		if (live) return null;
-		if (storedLive && stream.error) return { text: stream.error, tone: 'error' };
+		if (check.error) return { text: check.error, tone: 'error' };
 		if (generation?.status === 'error' && generation.error) return { text: generation.error, tone: 'error' };
 		if (generation?.status === 'aborted') return { text: 'Stopped before the editor finished.', tone: 'muted' };
 		return null;
@@ -564,8 +487,8 @@
 		{live}
 		checkDisabled={editing !== null}
 		sentHref={generation ? `/generations/${generation.id}/request` : null}
-		canStop={liveId !== null}
-		{stop}
+		canStop={live}
+		stop={check.stop}
 		{checkEnhance}
 		refusal={barRefusal}
 		{message}
@@ -723,7 +646,7 @@
 							sentHref={rwGeneration ? `/generations/${rwGeneration.id}/request` : null}
 							refusal={rewriteRefusal}
 							submit={rewriteEnhance}
-							stop={stopRewrite}
+							stop={rwStream.stop}
 						/>
 					{/key}
 				{/if}
