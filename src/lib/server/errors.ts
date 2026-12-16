@@ -21,8 +21,10 @@ export const REWORK_THREAD_TEXT = 'This is a rework; it has no brainstorm or gui
 export const STALE_TEXT_TEXT = 'This text was changed elsewhere. Reload the page; your typing is still in the box.';
 /** Shown when Generate is pressed while the story's generate instruction is blank. */
 export const NO_TEMPLATE_TEXT = 'The generate instruction is empty; set it in story settings';
-/** Shown when a notes run is asked for while the story already has one live. */
+/** Shown when a story-scoped run (a notes run or a plan ask) is asked for while the story has a notes run live. */
 export const NOTES_BUSY_TEXT = 'The editor is still reading for the notes. Wait for it or press Stop.';
+/** Shown when a story-scoped run (a notes run or a plan ask) is asked for while the story has a plan ask live. */
+export const PLAN_BUSY_TEXT = 'The co-author is still looking ahead for the plan. Wait for it or press Stop.';
 
 /**
  * What a user error adds to its message: the form field it belongs to, a link that helps fix it, or a code the page
@@ -74,6 +76,17 @@ export function refuseBusy(db: Database, threadId: number, here?: number): void 
 }
 
 /**
+ * The refusal for a story whose story-scoped run is live: the sentence of the live run's kind, with a link to its page
+ * (the plan for a plan ask, the notes otherwise).
+ * @param e the story busy error (with the live run's kind)
+ */
+function storyBusyRefusal(e: StoryBusyError): UserError {
+  return e.kind === 'plan'
+    ? new UserError(PLAN_BUSY_TEXT, 409, { link: { href: `/stories/${e.storyId}/plan`, label: 'open the plan' } })
+    : new UserError(NOTES_BUSY_TEXT, 409, { link: { href: `/stories/${e.storyId}/notes`, label: 'open the notes' } });
+}
+
+/**
  * Maps an error thrown by the engine to the refusal shown to the user, or null for an unexpected error (a bug or an
  * I/O failure, which routes treat as a 500).
  * @param e anything thrown
@@ -81,7 +94,7 @@ export function refuseBusy(db: Database, threadId: number, here?: number): void 
 export function toUserError(e: unknown): UserError | null {
   if (e instanceof UserError) return e;
   if (e instanceof BusyError) return busyRefusal(e);
-  if (e instanceof StoryBusyError) return new UserError(NOTES_BUSY_TEXT, 409, { link: { href: `/stories/${e.storyId}/notes`, label: 'open the notes' } });
+  if (e instanceof StoryBusyError) return storyBusyRefusal(e);
   if (e instanceof DraftBusyError) return new UserError('The writer is still drafting this character. Wait for it or press Stop.', 409);
   if (e instanceof PictureBusyError) return new UserError('A picture is already being made for this character. Wait for it or press Stop.', 409);
   if (e instanceof NotConfiguredError) {

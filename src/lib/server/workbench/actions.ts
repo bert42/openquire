@@ -10,7 +10,8 @@ import { pendingRewrite } from '../review/pending';
 import { pendingSuggestions } from '../notes/runs';
 import { steps, tokenOf } from '../review/steps';
 import { acceptDraft, currentText, drafts, type DraftRow } from './drafts';
-import { latestGenerationFor, startGeneration, type GenerationRow, type GenerationStatus } from './generations';
+import { latestGenerationFor, type GenerationRow, type GenerationStatus } from './generations';
+import { startRun } from './runs';
 import { contextFor, meterFor, threads, type ThreadRow } from './threads';
 import { storyTitleLine } from './context';
 
@@ -220,17 +221,27 @@ export function ask(db: Database, env: Env, threadId: number, question: string |
   assertOpen(thread);
   const text = question ?? thread.question;
   try {
-    const sent = text.trim();
-    if (!sent) throw new UserError('Write a question first.', 400);
-    refuseBusy(db, thread.id);
-    const ctx = contextFor(db, thread.story_id, { kind: 'brainstorm', question: sent }, env);
-    return db.transaction(() => {
-      threads.setQuestion(db, thread.id, text);
-      threads.addMessage(db, thread.id, 'user', sent);
-      const answerId = threads.addMessage(db, thread.id, 'assistant', '');
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'brainstorm', messageId: answerId }, conn: ctx.conn, params: ctx.request.params, trial: ctx.trial });
-      return { answerId, generationId };
-    })();
+    const { id, generationId } = startRun(db, () => {
+      const sent = text.trim();
+      if (!sent) throw new UserError('Write a question first.', 400);
+      refuseBusy(db, thread.id);
+      const ctx = contextFor(db, thread.story_id, { kind: 'brainstorm', question: sent }, env);
+      return {
+        scope: { threadId: thread.id },
+        kind: 'brainstorm',
+        conn: ctx.conn,
+        request: ctx.request,
+        // the Workspace shows the budget; a brainstorm is not refused for its length
+        overContext: 'allow',
+        trial: ctx.trial,
+        insert: () => {
+          threads.setQuestion(db, thread.id, text);
+          threads.addMessage(db, thread.id, 'user', sent);
+          return threads.addMessage(db, thread.id, 'assistant', '');
+        },
+      };
+    });
+    return { answerId: id, generationId };
   } catch (e) {
     const refused = toUserError(e);
     if (!refused) throw e;
@@ -371,17 +382,23 @@ export function generate(db: Database, env: Env, threadId: number, guide: string
   }
   refuseBusy(db, thread.id);
   const text = guide ?? thread.guide;
-  try {
+  const { id, generationId } = startRun(db, () => {
     const ctx = contextFor(db, thread.story_id, { kind: 'generate', guide: text, template: story.generate_template }, env);
-    return db.transaction(() => {
-      drafts.setGuide(db, thread.id, text);
-      const d = drafts.create(db, thread.id, text);
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'draft', draftId: d.id }, conn: ctx.conn, params: ctx.request.params, trial: ctx.trial });
-      return { draftId: d.id, generationId };
-    })();
-  } catch (e) {
-    rethrow(e);
-  }
+    return {
+      scope: { threadId: thread.id },
+      kind: 'draft',
+      conn: ctx.conn,
+      request: ctx.request,
+      // the Workspace meter shows the budget; a draft is not refused for its length
+      overContext: 'allow',
+      trial: ctx.trial,
+      insert: () => {
+        drafts.setGuide(db, thread.id, text);
+        return drafts.create(db, thread.id, text).id;
+      },
+    };
+  });
+  return { draftId: id, generationId };
 }
 
 /**

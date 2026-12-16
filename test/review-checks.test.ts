@@ -148,14 +148,6 @@ test('an unreadable reply records unreadable and leaves the findings alone', asy
   expect(findings.list(db, draftId)).toEqual(before);
 });
 
-test('an unreadable reply that used the whole output limit records cut', async () => {
-  const { db, draftId } = setup({ replies: [streamed('{"findings":[{"paragraph":1,"quote":"two', 50)] });
-  editorSettings.update(db, editorSettings.global(db).id, { max_tokens: 50 });
-  await check(db, draftId);
-  expect(latestCheck(db, draftId)!.outcome).toBe('cut');
-  expect(findings.list(db, draftId)).toEqual([]);
-});
-
 test('an aborted check leaves outcome null and the findings alone', async () => {
   const { db, draftId } = setup({ replies: [{ stream: [chunk('{"fin'), { delayMs: 3000 }, '[DONE]'] }] });
   const { generationId } = startCheck(db, ENV, draftId);

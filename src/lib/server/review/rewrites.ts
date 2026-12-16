@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite';
-import { BUSY_TEXT, UserError, toUserError } from '../errors';
-import { abortGeneration, latestGenerationFor, startGeneration } from '../workbench/generations';
+import { BUSY_TEXT, UserError } from '../errors';
+import { liveGenerationFor } from '../workbench/generations';
+import { startRun, stopRun, untilEnded } from '../workbench/runs';
 import { drafts } from '../workbench/drafts';
 import { rewriteContextFor, threads } from '../workbench/threads';
 import { assertEditable, refuseArchived } from './checks';
@@ -19,12 +20,6 @@ function pendingOrGone(db: Database, rewriteId: number): RewriteRow {
   return r;
 }
 
-/** Whether the rewrite's newest generation is pending or streaming, and its id. */
-function liveGeneration(db: Database, rewriteId: number): number | null {
-  const gen = latestGenerationFor(db, 'rewrite', rewriteId);
-  return gen && (gen.status === 'pending' || gen.status === 'streaming') ? gen.id : null;
-}
-
 /**
  * Starts the writer's rewrite of paragraphs from..to of the draft's current text (its latest step): stores the run as
  * `original` with that step, then starts a 'rewrite' generation into the new row with the character's settings. The
@@ -38,7 +33,7 @@ function liveGeneration(db: Database, rewriteId: number): number | null {
  *   configured, key unresolved)
  */
 export function startRewrite(db: Database, env: Env, draftId: number, input: { from: number; to: number; instruction: string; findingId?: number }): { rewriteId: number; generationId: number } {
-  try {
+  const { id, generationId } = startRun(db, () => {
     const thread = threads.get(db, assertEditable(db, draftId).thread_id)!;
     const step = steps.latest(db, draftId);
     const { from, to } = input;
@@ -48,18 +43,22 @@ export function startRewrite(db: Database, env: Env, draftId: number, input: { f
     }
     const instruction = input.instruction.trim();
     const ctx = rewriteContextFor(db, thread, markRun(step.text, from, to), instruction, env);
-    return db.transaction(() => {
-      const rewriteId = Number(
-        db
-          .query('INSERT INTO rewrites (draft_id, step_id, from_par, to_par, original, instruction, finding_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
-          .run(draftId, step.id, from, to, runText(step.text, from, to), instruction, input.findingId ?? null).lastInsertRowid,
-      );
-      const generationId = startGeneration(db, { scope: { threadId: thread.id }, target: { kind: 'rewrite', rewriteId }, conn: ctx.conn, params: ctx.request.params });
-      return { rewriteId, generationId };
-    })();
-  } catch (e) {
-    throw toUserError(e) ?? e;
-  }
+    return {
+      scope: { threadId: thread.id },
+      kind: 'rewrite',
+      conn: ctx.conn,
+      request: ctx.request,
+      // a partial rewrite has never been refused for its length; that is kept
+      overContext: 'allow',
+      insert: () =>
+        Number(
+          db
+            .query('INSERT INTO rewrites (draft_id, step_id, from_par, to_par, original, instruction, finding_id) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            .run(draftId, step.id, from, to, runText(step.text, from, to), instruction, input.findingId ?? null).lastInsertRowid,
+        ),
+    };
+  });
+  return { rewriteId: id, generationId };
 }
 
 /**
@@ -75,7 +74,7 @@ export function useRewrite(db: Database, rewriteId: number): void {
   db.transaction(() => {
     const r = pendingOrGone(db, rewriteId);
     refuseArchived(threads.get(db, drafts.get(db, r.draft_id)!.thread_id)!);
-    if (liveGeneration(db, r.id) !== null) throw new UserError(BUSY_TEXT, 409);
+    if (liveGenerationFor(db, 'rewrite', r.id) !== null) throw new UserError(BUSY_TEXT, 409);
     if (r.text.trim() === '') throw new UserError('The writer returned nothing. Try again or discard it.', 409);
     const latest = steps.latest(db, r.draft_id);
     if (latest.id !== r.step_id) throw new UserError('The text changed since this rewrite was made. Discard it and try again.', 409);
@@ -91,7 +90,7 @@ export function useRewrite(db: Database, rewriteId: number): void {
 const RETRY_WAIT_MS = 5000;
 
 /**
- * Try again: discards the pending rewrite, waits (up to RETRY_WAIT_MS) until its generation has left the live state —
+ * Try again: discards the pending rewrite, waits (up to RETRY_WAIT_MS) until its generation has ended (untilEnded) —
  * discard only signals the abort, and the thread counts as busy until the run has noticed it — then starts a new
  * rewrite of the same run from the same finding with the given instruction. Each step is synchronous; no transaction
  * spans the wait.
@@ -106,9 +105,9 @@ const RETRY_WAIT_MS = 5000;
  */
 export async function retryRewrite(db: Database, env: Env, rewriteId: number, instruction: string, waitMs = RETRY_WAIT_MS): Promise<{ rewriteId: number; generationId: number }> {
   const r = pendingOrGone(db, rewriteId);
+  const live = liveGenerationFor(db, 'rewrite', r.id);
   discardRewrite(db, r.id);
-  const deadline = Date.now() + waitMs;
-  while (liveGeneration(db, r.id) !== null && Date.now() < deadline) await Bun.sleep(20);
+  if (live !== null) await untilEnded(db, live, waitMs);
   return startRewrite(db, env, r.draft_id, { from: r.from_par, to: r.to_par, instruction, ...(r.finding_id !== null ? { findingId: r.finding_id } : {}) });
 }
 
@@ -122,7 +121,6 @@ export async function retryRewrite(db: Database, env: Env, rewriteId: number, in
  */
 export function discardRewrite(db: Database, rewriteId: number): void {
   const r = pendingOrGone(db, rewriteId);
-  const live = liveGeneration(db, r.id);
-  if (live !== null) abortGeneration(db, live);
+  stopRun(db, 'rewrite', r.id);
   db.query("UPDATE rewrites SET state = 'discarded' WHERE id = ?").run(r.id);
 }

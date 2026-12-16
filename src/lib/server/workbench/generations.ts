@@ -62,15 +62,20 @@ export class BusyError extends Error {
 }
 
 /**
- * Thrown when a story already has a live story-scoped generation (a notes run) and another such run is started. It does
- * not affect the story's threads: a notes run does not block writing.
+ * Thrown when a story already has a live story-scoped generation (a notes run or a plan ask) and another such run is
+ * started. kind is the live run's kind, so the refusal can name it and point to its page. It does not affect the
+ * story's threads: a story-scoped run does not block writing.
  */
 export class StoryBusyError extends Error {
   /**
-   * @param storyId the story whose notes run is live
+   * @param storyId the story whose story-scoped run is live
+   * @param kind what the live run is ('notes' or 'plan')
    */
-  constructor(readonly storyId: number) {
-    super(`Story ${storyId} already has a notes run; wait for it to finish or stop it first.`);
+  constructor(
+    readonly storyId: number,
+    readonly kind: GenerationKind,
+  ) {
+    super(`Story ${storyId} already has a live ${kind} run; wait for it to finish or stop it first.`);
     this.name = 'StoryBusyError';
   }
 }
@@ -205,7 +210,8 @@ export function liveGenerationId(db: Database, threadId: number): number | null 
 }
 
 /**
- * The id of the story's story-scoped generation that is pending or streaming (a notes run), or null when it has none.
+ * The id of the story's story-scoped generation that is pending or streaming (a notes run or a plan ask), or null when
+ * it has none.
  * @param db open database
  * @param storyId story id
  */
@@ -215,26 +221,16 @@ export function liveStoryGenerationId(db: Database, storyId: number): number | n
 }
 
 /**
- * The id of the draft's sheet generation that is pending or streaming, or null when it has none.
+ * The id of the newest generation of a kind that writes into a target row and is pending or streaming, or null when it
+ * has none (a sheet run on a character draft, a picture run, a rewrite).
  * @param db open database
- * @param draftId character_drafts id
+ * @param kind what the target is
+ * @param targetId the row the generation writes into
  */
-function liveSheetGenerationId(db: Database, draftId: number): number | null {
+export function liveGenerationFor(db: Database, kind: GenerationKind, targetId: number): number | null {
   const row = db
-    .query("SELECT id FROM generations WHERE kind = 'sheet' AND target_id = ? AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1")
-    .get(draftId) as { id: number } | null;
-  return row?.id ?? null;
-}
-
-/**
- * The id of the draft's picture generation that is pending or streaming, or null when it has none.
- * @param db open database
- * @param draftId picture_drafts id
- */
-function livePictureGenerationId(db: Database, draftId: number): number | null {
-  const row = db
-    .query("SELECT id FROM generations WHERE kind = 'picture' AND target_id = ? AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1")
-    .get(draftId) as { id: number } | null;
+    .query("SELECT id FROM generations WHERE kind = ? AND target_id = ? AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1")
+    .get(kind, targetId) as { id: number } | null;
   return row?.id ?? null;
 }
 
@@ -354,7 +350,7 @@ function targetIdOf(t: Target): number {
  * @returns the generation id
  * @throws DraftBusyError when the draft already has a live sheet run
  * @throws BusyError when the thread already has a running generation
- * @throws StoryBusyError when the story already has a running story-scoped generation
+ * @throws StoryBusyError when the story already has a running story-scoped generation (carrying its kind)
  * @throws UserError 409 when a hosted account already has as many runs going as it may
  * @throws UserError a trial refusal from trial.begin (running, used, spent, or today's budget)
  */
@@ -368,11 +364,12 @@ export function startGeneration(
   const storyId = 'storyId' in opts.scope ? opts.scope.storyId : null;
   const ownerId = 'ownerId' in opts.scope ? opts.scope.ownerId : null;
   const id = db.transaction(() => {
-    if (kind === 'sheet' && liveSheetGenerationId(db, targetId) !== null) throw new DraftBusyError(targetId);
+    if (kind === 'sheet' && liveGenerationFor(db, 'sheet', targetId) !== null) throw new DraftBusyError(targetId);
     if (threadId !== null) {
       if (isThreadBusy(db, threadId)) throw busyError(db, threadId) ?? new BusyError(threadId);
-    } else if (storyId !== null && liveStoryGenerationId(db, storyId) !== null) {
-      throw new StoryBusyError(storyId);
+    } else if (storyId !== null) {
+      const live = liveStoryGenerationId(db, storyId);
+      if (live !== null) throw new StoryBusyError(storyId, getGeneration(db, live)!.kind);
     }
     checkRuns(db, runsOf(db).size);
     const requestJson = JSON.stringify(buildRequestBody(opts.conn, opts.params, true));
@@ -402,7 +399,7 @@ export function startGeneration(
  */
 export function startPictureGeneration(db: Database, opts: { ownerId: number; draftId: number; conn: Conn; request: ImageRequest; onEnd?: (status: EndStatus) => void }): number {
   const id = db.transaction(() => {
-    if (livePictureGenerationId(db, opts.draftId) !== null) throw new PictureBusyError(opts.draftId);
+    if (liveGenerationFor(db, 'picture', opts.draftId) !== null) throw new PictureBusyError(opts.draftId);
     checkRuns(db, runsOf(db).size);
     const requestJson = JSON.stringify(buildImageBody(opts.request));
     const r = db

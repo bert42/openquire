@@ -1,12 +1,12 @@
 import type { Database } from 'bun:sqlite';
-import { UserError, toUserError } from '../errors';
-import { usedWholeLimit } from '../review/checks';
+import { UserError } from '../errors';
 import { resolveModel } from '../models/settings';
-import { modelRequest, refuseOverContext } from '../models/request';
+import { modelRequest } from '../models/request';
 import { castInputFor } from '../cast/repo';
 import { stories } from '../stories/repo';
 import { chapters } from '../storyline/repo';
-import { startGeneration, type EndStatus } from '../workbench/generations';
+import type { EndStatus } from '../workbench/generations';
+import { replyOutcome, startRun } from '../workbench/runs';
 import { parseSuggestions } from './reply';
 import { buildNotesMessages } from './prompts';
 import type { Op } from './apply';
@@ -114,7 +114,7 @@ function readFrom(db: Database, storyId: number, input: { mode: 'chapter'; chapt
  * @param replace true to start over a set of undecided suggestions
  * @returns the new run id and the generation id
  * @throws UserError 404 (story or chapter not found), 400 (no chapters, editor not configured, key unresolved, request
- *   over the editor model's context length), 409 (a notes run is live, or suggestions are undecided)
+ *   over the editor model's context length), 409 (a notes run or a plan ask is live, or suggestions are undecided)
  */
 export function startNotesRun(
   db: Database,
@@ -123,13 +123,13 @@ export function startNotesRun(
   input: { mode: 'chapter'; chapterId: number } | { mode: 'distill' },
   replace: boolean,
 ): { runId: number; generationId: number } {
-  try {
+  const { id, generationId } = startRun(db, () => {
     const story = stories.byId(db, storyId);
     if (!story) throw new UserError('Story not found', 404);
     const from = readFrom(db, storyId, input);
     const { settings, conn } = resolveModel('editor', db, storyId, env);
     const cast = castInputFor(db, storyId);
-    const request = modelRequest(settings, buildNotesMessages({
+    const messages = buildNotesMessages({
       editorPrompt: settings.prompt,
       cast,
       userName: story.user_name,
@@ -137,18 +137,21 @@ export function startNotesRun(
       mode: input.mode,
       chapters: from.chapters,
       laterExist: from.laterExist,
-    }));
-    refuseOverContext(request);
-    // asked last: there is no point in confirming a start-over for a run that cannot start
-    refusePending(db, storyId, replace);
-    return db.transaction(() => {
-      const runId = Number(db.query('INSERT INTO notes_runs (story_id, kind, chapter_id) VALUES (?, ?, ?)').run(storyId, input.mode, from.chapterId).lastInsertRowid);
-      const generationId = startGeneration(db, { scope: { storyId }, target: { kind: 'notes', runId }, conn, params: request.params, onEnd: (s) => finishNotesRun(db, runId, s) });
-      return { runId, generationId };
-    })();
-  } catch (e) {
-    throw toUserError(e) ?? e;
-  }
+    });
+    return {
+      scope: { storyId },
+      kind: 'notes',
+      conn,
+      request: modelRequest(settings, messages),
+      insert: () => {
+        // asked after the context check: there is no point in confirming a start-over for a run that cannot start
+        refusePending(db, storyId, replace);
+        return Number(db.query('INSERT INTO notes_runs (story_id, kind, chapter_id) VALUES (?, ?, ?)').run(storyId, input.mode, from.chapterId).lastInsertRowid);
+      },
+      finish: (runId, status) => finishNotesRun(db, runId, status),
+    };
+  });
+  return { runId: id, generationId };
 }
 
 /**
@@ -166,7 +169,7 @@ export function finishNotesRun(db: Database, runId: number, status: EndStatus): 
   if (!run) return;
   const parsed = parseSuggestions(run.reply);
   if (!parsed.readable) {
-    db.query('UPDATE notes_runs SET outcome = ? WHERE id = ?').run(usedWholeLimit(db, 'notes', runId) ? 'cut' : 'unreadable', runId);
+    db.query('UPDATE notes_runs SET outcome = ? WHERE id = ?').run(replyOutcome(db, 'notes', runId, false), runId);
     return;
   }
   db.transaction(() => {

@@ -4,7 +4,7 @@ import { connections } from '../src/lib/server/connections/repo';
 import { LOCAL_OWNER_ID, BRAINSTORM_TEMPLATE_V2, DEFAULT_BRAINSTORM_TEMPLATE } from '../src/lib/server/db';
 import { DEFAULT_WRITER_PROMPT, writerSettings } from '../src/lib/server/models/settings';
 import { cast } from '../src/lib/server/cast/repo';
-import { ACCEPTED_TEXT, BUSY_TEXT, EDITOR_BUSY_TEXT, NOTES_BUSY_TEXT, UserError, toUserError } from '../src/lib/server/errors';
+import { ACCEPTED_TEXT, BUSY_TEXT, EDITOR_BUSY_TEXT, NOTES_BUSY_TEXT, PLAN_BUSY_TEXT, UserError, toUserError } from '../src/lib/server/errors';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapterNumber, chapters } from '../src/lib/server/storyline/repo';
 import * as actions from '../src/lib/server/workbench/actions';
@@ -927,11 +927,16 @@ test('BusyError carries the kind: toUserError picks the sentence and the review 
   expect([plain.message, plain.extra?.link]).toEqual([BUSY_TEXT, undefined]);
 });
 
-test('a live notes run refuses another with the notes sentence and a link to its screen', () => {
-  expect(toUserError(new StoryBusyError(5))).toMatchObject({
+test('a live story-scoped run refuses another with its own sentence and a link to its screen', () => {
+  expect(toUserError(new StoryBusyError(5, 'notes'))).toMatchObject({
     status: 409,
     message: NOTES_BUSY_TEXT,
     extra: { link: { href: '/stories/5/notes', label: 'open the notes' } },
+  });
+  expect(toUserError(new StoryBusyError(5, 'plan'))).toMatchObject({
+    status: 409,
+    message: PLAN_BUSY_TEXT,
+    extra: { link: { href: '/stories/5/plan', label: 'open the plan' } },
   });
 });
 

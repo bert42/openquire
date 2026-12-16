@@ -5,8 +5,8 @@ import { LOCAL_OWNER_ID } from '../src/lib/server/db';
 import { UserError } from '../src/lib/server/errors';
 import { characters } from '../src/lib/server/characters/repo';
 import * as characterService from '../src/lib/server/characters/service';
-import { NotConfiguredError, writerSettings } from '../src/lib/server/models/settings';
-import { DraftBusyError, getGeneration, markInterrupted, subscribe } from '../src/lib/server/workbench/generations';
+import { writerSettings } from '../src/lib/server/models/settings';
+import { getGeneration, markInterrupted, subscribe } from '../src/lib/server/workbench/generations';
 import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import type { Sheet } from '../src/lib/server/builder/reply';
 import { applyExpansion, createFromDraft, discardDraft, draft, expansion, openDrafts, startExpansion, startSheet, stopDraft } from '../src/lib/server/builder/drafts';
@@ -98,7 +98,7 @@ test('startSheet refuses a blank description, 2001 characters and no writer conf
   expect(await refusal(() => startSheet(db, ENV, OWNER, 'a'.repeat(2001)))).toMatchObject({ status: 400 });
 
   const bare = testDb();
-  expect(await thrown(() => startSheet(bare, ENV, OWNER, 'A retired keeper.'))).toBeInstanceOf(NotConfiguredError);
+  expect(await refusal(() => startSheet(bare, ENV, OWNER, 'A retired keeper.'))).toEqual({ status: 400, message: 'Set a connection and model for the writer first' });
 });
 
 test('a draft or an expansion over the writer model\'s global context is refused with the writer sentence, and nothing is stored', async () => {
@@ -223,7 +223,7 @@ test('Draft again clears the proposal and runs; a running draft is busy and is l
   expect(ready.proposal!.name).toBe('Iris Two');
 
   const busy = startSheet(db, ENV, OWNER, 'Slow keeper.', run.draftId);
-  expect(await thrown(() => startSheet(db, ENV, OWNER, 'Changed description.', run.draftId))).toBeInstanceOf(DraftBusyError);
+  expect(await refusal(() => startSheet(db, ENV, OWNER, 'Changed description.', run.draftId))).toEqual({ status: 409, message: 'The writer is still drafting this character. Wait for it or press Stop.' });
   const untouched = draft(db, OWNER, run.draftId)!;
   expect(untouched.status).toBe('running');
   expect(untouched.description).toBe('Slow keeper.');
