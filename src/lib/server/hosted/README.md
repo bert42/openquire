@@ -66,6 +66,10 @@ dropped (its runs abandoned, its database closed); one whose account is suspende
 (partial text kept, status `aborted`) and stays open. `hooks.server.ts` calls it from `init`, so a bad setting stops the start. `hostedOr404()` is what
 the hosted pages call: in local mode they answer 404.
 
+The state's config is a `HostedModeConfig` (`config.ts`: a `Config` whose `hosted` settings are known to be there), narrowed
+once by `hostedMode(config)` in `hosted()` and `adminState`; so the hosted code and its pages read `h.config.hosted.origin`
+and the like without a null check or a non-null assertion.
+
 ## request.ts: the hosted request path
 
 `hostedHandle` runs every hosted request. `/health` goes first (GET/HEAD resolve at once with no Host check, session, runtime or
@@ -80,9 +84,15 @@ rate count; other methods answer 405); the rest:
    server read megabytes; the account's limit applies once the session is known. Built assets are exempt.
 3. Built assets (`/_app/immutable/…`, `/_app/version.json`, `/favicon.ico`, `/robots.txt`) resolve at once, without
    touching the accounts database. So do the landing pictures (`/landing/…`), the blog's pictures (`/blog/images/…`), its
-   feed (`/blog/feed.xml`) and `/sitemap.xml` (GET/HEAD only).
+   feed (`/blog/feed.xml`) and `/sitemap.xml` (GET/HEAD only). These and the public pages of step 4 are one table,
+   `PUBLIC_PATHS`, read by `publicKind(method, path)` (`asset`, `file` or `page`; null means a session is needed).
+   `test/hosted-paths.test.ts` walks the folders under `src/routes/(hosted)/`: each must be in the table unless it is listed
+   there as needing a session (`/account`, `/account/download`, `/health`), each table entry must be served by one (or be a
+   built or static file), and no route of the app itself may fall under it. A new public page is registered there.
 4. Elsewhere the `oq_session` cookie is looked up (`sessionAccount`); a suspended account keeps its session
-   (`locals.account.suspended`, see "Suspension"). `locals.account` and `locals.ownerId` (always 1: each user database has one owner) are set. The sign-in page, the
+   (`locals.account.suspended`, see "Suspension"). `locals.account` and `locals.ownerId` (always 1: each user database has one owner) are set, and
+   `locals.blog` (whether the blog has a visible post) for a signed-in request and for the public pages: the one place that
+   asks the blog (see "Blog and SEO"). The sign-in page, the
    sign-in links (`/signin`, `/auth/…`) and the public pages (`/welcome`, `/terms`, `/privacy`, `/blog` and `/blog/…`) then resolve without a runtime, without
    the rate count and for a suspended account too.
 5. Without a session (or with one whose account was deleted while the request waited for its body): a page view
@@ -96,7 +106,12 @@ rate count; other methods answer 405); the rest:
    start, a generation's callbacks) see that runtime; `test/hosted-request.test.ts` checks a page load, the stream and
    abort endpoints and a resolve that awaits and yields.
 
-The cookie is `oq_session`, `Path=/; HttpOnly; SameSite=Lax; Secure` (no `Secure` for an `http://` origin).
+## cookie.ts: the session cookie
+
+The cookie is `oq_session`, `Path=/; HttpOnly; SameSite=Lax; Secure` (no `Secure` for an `http://` origin), kept 30 days.
+`cookie.ts` owns its name and attributes: `sessionToken(cookies)` reads it (none or empty is null), `setSessionCookie(cookies,
+config, token)` sets or renews it, `clearSessionCookie(cookies, config)` removes it with the same attributes. The request
+path reads and renews it, `/auth/<token>` sets it, `/account` clears it.
 
 ## Sign-in: signin.ts, address.ts, mail.ts, throwaway-domains.ts
 
@@ -132,6 +147,10 @@ development, not both"):
 See "Running it in a container" for the variables.
 
 ## Pages (src/routes/(hosted)/)
+
+The pages with the public chrome (`/welcome`, `/signin`, `/terms`, `/privacy`, `/blog` and its articles, with the blog's
+files) sit in the route group `(public)/`, whose layout load returns the public frame (see "Public pages"). `/auth/…`,
+`/account`, `/health`, `/robots.txt` and `/sitemap.xml` sit beside it.
 
 - `/welcome`, `/terms`, `/privacy`: the public pages (see "Public pages").
 - `/blog`, `/blog/<slug>`, `/blog/images/<file>`, `/blog/feed.xml`, `/sitemap.xml`, `/robots.txt`: see "Blog and SEO".
@@ -594,6 +613,11 @@ of the person or company running the site), `OPENQUIRE_OPERATOR_COUNTRY` (`hoste
   source tree). A suspended account may read both.
 - The footer (`PublicFooter.svelte`) on the landing, both legal pages, the blog and the sign-in page: Blog (when there is
   one, see "Blog and SEO"), Terms, Privacy, Report abuse (`mailto:<contact>`), Source code (`https://github.com/bert42/openquire`).
+- The public frame (`frame.ts`): `publicFrame({ locals, url }, config)` is what the chrome shows (`App.PublicFrame`:
+  `signedIn`, `blog`, `origin`, `contact`, `repository`). The `(public)` layout (`src/routes/(hosted)/(public)/+layout.server.ts`)
+  returns it as `frame`, and `PublicNav`, `PublicFooter` and `PublicShell` read it from the page data
+  (`components/hosted/frame.ts`, `frameOf`, which throws outside that layout), so no page load or page passes these on by
+  hand; a page that needs the origin for its head tags reads `data.frame.origin`.
 - On the request path these pages (and `/landing/…`) resolve with no runtime, no user directory, no rate count and no event,
   with or without a (even forged) cookie; `test/hosted-public.test.ts` checks it.
 
@@ -654,9 +678,11 @@ repository: they live in the Ansible repository and are copied to the server, so
   styles both use (pictures take the column's width, rounded, with a border). With the blog on, the header (landing,
   legal texts, blog) and the footer (also on the sign-in page) link **Blog**; on a phone the header then drops the plain
   "Sign in" link, since **Create account** opens the same form. The landing page also shows the three newest posts
-  under "From the blog". Inside the app, the top bar links **Blog** for a signed-in user: the request path sets
-  `locals.blog` (signed in and at least one visible post) and the root layout passes it on, so `Shell.svelte` needs
-  nothing from `hosted/`.
+  under "From the blog". Whether to link the blog is asked once per request: the request path sets `locals.blog` (at
+  least one visible post) for a signed-in request and for the public pages. The public frame links the blog when it is
+  set, and always on `/blog` and `/blog/…` (the list keeps its link while no post is visible yet); inside the app, the
+  root layout passes it to the top bar only for a signed-in user, so `Shell.svelte` (and the error page) needs nothing
+  from `hosted/`.
 - Tests: `test/hosted-blog.test.ts`, `test/hosted-seo.test.ts`, the config and request-path tests; `e2e/blog.e2e.ts`
   (a hosted server with a blog folder on 4438 and one without on 4439) and `e2e/blog-local.e2e.ts` (local mode 404s).
 
