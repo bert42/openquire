@@ -11,18 +11,18 @@
 <svelte:head>
 	<title>{TITLE}</title>
 	<meta name="description" content={data.description} />
-	<link rel="canonical" href="{data.origin}/blog" />
-	<link rel="alternate" type="application/rss+xml" title="OpenQuire blog" href="{data.origin}/blog/feed.xml" />
+	<link rel="canonical" href="{data.frame.origin}/blog" />
+	<link rel="alternate" type="application/rss+xml" title="OpenQuire blog" href="{data.frame.origin}/blog/feed.xml" />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="OpenQuire" />
 	<meta property="og:title" content={TITLE} />
 	<meta property="og:description" content={data.description} />
-	<meta property="og:url" content="{data.origin}/blog" />
+	<meta property="og:url" content="{data.frame.origin}/blog" />
 	<meta property="og:image" content={data.image} />
 	<meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
-<PublicShell signedIn={data.signedIn} blog contact={data.contact} repository={data.repository}>
+<PublicShell>
 	<main class="mx-auto max-w-3xl px-4 pt-6 pb-20 sm:pt-10">
 		<h1 class="font-story text-[2rem] leading-tight font-semibold sm:text-[2.5rem]">Blog</h1>
 		<p class="mt-3 max-w-2xl font-story text-lg leading-relaxed text-muted-foreground">{data.description}</p>

@@ -3,11 +3,12 @@ import type { Database } from 'bun:sqlite';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, type Config } from '../src/lib/server/config';
+import { hostedMode, loadConfig, type HostedModeConfig } from '../src/lib/server/config';
 import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/accounts';
 import { deleteAccount } from '../src/lib/server/hosted/delete';
 import { recordEvent } from '../src/lib/server/hosted/events';
-import { hostedHandle, SESSION_COOKIE } from '../src/lib/server/hosted/request';
+import { SESSION_COOKIE } from '../src/lib/server/hosted/cookie';
+import { hostedHandle } from '../src/lib/server/hosted/request';
 import { checkAccounts, removeDeleted, userRuntime } from '../src/lib/server/hosted/runtimes';
 import { trialFingerprint } from '../src/lib/server/hosted/trial';
 import { countRequest, refreshUsage } from '../src/lib/server/hosted/usage';
@@ -26,14 +27,14 @@ afterEach(() => {
 });
 
 /** A hosted setup over a fresh temp data directory, with an in-memory accounts database. */
-function setup(allow?: string): { config: Config; accounts: Database } {
-  const config = loadConfig({
+function setup(allow?: string): { config: HostedModeConfig; accounts: Database } {
+  const config = hostedMode(loadConfig({
     OPENQUIRE_MODE: 'hosted',
     OPENQUIRE_DATA: mkdtempSync(join(tmpdir(), 'oq-delete-')),
     OPENQUIRE_ORIGIN: 'https://openquire.test',
     OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY, ...OPERATOR_ENV,
     ...(allow ? { OPENQUIRE_TEST_ALLOW_OUTBOUND: allow } : {}),
-  });
+  }));
   return { config, accounts: openAccounts(':memory:') };
 }
 
@@ -239,7 +240,7 @@ test('a request arriving after the account is deleted does not create its direct
 });
 
 /** Starts a generation that hangs on the mock provider in an account's runtime; returns the runtime and the run id. */
-async function hangingRun(h: { config: Config; accounts: Database }, email: string, m: ReturnType<typeof startMockOpenAI>): Promise<{ id: string; rt: ReturnType<typeof userRuntime>; genId: number }> {
+async function hangingRun(h: { config: HostedModeConfig; accounts: Database }, email: string, m: ReturnType<typeof startMockOpenAI>): Promise<{ id: string; rt: ReturnType<typeof userRuntime>; genId: number }> {
   const conn: Conn = { name: 'mock', baseUrl: m.url, apiKey: null, timeoutMs: 30_000, extraHeaders: {} };
   const id = signIn(h.accounts, email);
   const rt = userRuntime(h.config, id, email, h.accounts);

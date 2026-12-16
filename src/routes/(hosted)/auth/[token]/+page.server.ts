@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { clientAddress, endSession, finishSignIn, hostedOr404, linkState, SESSION_COOKIE, sessionCookie } from '#lib/server/hosted/index';
+import { clientAddress, endSession, finishSignIn, hostedOr404, linkState, sessionToken, setSessionCookie } from '#lib/server/hosted/index';
 
 /**
  * A mailed sign-in link (hosted mode only; 404 in local mode). Opening it only shows which address it signs into and a
@@ -23,12 +23,12 @@ export const actions: Actions = {
    */
   default: ({ params, cookies, request, getClientAddress }) => {
     const h = hostedOr404();
-    const address = clientAddress(request.headers.get('x-forwarded-for'), getClientAddress(), h.config.hosted!.trustedHops);
+    const address = clientAddress(request.headers.get('x-forwarded-for'), getClientAddress(), h.config.hosted.trustedHops);
     const done = finishSignIn({ accounts: h.accounts }, params.token, address);
     if (!done.ok) redirect(303, done.reason === 'expired' ? '/signin?expired=1' : '/signin?new-accounts=1');
-    const old = cookies.get(SESSION_COOKIE);
+    const old = sessionToken(cookies);
     if (old) endSession(h.accounts, old);
-    cookies.set(SESSION_COOKIE, done.session, sessionCookie(h.config));
+    setSessionCookie(cookies, h.config, done.session);
     redirect(303, '/');
   },
 };

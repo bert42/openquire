@@ -8,7 +8,7 @@
 
 <svelte:head>
 	<title>Terms of use · OpenQuire</title>
-	<link rel="canonical" href="{data.origin}/terms" />
+	<link rel="canonical" href="{data.frame.origin}/terms" />
 </svelte:head>
 
-<LegalPage html={data.html} signedIn={data.signedIn} blog={data.blog} contact={data.contact} repository={data.repository} />
+<LegalPage html={data.html} />

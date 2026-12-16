@@ -4,11 +4,12 @@ import type { Database } from 'bun:sqlite';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, type Config } from '../src/lib/server/config';
+import { hostedMode, loadConfig, type Config, type HostedModeConfig } from '../src/lib/server/config';
 import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/accounts';
 import { NO_TRIAL_LINE, TRIAL_LINE, tryLine } from '../src/lib/components/hosted/landing';
 import { checkLegal, fillLegal, legalHtml } from '../src/lib/server/hosted/legal';
-import { hostedHandle, SESSION_COOKIE } from '../src/lib/server/hosted/request';
+import { SESSION_COOKIE } from '../src/lib/server/hosted/cookie';
+import { hostedHandle } from '../src/lib/server/hosted/request';
 import { usageOf } from '../src/lib/server/hosted/usage';
 import { TEST_MASTER_KEY } from './helpers/master-key';
 import { OPERATOR_ENV } from './helpers/operator';
@@ -94,9 +95,9 @@ test('the line under Try it depends on whether a trial is configured', () => {
 /**
  * A hosted setup over a fresh temp data directory, with an in-memory accounts database.
  */
-function setup(): { config: Config; accounts: Database; handle: Handle; dir: string } {
+function setup(): { config: HostedModeConfig; accounts: Database; handle: Handle; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), 'oq-public-'));
-  const config = loadConfig({ ...BASE, OPENQUIRE_DATA: dir });
+  const config = hostedMode(loadConfig({ ...BASE, OPENQUIRE_DATA: dir }));
   const accounts = openAccounts(':memory:');
   return { config, accounts, handle: hostedHandle({ config, accounts }), dir };
 }

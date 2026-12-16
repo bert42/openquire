@@ -3,11 +3,12 @@ import type { Database } from 'bun:sqlite';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, type Config } from '../src/lib/server/config';
+import { hostedMode, loadConfig, type HostedModeConfig } from '../src/lib/server/config';
 import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/accounts';
 import { addressGroup } from '../src/lib/server/hosted/address';
 import { makeThrottle, pruneEvents, recentEvents, recordEvent } from '../src/lib/server/hosted/events';
-import { BROKEN_TEXT, hostedHandle, SESSION_COOKIE } from '../src/lib/server/hosted/request';
+import { SESSION_COOKIE } from '../src/lib/server/hosted/cookie';
+import { BROKEN_TEXT, hostedHandle } from '../src/lib/server/hosted/request';
 import { closeIdle, userRuntime } from '../src/lib/server/hosted/runtimes';
 import { finishSignIn, requestLink } from '../src/lib/server/hosted/signin';
 import { stories } from '../src/lib/server/stories/repo';
@@ -31,15 +32,15 @@ const ORIGIN = 'https://openquire.test';
 const DAY = 86_400_000;
 
 /** A hosted config over fresh temp directories. */
-function hostedConfig(extra: Record<string, string> = {}): Config {
-  return loadConfig({
+function hostedConfig(extra: Record<string, string> = {}): HostedModeConfig {
+  return hostedMode(loadConfig({
     OPENQUIRE_MODE: 'hosted',
     OPENQUIRE_DATA: mkdtempSync(join(tmpdir(), 'oq-events-')),
     OPENQUIRE_ORIGIN: ORIGIN,
     OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY, ...OPERATOR_ENV,
     OPENQUIRE_MAIL_DIR: mkdtempSync(join(tmpdir(), 'oq-events-mail-')),
     ...extra,
-  });
+  }));
 }
 
 test('migration 3 leaves version 3 and the four tables', () => {
@@ -144,7 +145,7 @@ function event(path: string, session: string, method = 'GET', accept = 'text/htm
 const ok = (() => new Response('ok')) as unknown as Parameters<ReturnType<typeof hostedHandle>>[0]['resolve'];
 
 /** A hosted setup with one signed-in account. */
-function withAccount(extra: Record<string, string> = {}): { config: Config; accounts: Database; handle: ReturnType<typeof hostedHandle>; session: string; id: string } {
+function withAccount(extra: Record<string, string> = {}): { config: HostedModeConfig; accounts: Database; handle: ReturnType<typeof hostedHandle>; session: string; id: string } {
   const config = hostedConfig(extra);
   const accounts = openAccounts(':memory:');
   const r = redeemLink(accounts, issueLink(accounts, 'mara@example.org').token)!;

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig } from '../src/lib/server/config';
+import { hostedMode, loadConfig } from '../src/lib/server/config';
 import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/accounts';
 import { peek, removeAccount, rotateMasterKey, setSuspended, stats, stuck, user, users } from '../src/lib/server/hosted/admin';
 import { recordEvent } from '../src/lib/server/hosted/events';
@@ -45,7 +45,7 @@ type World = { h: Hosted; env: Record<string, string>; ann: string; ben: string;
 function world(): World {
   const dataDir = mkdtempSync(join(tmpdir(), 'oq-admin-'));
   const env = envFor(dataDir);
-  const config = loadConfig(env);
+  const config = hostedMode(loadConfig(env));
   const accounts = openAccounts(join(dataDir, 'accounts.db'));
   opened.push(accounts);
   const h = { config, accounts };

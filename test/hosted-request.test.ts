@@ -5,10 +5,11 @@ import type { AsyncLocalStorage } from 'node:async_hooks';
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, type Config } from '../src/lib/server/config';
+import { hostedMode, loadConfig, type HostedModeConfig } from '../src/lib/server/config';
 import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/accounts';
 import { deleteAccount } from '../src/lib/server/hosted/delete';
-import { hostedHandle, SESSION_COOKIE } from '../src/lib/server/hosted/request';
+import { SESSION_COOKIE } from '../src/lib/server/hosted/cookie';
+import { hostedHandle } from '../src/lib/server/hosted/request';
 import { userRuntime } from '../src/lib/server/hosted/runtimes';
 import type { ChatParams, Conn } from '../src/lib/server/llm/client';
 import { runtime, type Runtime } from '../src/lib/server/runtime';
@@ -50,9 +51,9 @@ type Resolve = Parameters<Handle>[0]['resolve'];
  * A hosted setup over a fresh temp data directory, with an in-memory accounts database.
  * @param conn a mock provider the outbound rule should let through (its address is on the test allow list)
  */
-function setup(conn?: Conn, extra: Record<string, string> = {}): { config: Config; accounts: Database; handle: Handle } {
+function setup(conn?: Conn, extra: Record<string, string> = {}): { config: HostedModeConfig; accounts: Database; handle: Handle } {
   const allow = conn ? { OPENQUIRE_TEST_ALLOW_OUTBOUND: new URL(conn.baseUrl).host } : {};
-  const config = loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: mkdtempSync(join(tmpdir(), 'oq-request-')), OPENQUIRE_ORIGIN: ORIGIN, OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY, ...OPERATOR_ENV, ...allow, ...extra });
+  const config = hostedMode(loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: mkdtempSync(join(tmpdir(), 'oq-request-')), OPENQUIRE_ORIGIN: ORIGIN, OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY, ...OPERATOR_ENV, ...allow, ...extra }));
   const accounts = openAccounts(':memory:');
   return { config, accounts, handle: hostedHandle({ config, accounts }) };
 }
@@ -487,7 +488,7 @@ test('/health: answered by address with no session, runtime, rate count or event
   expect(((await run(handle, event('/health/x', { host: 'evil.example' }).ev, never)) as Response).status).toBe(403);
 });
 
-test('the top bar links the blog only for a signed-in user of a site whose blog has a visible post', async () => {
+test('locals.blog: whether the blog has a visible post, asked for a signed-in request and for the public pages only', async () => {
   const blogDir = mkdtempSync(join(tmpdir(), 'oq-request-blog-'));
   const { accounts, handle } = setup(undefined, { OPENQUIRE_BLOG_DIR: blogDir });
   const { session } = signIn(accounts, 'reader@example.org');
@@ -505,7 +506,10 @@ test('the top bar links the blog only for a signed-in user of a site whose blog 
   writeFileSync(join(blogDir, 'now.md'), '---\ntitle: Now\ndescription: d\ndate: 2026-01-01\n---\n\nx\n');
   expect(await blogAt('/', session)).toBe(true);
   expect(await blogAt('/settings', session)).toBe(true);
-  expect(await blogAt('/welcome')).toBe(false); // signed out: the public pages decide for themselves
+  expect(await blogAt('/welcome')).toBe(true); // signed out on a public page: its nav and footer link the blog
+  expect(await blogAt('/blog/now')).toBe(true);
+  expect(await blogAt('/settings')).toBe(false); // signed out elsewhere: turned away, never asked
+  expect(await blogAt('/landing/workspace.png')).toBe(false); // a public file: no lookup at all
   expect(await blogAt('/health')).toBe(false);
   const plain = setup();
   const s2 = signIn(plain.accounts, 'reader@example.org').session;

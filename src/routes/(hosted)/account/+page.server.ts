@@ -1,6 +1,6 @@
-import { fail, redirect, type Cookies } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { deleteAccount, endAllSessions, endSession, hostedOr404, SESSION_COOKIE, sessionCookie, WRONG_ADDRESS_TEXT, type Hosted } from '#lib/server/hosted/index';
+import { clearSessionCookie, deleteAccount, endAllSessions, endSession, hostedOr404, sessionToken, WRONG_ADDRESS_TEXT } from '#lib/server/hosted/index';
 
 /**
  * The account page (hosted mode only; 404 in local mode): the signed-in address, whether the account is suspended and
@@ -9,18 +9,8 @@ import { deleteAccount, endAllSessions, endSession, hostedOr404, SESSION_COOKIE,
 export const load: PageServerLoad = ({ locals }) => {
   const h = hostedOr404();
   if (!locals.account) redirect(303, '/signin');
-  return { email: locals.account.email, suspended: locals.account.suspended, contact: h.config.hosted!.contact };
+  return { email: locals.account.email, suspended: locals.account.suspended, contact: h.config.hosted.contact };
 };
-
-/**
- * Removes the session cookie from this browser.
- * @param h the hosted state (for the cookie's attributes)
- * @param cookies the request's cookies
- */
-function dropCookie(h: Hosted, cookies: Cookies): void {
-  const { maxAge: _kept, ...attributes } = sessionCookie(h.config);
-  cookies.delete(SESSION_COOKIE, attributes);
-}
 
 /** Shown on the account page when the deletion itself failed; the account stays signed in. */
 const DELETE_FAILED_TEXT = 'Your account could not be deleted just now. Try again later.';
@@ -29,16 +19,16 @@ export const actions: Actions = {
   /** Ends this browser's session and goes to the sign-in page. */
   signout: ({ cookies }) => {
     const h = hostedOr404();
-    const token = cookies.get(SESSION_COOKIE);
+    const token = sessionToken(cookies);
     if (token) endSession(h.accounts, token);
-    dropCookie(h, cookies);
+    clearSessionCookie(cookies, h.config);
     redirect(303, '/signin');
   },
   /** Ends every session of the account, on every device, and goes to the sign-in page. */
   everywhere: ({ cookies, locals }) => {
     const h = hostedOr404();
     if (locals.account) endAllSessions(h.accounts, locals.account.id);
-    dropCookie(h, cookies);
+    clearSessionCookie(cookies, h.config);
     redirect(303, '/signin');
   },
   /**
@@ -60,7 +50,7 @@ export const actions: Actions = {
       console.error(e);
       return fail(500, { deleteError: DELETE_FAILED_TEXT });
     }
-    dropCookie(h, cookies);
+    clearSessionCookie(cookies, h.config);
     redirect(303, '/signin?deleted=1');
   },
 };

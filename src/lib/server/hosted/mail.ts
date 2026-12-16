@@ -59,8 +59,9 @@ export function smtpOptions(smtp: SmtpConfig, test?: MailTestOptions): SMTPTrans
  * @throws Error('Mail is not configured') with neither a mail directory nor SMTP; Error('The mail could not be sent') when SMTP fails
  */
 export async function sendMail(config: Config, mail: Mail, test?: MailTestOptions): Promise<void> {
-  const smtp = config.hosted?.smtp;
-  if (smtp) {
+  const settings = config.hosted;
+  if (settings?.smtp) {
+    const smtp = settings.smtp;
     let transport = test ? undefined : transports.get(smtp);
     if (!transport) {
       transport = makeTransport(smtp, test);
@@ -70,7 +71,7 @@ export async function sendMail(config: Config, mail: Mail, test?: MailTestOption
       await transport.sendMail({
         from: smtp.from,
         to: mail.to,
-        replyTo: config.hosted!.contact,
+        replyTo: settings.contact,
         subject: mail.subject,
         text: mail.text,
         ...(mail.html !== undefined ? { html: mail.html } : {}),
@@ -84,7 +85,7 @@ export async function sendMail(config: Config, mail: Mail, test?: MailTestOption
     }
     return;
   }
-  const dir = config.hosted?.mailDir;
+  const dir = settings?.mailDir;
   if (!dir) throw new Error('Mail is not configured');
   await mkdir(dir, { recursive: true });
   const name = `${Date.now()}-${randomBytes(6).toString('hex')}.json`;

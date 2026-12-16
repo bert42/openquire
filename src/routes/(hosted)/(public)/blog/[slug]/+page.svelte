@@ -14,14 +14,14 @@
 	 */
 	let { data }: PageProps = $props();
 	const post = $derived(data.post);
-	const url = $derived(`${data.origin}/blog/${post.slug}`);
+	const url = $derived(`${data.frame.origin}/blog/${post.slug}`);
 </script>
 
 <svelte:head>
 	<title>{post.title} · OpenQuire</title>
 	<meta name="description" content={post.description} />
 	<link rel="canonical" href={url} />
-	<link rel="alternate" type="application/rss+xml" title="OpenQuire blog" href="{data.origin}/blog/feed.xml" />
+	<link rel="alternate" type="application/rss+xml" title="OpenQuire blog" href="{data.frame.origin}/blog/feed.xml" />
 	<meta property="og:type" content="article" />
 	<meta property="og:site_name" content="OpenQuire" />
 	<meta property="og:title" content={post.title} />
@@ -34,7 +34,7 @@
 	{@html data.jsonLd}
 </svelte:head>
 
-<PublicShell signedIn={data.signedIn} blog contact={data.contact} repository={data.repository}>
+<PublicShell>
 	<main class="mx-auto max-w-3xl px-4 pt-6 pb-20 sm:pt-10">
 		<article>
 			<header class="mb-8">
@@ -56,7 +56,7 @@
 				OpenQuire keeps your characters, notes and plan in front of the model, so chapter thirty still remembers chapter one.
 			</p>
 			<div class="mt-5">
-				{#if data.signedIn}
+				{#if data.frame.signedIn}
 					<Button href="/">Open OpenQuire</Button>
 				{:else}
 					<Button href="/signin">Try it</Button>

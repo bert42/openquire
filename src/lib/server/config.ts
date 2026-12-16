@@ -72,6 +72,19 @@ export interface Config {
   hosted: HostedConfig | null;
 }
 
+/** A config known to be in hosted mode: its hosted settings are there, so callers need no null check. */
+export type HostedModeConfig = Config & { mode: 'hosted'; hosted: HostedConfig };
+
+/**
+ * Narrows a config to hosted mode, for code that only runs there (the hosted request path, its pages, the admin tool).
+ * @param config a loaded config
+ * @throws Error when the config is not in hosted mode
+ */
+export function hostedMode(config: Config): HostedModeConfig {
+  if (config.mode !== 'hosted' || config.hosted === null) throw new Error('This needs the hosted config (OPENQUIRE_MODE=hosted)');
+  return config as HostedModeConfig;
+}
+
 /**
  * Reads OpenQuire's configuration from an environment map.
  * @param env environment variables (usually process.env)
