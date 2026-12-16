@@ -1,9 +1,10 @@
 <script lang="ts">
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import ThemeToggle from '#lib/components/ThemeToggle.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 
 	/**
-	 * The right-hand end of a public page's header: the Blog link when the site has a blog; for a visitor, a plain
+	 * The right-hand end of a public page's header: the Blog link (with a small book) when the site has a blog; for a visitor, a plain
 	 * "Sign in" link and a "Create account" button (both lead to the one sign-in form, which makes an account for an
 	 * address that has none); for a signed-in visitor, a single "Open OpenQuire" link to the Stories page. The theme
 	 * toggle sits last.
@@ -14,7 +15,7 @@
 
 <nav class="flex items-center gap-1 sm:gap-2" aria-label="Account">
 	{#if blog}
-		<a class={LINK} href="/blog">Blog</a>
+		<a class="{LINK} inline-flex items-center gap-1.5" href="/blog"><BookOpenIcon size={16} class="text-brand" aria-hidden="true" />Blog</a>
 	{/if}
 	{#if signedIn}
 		<a class={LINK} href="/">Open OpenQuire</a>

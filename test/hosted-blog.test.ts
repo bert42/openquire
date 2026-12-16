@@ -31,10 +31,12 @@ test('front matter: key: value lines between --- lines, quotes stripped, unknown
   expect(parseFrontMatter('---\ntitle x\n---\n')).toEqual({ error: 'front matter line 1 is not "key: value"' });
 });
 
-test('a post needs title, description and a real date; updated and image are checked when given', () => {
+test('a post needs title, description and a real date; updated, image and icon are checked when given', () => {
   const p = parsePost('cast', postText({ ...GOOD, updated: '2026-12-10', image: 'cast.png' }, 'One ![The cast](images/cast.png) [next](/blog/other)'));
   if ('error' in p) throw new Error(p.error);
-  expect(p).toMatchObject({ slug: 'cast', title: GOOD.title, description: GOOD.description, date: '2026-12-01', updated: '2026-12-10', image: 'cast.png', minutes: 1 });
+  expect(p).toMatchObject({ slug: 'cast', title: GOOD.title, description: GOOD.description, date: '2026-12-01', updated: '2026-12-10', image: 'cast.png', icon: null, minutes: 1 });
+  expect(parsePost('cast', postText({ ...GOOD, icon: 'list-checks' }))).toMatchObject({ icon: 'list-checks' });
+  expect(parsePost('x', postText({ ...GOOD, icon: '<svg>' }))).toEqual({ error: 'icon is not an icon name (got "<svg>")' });
   expect(p.html).toContain('<img src="/blog/images/cast.png" alt="The cast" loading="lazy">');
   expect(p.html).toContain('<a href="/blog/other">next</a>');
   expect(parsePost('x', postText({ description: 'd', date: '2026-12-01' }))).toEqual({ error: 'title is missing' });

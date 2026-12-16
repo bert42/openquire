@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import { page as current } from '$app/state';
 	import GuideRing from './guide/GuideRing.svelte';
 	import Logo from './Logo.svelte';
@@ -20,12 +21,13 @@
 
 	/**
 	 * Three-column page shell: a top bar with the brand, Stories and Settings, the trail (story › page) and the theme
-	 * toggle, with the model activity before it (and, signed in on the hosted site, the address linking to the account
-	 * page); then left, centre and right columns.
+	 * toggle, with the model activity before it (and, signed in on the hosted site, the Blog link when the site has posts
+	 * and the address linking to the account page); then left, centre and right columns.
 	 */
 	let { section, story, page, left, center, right }: Props = $props();
 
 	const account = $derived(current.data.account ?? null);
+	const blog = $derived(current.data.blog === true);
 </script>
 
 <GuideRing />
@@ -46,6 +48,7 @@
 	</div>
 	<div class="flex items-center gap-3">
 		<ModelActivity />
+		{#if blog}<a class="top-nav-link inline-flex items-center gap-1.5 text-sm" href="/blog" data-blog-link><BookOpenIcon size={15} aria-hidden="true" />Blog</a>{/if}
 		{#if account}<a class="top-nav-link account-link truncate text-sm" href="/account" data-account>{account.email}</a>{/if}
 		<ThemeToggle />
 	</div>

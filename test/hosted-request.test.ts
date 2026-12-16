@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 
 import { isHttpError, isRedirect } from '@sveltejs/kit';
 import type { Database } from 'bun:sqlite';
 import type { AsyncLocalStorage } from 'node:async_hooks';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, type Config } from '../src/lib/server/config';
@@ -485,4 +485,31 @@ test('/health: answered by address with no session, runtime, rate count or event
   }
   // only the exact path is exempt
   expect(((await run(handle, event('/health/x', { host: 'evil.example' }).ev, never)) as Response).status).toBe(403);
+});
+
+test('the top bar links the blog only for a signed-in user of a site whose blog has a visible post', async () => {
+  const blogDir = mkdtempSync(join(tmpdir(), 'oq-request-blog-'));
+  const { accounts, handle } = setup(undefined, { OPENQUIRE_BLOG_DIR: blogDir });
+  const { session } = signIn(accounts, 'reader@example.org');
+  const ok: Resolve = async () => new Response('ok');
+  /** locals.blog after a request to a path. */
+  const blogAt = async (path: string, s?: string) => {
+    const { ev } = event(path, s ? { session: s } : {});
+    await run(handle, ev, ok);
+    return ev.locals.blog;
+  };
+  expect(await blogAt('/', session)).toBe(false); // an empty blog folder
+  mkdirSync(join(blogDir, 'images'));
+  writeFileSync(join(blogDir, 'later.md'), '---\ntitle: Later\ndescription: d\ndate: 2999-01-01\n---\n\nx\n');
+  expect(await blogAt('/', session)).toBe(false); // only a post dated ahead
+  writeFileSync(join(blogDir, 'now.md'), '---\ntitle: Now\ndescription: d\ndate: 2026-01-01\n---\n\nx\n');
+  expect(await blogAt('/', session)).toBe(true);
+  expect(await blogAt('/settings', session)).toBe(true);
+  expect(await blogAt('/welcome')).toBe(false); // signed out: the public pages decide for themselves
+  expect(await blogAt('/health')).toBe(false);
+  const plain = setup();
+  const s2 = signIn(plain.accounts, 'reader@example.org').session;
+  const { ev } = event('/', { session: s2 });
+  await run(plain.handle, ev, ok);
+  expect(ev.locals.blog).toBe(false); // no blog folder
 });

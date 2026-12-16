@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEST_MASTER_KEY } from '../test/helpers/master-key';
@@ -82,7 +82,7 @@ test.describe('hosted blog: list, articles, pictures, feed, sitemap and robots',
     writeFileSync(
       join(blogDir, 'first-steps.md'),
       post(
-        { title: 'First steps with a long story', description: 'Where to start when the story is long.', date: '2026-01-05', updated: '2026-01-20', image: 'workspace-shot.png' },
+        { title: 'First steps with a long story', description: 'Where to start when the story is long.', date: '2026-01-05', updated: '2026-01-20', image: 'workspace-shot.png', icon: 'users' },
         'An opening paragraph.\n\n## A heading\n\n![The Workspace screen](images/workspace-shot.png)\n\nRead [the second post](/blog/plan-ahead) next.',
       ),
     );
@@ -108,6 +108,9 @@ test.describe('hosted blog: list, articles, pictures, feed, sitemap and robots',
     const first = page.locator('main article').first();
     await expect(first.getByText('1 February 2026 · 1 min read')).toBeVisible();
     await expect(first.getByText('Beats two chapters out.')).toBeVisible();
+    // each post has its icon: the one it names, or the feather
+    await expect(first.locator('[data-post-icon]')).toHaveAttribute('data-post-icon', 'feather');
+    await expect(page.locator('main article').nth(1).locator('[data-post-icon]')).toHaveAttribute('data-post-icon', 'users');
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${BASE}/blog`);
     await expect(page.locator('link[rel="alternate"][type="application/rss+xml"]')).toHaveAttribute('href', `${BASE}/blog/feed.xml`);
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /long fiction/);
@@ -121,6 +124,7 @@ test.describe('hosted blog: list, articles, pictures, feed, sitemap and robots',
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('First steps with a long story');
     await expect(page.getByText('5 January 2026')).toBeVisible();
     await expect(page.getByText('Updated 20 January 2026')).toBeVisible();
+    await expect(page.locator('article > header [data-post-icon]')).toHaveAttribute('data-post-icon', 'users');
     await expect(page.getByText('1 min read').first()).toBeVisible();
     await expect(page.getByRole('heading', { name: 'A heading' })).toBeVisible();
     const img = page.getByRole('img', { name: 'The Workspace screen' });
@@ -200,9 +204,36 @@ test.describe('hosted blog: list, articles, pictures, feed, sitemap and robots',
     }
     await page.goto('/signin');
     await expect(page.locator('footer').getByRole('link', { name: 'Blog' })).toHaveAttribute('href', '/blog');
+    // the landing page shows the newest posts
     await page.goto('/welcome');
+    const from = page.getByRole('region', { name: 'From the blog' });
+    await expect(from.locator('article h3')).toHaveText(['Plan a little ahead', 'First steps with a long story']);
+    await expect(from.getByRole('link', { name: 'All posts' })).toHaveAttribute('href', '/blog');
     await page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Blog' }).click();
     await expect(page).toHaveURL(`${BASE}/blog`);
+  });
+
+  test('signed in, the app\'s top bar links the blog, and the blog leads back into the app', async ({ page }) => {
+    const email = 'reader@example.org';
+    await page.goto('/signin');
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Email address').fill(email);
+    await page.getByRole('button', { name: 'Send me a sign-in link' }).click();
+    await expect(page.getByText('Check your inbox.')).toBeVisible();
+    const mailDir = join(dir, 'mail');
+    const names = readdirSync(mailDir).sort();
+    const mail = JSON.parse(readFileSync(join(mailDir, names[names.length - 1]!), 'utf8')) as { text: string };
+    const link = /http:\/\/\S+\/auth\/\S+/.exec(mail.text)?.[0];
+    if (!link) throw new Error('no sign-in link in the newest mail');
+    await page.goto(link);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: `Sign in as ${email}` }).click();
+    await expect(page).toHaveURL(`${BASE}/`);
+    const blog = page.locator('header [data-blog-link]');
+    await expect(blog).toHaveText('Blog');
+    await blog.click();
+    await expect(page).toHaveURL(`${BASE}/blog`);
+    await expect(page.getByRole('navigation', { name: 'Account' }).getByRole('link', { name: 'Open OpenQuire' })).toHaveAttribute('href', '/');
   });
 
   test('a post copied into the folder shows on the next request, without a restart', async ({ page }) => {

@@ -14,7 +14,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
   const origin = h.config.hosted!.origin;
   return {
     post,
-    others: blog.others(post.slug).map(({ slug, title, description, date, minutes }) => ({ slug, title, description, date, minutes })),
+    others: blog.others(post.slug).map(({ slug, title, description, date, minutes, icon }) => ({ slug, title, description, date, minutes, icon })),
     origin,
     image: postImageUrl(post, origin),
     jsonLd: jsonLdScript(postJsonLd(post, origin, h.config.hosted!.operator.name)),

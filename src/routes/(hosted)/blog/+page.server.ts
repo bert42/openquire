@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ locals }) => {
   if (!blog) error(404, 'Not Found');
   const origin = h.config.hosted!.origin;
   return {
-    posts: blog.posts().map(({ slug, title, description, date, minutes }) => ({ slug, title, description, date, minutes })),
+    posts: blog.posts().map(({ slug, title, description, date, minutes, icon }) => ({ slug, title, description, date, minutes, icon })),
     description: BLOG_DESCRIPTION,
     origin,
     image: origin + DEFAULT_SOCIAL_IMAGE,

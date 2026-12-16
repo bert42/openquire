@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Logo from '#lib/components/Logo.svelte';
+	import PostTeaser from '#lib/components/hosted/PostTeaser.svelte';
 	import PublicNav from '#lib/components/hosted/PublicNav.svelte';
 	import PublicFooter from '#lib/components/hosted/PublicFooter.svelte';
 	import { tryLine } from '#lib/components/hosted/landing';
@@ -8,7 +9,7 @@
 
 	/**
 	 * The landing page (hosted): what OpenQuire is, the two ways in (try it here, or install it), four pictures of the
-	 * app and what to know before signing up. Calm and bookish like the app: the story font for the words that matter,
+	 * app, what to know before signing up and, when the site has a blog, its three newest posts. Calm and bookish like the app: the story font for the words that matter,
 	 * the app's own colours, no marketing furniture.
 	 */
 	let { data }: PageProps = $props();
@@ -86,6 +87,20 @@
 				<li>Download everything or delete your account at any time.</li>
 			</ul>
 		</section>
+
+		{#if data.posts.length > 0}
+			<section class="mx-auto max-w-4xl px-4 pb-20" aria-labelledby="blog-heading">
+				<div class="flex items-baseline justify-between gap-4">
+					<h2 id="blog-heading" class="font-story text-2xl font-semibold">From the blog</h2>
+					<a class="all-posts text-sm font-medium whitespace-nowrap" href="/blog">All posts →</a>
+				</div>
+				<ul class="mt-2 grid max-w-3xl">
+					{#each data.posts as post (post.slug)}
+						<li class="border-t border-border py-6 first:border-t-0"><PostTeaser {post} heading="h3" /></li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
 	</main>
 
 	<PublicFooter contact={data.contact} repository={data.repository} blog={data.blog} />
@@ -94,6 +109,10 @@
 <style>
 	.lede {
 		color: color-mix(in oklch, var(--foreground), var(--background) 18%);
+	}
+	.all-posts {
+		color: var(--brand);
+		text-underline-offset: 4px;
 	}
 	.know li {
 		position: relative;

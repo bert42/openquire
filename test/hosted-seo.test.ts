@@ -6,7 +6,7 @@ const ORIGIN = 'https://openquire.test';
 
 /** A post with the given fields over a plain default. */
 function post(o: Partial<Post> = {}): Post {
-  return { slug: 'cast', title: 'Cast', description: 'Keep it straight.', date: '2026-12-01', updated: null, image: null, html: '<p>x</p>', minutes: 1, ...o };
+  return { slug: 'cast', title: 'Cast', description: 'Keep it straight.', date: '2026-12-01', updated: null, image: null, icon: null, html: '<p>x</p>', minutes: 1, ...o };
 }
 
 test('robots.txt is the allow-list, with the Blog line only when the blog is on', () => {

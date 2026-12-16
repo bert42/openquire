@@ -37,5 +37,6 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (refusal) return new Response(refusal, { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   event.locals.ownerId = LOCAL_OWNER_ID;
   event.locals.account = null;
+  event.locals.blog = false;
   return resolve(event);
 };

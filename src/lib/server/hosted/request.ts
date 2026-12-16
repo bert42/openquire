@@ -7,6 +7,7 @@ import { checkHosted } from '../guard';
 import { LOCAL_OWNER_ID, withRuntime } from '../runtime';
 import { megabytes } from '../policy/limits';
 import { sessionAccount } from './accounts';
+import { blogHasPosts } from './blog';
 import { makeThrottle, recordEvent } from './events';
 import { makeRateLimiter } from './ratelimit';
 import { userRuntime } from './runtimes';
@@ -217,6 +218,7 @@ export function hostedHandle(h: Hosted): Handle {
       if (m !== 'GET' && m !== 'HEAD') return new Response('Method not allowed', { status: 405, headers: { ...TEXT, allow: 'GET, HEAD' } });
       event.locals.ownerId = LOCAL_OWNER_ID;
       event.locals.account = null;
+      event.locals.blog = false;
       return resolve(event);
     }
     const refusal = checkHosted(
@@ -231,6 +233,7 @@ export function hostedHandle(h: Hosted): Handle {
     if (refusal) return new Response(refusal, { status: 403, headers: TEXT });
     const path = event.url.pathname;
     event.locals.ownerId = LOCAL_OWNER_ID;
+    event.locals.blog = false;
     if (isAsset(path) || isPublicFile(event.request.method, path)) {
       event.locals.account = null;
       return resolve(event);
@@ -239,6 +242,8 @@ export function hostedHandle(h: Hosted): Handle {
     const found = token ? sessionAccount(h.accounts, token) : null;
     const account = found ? { id: found.id, email: found.email, suspended: found.status === 'suspended' } : null;
     event.locals.account = account;
+    // the app's top bar links the blog for a signed-in user once a post is visible
+    event.locals.blog = account !== null && blogHasPosts(h.config);
     const cap = account ? bodyBytes : Math.min(bodyBytes, ANONYMOUS_BODY_BYTES);
     if (await bodyTooLarge(event.request, cap)) return new Response(`That is too much at once (${megabytes(cap)} MB at most).`, { status: 413, headers: TEXT });
     if (isPublicPage(path)) return resolve(event);

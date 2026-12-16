@@ -1,4 +1,5 @@
 <script lang="ts">
+	import PostIcon from '#lib/components/hosted/PostIcon.svelte';
 	import PostTeaser from '#lib/components/hosted/PostTeaser.svelte';
 	import Prose from '#lib/components/hosted/Prose.svelte';
 	import PublicShell from '#lib/components/hosted/PublicShell.svelte';
@@ -38,6 +39,7 @@
 		<article>
 			<header class="mb-8">
 				<p class="text-sm"><a class="back" href="/blog">← Blog</a></p>
+				<div class="mt-6"><PostIcon name={post.icon} size="lg" /></div>
 				<h1 class="mt-4 font-story text-[2rem] leading-[1.15] font-semibold tracking-tight text-balance sm:text-[2.6rem]">{post.title}</h1>
 				<p class="meta mt-4 text-sm text-muted-foreground">
 					<span><time datetime={post.date}>{longDate(post.date)}</time></span>

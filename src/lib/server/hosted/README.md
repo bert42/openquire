@@ -616,11 +616,16 @@ repository: they live in the Ansible repository and are copied to the server, so
   date: 2026-12-10
   updated: 2026-12-14
   image: cast-library.png
+  icon: users
   ---
   ```
 
-  `title`, `description` and `date` (`YYYY-MM-DD`) are required; `updated` (a date) and `image` (a file name in
-  images/, the social picture) are optional. A file with missing or bad front matter is skipped with one
+  `title`, `description` and `date` (`YYYY-MM-DD`) are required; `updated` (a date), `image` (a file name in
+  images/, the social picture) and `icon` are optional. `icon` names the small icon shown beside the title in lists and
+  above it on the article: one of `book-open`, `brain`, `compass`, `drama`, `feather`, `key-round`, `library`,
+  `lightbulb`, `list-checks`, `map`, `notebook-pen`, `pen-line`, `repeat`, `route`, `scroll-text`, `search-check`,
+  `shield-check`, `sparkles`, `users`, `waypoints` (`components/hosted/PostIcon.svelte`); none, or a name not in that
+  list, shows the feather. A file with missing or bad front matter is skipped with one
   `console.warn` naming the file and the reason (again only after the file changes); it never breaks the site. A post
   dated after today's UTC date is hidden everywhere (list, page, sitemap, feed) until that day.
 - `openBlog` reads the folder on every request, but re-reads (and re-renders) only a file whose modification time or
@@ -648,7 +653,10 @@ repository: they live in the Ansible repository and are copied to the server, so
 - Look: `PublicShell.svelte` (header and footer) around the legal texts and the blog; `Prose.svelte` holds the reading
   styles both use (pictures take the column's width, rounded, with a border). With the blog on, the header (landing,
   legal texts, blog) and the footer (also on the sign-in page) link **Blog**; on a phone the header then drops the plain
-  "Sign in" link, since **Create account** opens the same form.
+  "Sign in" link, since **Create account** opens the same form. The landing page also shows the three newest posts
+  under "From the blog". Inside the app, the top bar links **Blog** for a signed-in user: the request path sets
+  `locals.blog` (signed in and at least one visible post) and the root layout passes it on, so `Shell.svelte` needs
+  nothing from `hosted/`.
 - Tests: `test/hosted-blog.test.ts`, `test/hosted-seo.test.ts`, the config and request-path tests; `e2e/blog.e2e.ts`
   (a hosted server with a blog folder on 4438 and one without on 4439) and `e2e/blog-local.e2e.ts` (local mode 404s).
 

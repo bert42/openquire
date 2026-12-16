@@ -7,6 +7,8 @@ import { renderMarkdown } from '../markdown';
 export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** A picture's file name in `images/`: no slash, no leading dot, a PNG, JPEG or WebP ending. */
 export const IMAGE_NAME_PATTERN = /^[a-z0-9][a-z0-9._-]*\.(png|jpe?g|webp)$/;
+/** A post's icon name: lower-case words joined by hyphens (the page knows a fixed set and falls back to a feather). */
+export const ICON_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /** Words read per minute, for the reading time. */
 const WORDS_PER_MINUTE = 220;
 /** The content type of each picture ending. */
@@ -24,6 +26,8 @@ export type Post = {
   updated: string | null;
   /** The social picture's file name in images/, or null. */
   image: string | null;
+  /** The name of the small icon beside its title, or null (the page then shows its default). */
+  icon: string | null;
   /** The body as HTML (the operator's trusted Markdown, rendered by renderMarkdown). */
   html: string;
   /** Reading time in whole minutes, at least 1. */
@@ -115,9 +119,11 @@ export function parsePost(slug: string, text: string): Post | { error: string } 
   }
   const image = meta.image || null;
   if (image !== null && !IMAGE_NAME_PATTERN.test(image)) return { error: `image is not a picture file name in images/ (got "${image}")` };
+  const icon = meta.icon || null;
+  if (icon !== null && !ICON_NAME_PATTERN.test(icon)) return { error: `icon is not an icon name (got "${icon}")` };
   // an author's note in an HTML comment is never shown
   const html = renderMarkdown(body.replace(/<!--[\s\S]*?-->/g, ''), { image: postImage });
-  return { slug, title: meta.title!, description: meta.description!, date: meta.date!, updated: meta.updated || null, image, html, minutes: readingMinutes(html) };
+  return { slug, title: meta.title!, description: meta.description!, date: meta.date!, updated: meta.updated || null, image, icon, html, minutes: readingMinutes(html) };
 }
 
 /**
