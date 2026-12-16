@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
-	import { createGenerationStream } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import type { DraftView } from '#lib/server/data';
 	import type { PageProps } from './$types';
 
@@ -38,10 +38,11 @@
 	/** The draft state the fields were last seeded from. */
 	let seeded = $state<string | null>(null);
 
-	const stream = createGenerationStream();
-	let followed = $state<number | null>(null);
-	let refreshing = $state(false);
-	const live = $derived(draft?.status === 'running' || stream.live || refreshing);
+	/** A running draft (just started, or found by a reload) is followed to its end; then the page is re-read for its outcome. */
+	const run = createFollower({
+		stored: () => (draft?.generationId == null ? null : { id: draft.generationId, live: draft.status === 'running' }),
+		refresh: () => invalidateAll(),
+	});
 
 	/**
 	 * A refusal stays on the draft it belongs to: SvelteKit would otherwise navigate to the action's own path and drop
@@ -93,28 +94,6 @@
 		});
 	});
 
-	/** The run ended: re-read the draft so the page shows its outcome. */
-	async function ended(): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidateAll();
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	// A running draft (just started, or found by a reload) is followed to its end.
-	$effect(() => {
-		const generationId = draft?.status === 'running' ? draft.generationId : null;
-		if (generationId === null || followed === generationId) return;
-		untrack(() => {
-			followed = generationId;
-			stream.attach(generationId, () => void ended());
-		});
-	});
-
-	onDestroy(() => stream.detach());
-
 	/** The field values a refused Create sent back, so they can be fixed and posted again. */
 	const createFields = $derived(failed?.scope === 'create' ? failed : null);
 </script>
@@ -149,10 +128,14 @@
 			{#if draft}
 				{#if draft.status === 'running'}
 					<div class="builder-run" data-run-status="drafting">
-						<p class="builder-running">Drafting the sheet…</p>
+						{#if run.error}
+							<p class="builder-error error" id="builder-lost" role="alert">{run.error}</p>
+						{:else}
+							<p class="builder-running">Drafting the sheet…</p>
+						{/if}
 						<form method="POST" action="?/stop" use:enhance={stayOnFailure} class="contents">
 							<input type="hidden" name="draftId" value={draft.id} />
-							<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" disabled={!live} />
+							<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" />
 						</form>
 					</div>
 					<p class="builder-description-text">{description}</p>

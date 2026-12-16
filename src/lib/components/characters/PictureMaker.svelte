@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import * as Dialog from '#lib/components/ui/dialog/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
-	import { createGenerationStream } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import { shrinkImage } from '#lib/client/shrink-image';
 	import { toast } from '#lib/client/toast';
 	import PictureZoom from './PictureZoom.svelte';
@@ -25,44 +24,19 @@
 		error?: string | null;
 	} = $props();
 
-	const stream = createGenerationStream();
-	let followed = $state<number | null>(null);
-	let refreshing = $state(false);
 	let open = $state(false);
 	let promptText = $state('');
 	let keepError = $state<string | null>(null);
 	let zoomed = $state(false);
 	const draft = $derived(pictures.draft);
-	const live = $derived(draft?.status === 'running' || stream.live || refreshing);
+	/** A running picture (just started, or found by a reload) is followed to its end; then the maker is re-read, so the candidate or its failure shows. */
+	const run = createFollower({
+		stored: () => (draft?.generationId == null ? null : { id: draft.generationId, live: draft.status === 'running' }),
+		refresh: () => invalidateAll(),
+	});
+	const live = $derived(run.live);
 	/** Why a first picture cannot be generated yet, or null. */
 	const blocked = $derived(!pictures.configured ? 'settings' : !pictures.hasLooks ? 'looks' : null);
-
-	/** Reloads the maker once a followed run ends, so the candidate or its failure shows. */
-	async function ended(): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidateAll();
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	// A running picture (just started, or found by a reload) is followed to its end.
-	$effect(() => {
-		const id = draft?.status === 'running' ? draft.generationId : null;
-		if (id === null) {
-			// nothing runs: forget the last run, since the database may give the next one the same id
-			untrack(() => (followed = null));
-			return;
-		}
-		if (followed === id) return;
-		untrack(() => {
-			followed = id;
-			stream.attach(id, () => void ended());
-		});
-	});
-
-	onDestroy(() => stream.detach());
 
 	/**
 	 * Opens the prompt window with the text a picture would start from.
@@ -147,6 +121,8 @@
 			<p class="picture-error" role="alert">{draft.error ?? 'The picture failed.'}</p>
 		{:else if draft.status === 'stopped'}
 			<p class="muted text-sm">Stopped.</p>
+		{:else if run.error}
+			<p class="picture-error error" role="alert" data-picture-lost>{run.error}</p>
 		{/if}
 		<div class="maker-row">
 			<ActionButton model label="Try again" busyLabel="Opening…" disabled={!pictures.configured} onclick={() => openWindow(draft.prompt)} />

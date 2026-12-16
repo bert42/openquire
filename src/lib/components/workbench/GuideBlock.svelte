@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
@@ -11,7 +10,7 @@
 	import DraftCard from '#lib/components/workbench/DraftCard.svelte';
 	import PovControl from '#lib/components/workbench/PovControl.svelte';
 	import Reasoning from '#lib/components/workbench/Reasoning.svelte';
-	import { createGenerationStream, type EndStatus } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import { followTail } from '#lib/client/follow';
 	import type { CastMember, WorkbenchState } from '#lib/server/data';
 
@@ -39,20 +38,19 @@
 	 */
 	let { storyId, threadId, chapterNumber, guide = $bindable(''), savedGuide, draft, pov, members, flushNotes, onsaved }: Props = $props();
 
-	const stream = createGenerationStream();
-	/** The generation being followed (or last followed): each one is attached once. */
-	let followedId = $state<number | null>(null);
-	/** The stream has ended and the page data is being re-read. */
-	let refreshing = $state(false);
 	let generateForm = $state<HTMLFormElement | null>(null);
 	let generateButton = $state<ActionButton | null>(null);
 	let guideField = $state<AutosaveField | null>(null);
 
 	const generation = $derived(draft?.generation ?? null);
-	const storedLive = $derived(generation?.live === true);
-	/** A draft is being written: streaming, being re-read after its end, or live on the server (until followed). */
-	const live = $derived(stream.live || refreshing || (storedLive && stream.error === null));
-	const liveId = $derived(followedId ?? (storedLive ? generation!.id : null));
+	/** The draft being written; at its end the page is re-read so the stored draft shows (never the streamed buffer), then Generate flashes. */
+	const stream = createFollower({
+		stored: () => generation,
+		refresh: () => invalidate('openquire:workbench'),
+		onEnd: (status) => generateButton?.showOutcome(status === 'error' ? 'fail' : 'ok'),
+	});
+	/** A draft is being written: streaming, being re-read after its end, or live on the server (until given up on). */
+	const live = $derived(stream.live);
 
 	type Refusal = { error?: string; link?: { href: string; label: string }; scope?: 'guide' | 'draft' };
 	/**
@@ -76,50 +74,9 @@
 		return guideField?.flush() ?? Promise.resolve(true);
 	}
 
-	/**
-	 * Follows a generation's stream, once per generation.
-	 * @param id the generation
-	 */
-	function follow(id: number): void {
-		if (id === followedId) return;
-		followedId = id;
-		stream.attach(id, (status) => void ended(status));
-	}
-
-	/**
-	 * The stream ended: re-read the page so the stored draft shows (never the streamed buffer), then flash Generate.
-	 * @param status how the generation ended
-	 */
-	async function ended(status: EndStatus): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidate('openquire:workbench');
-		} finally {
-			refreshing = false;
-		}
-		generateButton?.showOutcome(status === 'error' ? 'fail' : 'ok');
-	}
-
-	// A draft still being written when the page loads (a reload, or coming back to the page): follow it at once.
-	$effect(() => {
-		if (generation?.live) {
-			const id = generation.id;
-			untrack(() => follow(id));
-		}
-	});
-
-	onDestroy(() => stream.detach());
-
 	/** ⌘/Ctrl+Enter in the guide box: Generate, unless a draft is being written. */
 	function generateNow(): void {
 		if (!live) generateForm?.requestSubmit();
-	}
-
-	/** Stop: aborts the running draft; its stream then ends and the partial draft shows. */
-	async function stop(): Promise<'fail' | void> {
-		if (liveId === null) return;
-		const res = await fetch(`/api/generations/${liveId}/abort`, { method: 'POST' }).catch(() => null);
-		return res?.ok ? undefined : 'fail';
 	}
 
 	/** Generate and Regenerate: keep the guide box's text (no form reset) and follow the new draft at once. */
@@ -128,7 +85,7 @@
 		return async ({ result, update }) => {
 			noteResult(result);
 			const id = result.type === 'success' ? result.data?.generationId : undefined;
-			if (typeof id === 'number') follow(id);
+			if (typeof id === 'number') stream.follow(id);
 			await update({ reset: false });
 		};
 	};
@@ -161,8 +118,9 @@
 					{onsaved}
 				/>
 				<div class="block-actions">
-					{#if live && liveId !== null}
-						<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" onclick={stop} />
+					{#if live}
+						<!-- Stop aborts the running draft; its stream then ends and the partial draft shows. -->
+						<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" onclick={stream.stop} />
 					{/if}
 					<ActionButton bind:this={generateButton} id="generate-btn" label="Generate" busyLabel="Generating…" busy={live} model />
 				</div>
@@ -189,7 +147,7 @@
 			{:else}
 				<EmptyState title="Write a guide, then Generate" hint="Or use the brainstorming box below to get inspiration." />
 			{/if}
-			{#if storedLive && stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
+			{#if stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
 			<ErrorSlot error={draftRefusal?.error} link={draftRefusal?.link} />
 		</Card.Content>
 	</Card.Root>

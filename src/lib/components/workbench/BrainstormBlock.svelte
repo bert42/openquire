@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
@@ -12,7 +12,7 @@
 	import Reasoning from '#lib/components/workbench/Reasoning.svelte';
 	import SelectionToPad from '#lib/components/workbench/SelectionToPad.svelte';
 	import SentView from '#lib/components/workbench/SentView.svelte';
-	import { createGenerationStream, type EndStatus } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import { followTail } from '#lib/client/follow';
 	import type { WorkbenchState } from '#lib/server/data';
 
@@ -49,21 +49,20 @@
 		question = savedQuestion;
 	});
 
-	const stream = createGenerationStream();
-	/** The generation being followed (or last followed): each one is attached once. */
-	let followedId = $state<number | null>(null);
-	/** The stream has ended and the page data is being re-read. */
-	let refreshing = $state(false);
 	let askForm = $state<HTMLFormElement | null>(null);
 	let askButton = $state<ActionButton | null>(null);
 	let answerEl = $state<HTMLElement | null>(null);
 	let sentView = $state<SentView | null>(null);
 
 	const generation = $derived(answer?.generation ?? null);
-	const storedLive = $derived(generation?.live === true);
-	/** An answer is being written: streaming, being re-read after its end, or live on the server (until followed). */
-	const live = $derived(stream.live || refreshing || (storedLive && stream.error === null));
-	const liveId = $derived(followedId ?? (storedLive ? generation!.id : null));
+	/** The answer being written; at its end the page is re-read so the stored answer shows (never the streamed buffer), then Ask flashes. */
+	const stream = createFollower({
+		stored: () => generation,
+		refresh: () => invalidate('openquire:workbench'),
+		onEnd: (status) => askButton?.showOutcome(status === 'error' ? 'fail' : 'ok'),
+	});
+	/** An answer is being written: streaming, being re-read after its end, or live on the server (until given up on). */
+	const live = $derived(stream.live);
 
 	type Refusal = { error?: string; link?: { href: string; label: string } };
 	/**
@@ -80,50 +79,9 @@
 		refusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
 	}
 
-	/**
-	 * Follows a generation's stream, once per generation.
-	 * @param id the generation
-	 */
-	function follow(id: number): void {
-		if (id === followedId) return;
-		followedId = id;
-		stream.attach(id, (status) => void ended(status));
-	}
-
-	/**
-	 * The stream ended: re-read the page so the stored answer shows (never the streamed buffer), then flash Ask.
-	 * @param status how the generation ended
-	 */
-	async function ended(status: EndStatus): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidate('openquire:workbench');
-		} finally {
-			refreshing = false;
-		}
-		askButton?.showOutcome(status === 'error' ? 'fail' : 'ok');
-	}
-
-	// An answer still being written when the page loads (a reload, or coming back to the page): follow it at once.
-	$effect(() => {
-		if (generation?.live) {
-			const id = generation.id;
-			untrack(() => follow(id));
-		}
-	});
-
-	onDestroy(() => stream.detach());
-
 	/** ⌘/Ctrl+Enter in the question box: Ask, unless an answer is being written. */
 	function askNow(): void {
 		if (!live) askForm?.requestSubmit();
-	}
-
-	/** Stop: aborts the running answer; its stream then ends and the partial answer shows. */
-	async function stop(): Promise<'fail' | void> {
-		if (liveId === null) return;
-		const res = await fetch(`/api/generations/${liveId}/abort`, { method: 'POST' }).catch(() => null);
-		return res?.ok ? undefined : 'fail';
 	}
 
 	/** Ask: keeps the question box's text after a success (no form reset) and follows the new answer at once. */
@@ -132,7 +90,7 @@
 		return async ({ result, update }) => {
 			noteResult(result);
 			const id = result.type === 'success' ? result.data?.generationId : undefined;
-			if (typeof id === 'number') follow(id);
+			if (typeof id === 'number') stream.follow(id);
 			await update({ reset: false });
 		};
 	};
@@ -180,8 +138,9 @@
 				{onsaved}
 			/>
 			<div class="block-actions">
-				{#if live && liveId !== null}
-					<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" onclick={stop} />
+				{#if live}
+					<!-- Stop aborts the running answer; its stream then ends and the partial answer shows. -->
+					<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" onclick={stream.stop} />
 				{/if}
 				<ActionButton bind:this={askButton} id="ask-btn" label="Ask" busyLabel="Thinking…" busy={live} model />
 			</div>
@@ -199,7 +158,7 @@
 				{#if answer.reasoning}<Reasoning text={answer.reasoning} tokens={answer.reasoningTokens} />{/if}
 				{#if answer.content.trim() !== ''}<Markdown html={answer.html} class="answer-text" />{/if}
 				{#if generation?.status === 'error' && generation.error}<p class="error" role="alert">{generation.error}</p>{/if}
-				{#if storedLive && stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
+				{#if stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
 				{#if generation?.status === 'aborted'}<p class="muted">Stopped before the answer finished.</p>{/if}
 				<div class="answer-actions">
 					{#if generation}

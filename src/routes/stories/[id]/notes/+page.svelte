@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -15,7 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
 	import { applyAllConfirm, replaceSuggestionsConfirm, restoreNotesConfirm, RESTORE_SNAPSHOT_CONFIRM } from '#lib/client/confirm-texts';
-	import { createGenerationStream } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -37,45 +36,20 @@
 	const historyRefusal = $derived(failed?.error && failed.scope === 'history' ? failed : null);
 	const refusalFor = (id: number) => (failed?.error && failed.scope === `suggestion-${id}` ? failed : null);
 
-	const stream = createGenerationStream();
-	let followed = $state<number | null>(null);
-	/** The page is re-reading the run after it ended. */
-	let refreshing = $state(false);
-	const live = $derived(stream.live || refreshing || generation?.live === true);
+	/** A live run (just started, or found by a reload) is followed to its end; then its outcome and suggestions are re-read. */
+	const run = createFollower({ stored: () => generation, refresh: () => invalidate('openquire:notes') });
+	const live = $derived(run.live);
 
 	const newest = $derived([...notes.chapters].sort((a, b) => b.number - a.number)[0] ?? null);
 	const applicable = $derived(notes.suggestions.filter((s) => s.state === 'pending' && s.applicable).length);
 	const canRun = $derived(!live && notes.chapters.length > 0 && notes.editor.configured);
 
-	/** The run ended: re-read its outcome and suggestions. */
-	async function ended(): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidate('openquire:notes');
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	// A live run (just started, or found by a reload) is followed to its end.
-	$effect(() => {
-		const id = generation?.live ? generation.id : null;
-		if (id === null || followed === id) return;
-		untrack(() => {
-			followed = id;
-			stream.attach(id, () => void ended());
-		});
-	});
-
-	onDestroy(() => stream.detach());
-
 	/** Notes were saved: re-read the state (the cards' applicability follows). */
 	const refresh = () => invalidate('openquire:notes');
 
-	/** Stops a live run. */
-	async function stop(): Promise<void> {
-		if (!generation) return;
-		await fetch(`/api/generations/${generation.id}/abort`, { method: 'POST' });
+	/** Stops the live run: green once the server took the abort, red when it could not be asked. */
+	async function stop(): Promise<'ok' | 'fail'> {
+		return (await run.stop()) ?? 'ok';
 	}
 
 	/** Set while the replace=1 of a confirmed start-over is posted. */
@@ -130,9 +104,11 @@
 				<div class="run-line" data-run-status="reading">
 					<span class="reading">the editor is reading…</span>
 					{#if generation}
-						<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" onclick={async () => { await stop(); return 'ok'; }} />
+						<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" onclick={stop} />
 					{/if}
 				</div>
+			{:else if run.error}
+				<p class="error" role="alert" id="notes-lost">{run.error}</p>
 			{:else if notes.run?.outcome === 'unreadable'}
 				<Callout tone="warn">The editor's reply could not be read. Check again, or look at the raw reply.</Callout>
 				{#if notes.run.reply}

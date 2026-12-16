@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Shell from '#lib/components/Shell.svelte';
@@ -14,7 +14,7 @@
 	import DirectionCard from '#lib/components/plan/DirectionCard.svelte';
 	import PlannedCard from '#lib/components/plan/PlannedCard.svelte';
 	import WrittenRow from '#lib/components/plan/WrittenRow.svelte';
-	import { createGenerationStream } from '#lib/client/stream.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
 	import { toast, type Toast } from '#lib/client/toast';
 	import type { PageProps } from './$types';
 
@@ -57,10 +57,12 @@
 	/** The planned card components by id, so a card can be made to save before something changes its beats. */
 	let cardRefs = $state<Record<number, PlannedCard | undefined>>({});
 
-	const stream = createGenerationStream();
-	let followed = $state<number | null>(null);
-	let refreshing = $state(false);
-	const live = $derived(plan.ask.live || stream.live || refreshing);
+	/** A live ask (just started, or found by a reload) is followed to its end; then the page is re-read, so the directions or the failure show. */
+	const asking = createFollower({
+		stored: () => (plan.ask.generationId === null ? null : { id: plan.ask.generationId, live: plan.ask.live }),
+		refresh: () => invalidateAll(),
+	});
+	const live = $derived(asking.live);
 	let sentView = $state<SentView | null>(null);
 
 	/** How far an ask looks, and what to lean toward; the lean is saved by an ask and comes back with the page. */
@@ -80,33 +82,6 @@
 	/** The refusal of the last ask, and of the last action on the outline or a direction. */
 	let askRefusal = $state<Refusal | null>(null);
 	let planRefusal = $state<Refusal | null>(null);
-
-	/** Re-reads the page once its ask ends, so the directions or the failure show. */
-	async function ended(): Promise<void> {
-		refreshing = true;
-		try {
-			await invalidateAll();
-		} finally {
-			refreshing = false;
-		}
-	}
-
-	// A live ask (just started, or found by a reload) is followed to its end.
-	$effect(() => {
-		const id = plan.ask.live ? plan.ask.generationId : null;
-		if (id === null) {
-			// nothing runs: forget the last run, since the database may give the next one the same id
-			untrack(() => (followed = null));
-			return;
-		}
-		if (followed === id) return;
-		untrack(() => {
-			followed = id;
-			stream.attach(id, () => void ended());
-		});
-	});
-
-	onDestroy(() => stream.detach());
 
 	/** An ask: its refusal shows under the bar; the typed lean and the count stay. */
 	const askEnhance: SubmitFunction = () => async ({ result, update }) => {
@@ -291,6 +266,7 @@
 						{/if}
 					</div>
 					<ErrorSlot error={askRefusal?.error} link={askRefusal?.link} />
+					{#if asking.error}<p class="ask-error error" id="ask-lost" role="alert">{asking.error}</p>{/if}
 					{#if !live && failureText}
 						<p class="ask-error" id="ask-failure" data-ask-failure={plan.ask.failure} role="alert">{failureText}</p>
 						{#if plan.ask.prose}
