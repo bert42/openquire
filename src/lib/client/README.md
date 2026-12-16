@@ -1,8 +1,32 @@
 # src/lib/client
 
 Browser-side modules shared by the screens: autosave, toasts, confirm texts, keyboard and clipboard helpers, the
-highlight of the review screen, the review screen's model, and the two modules that follow a generation run as it
-streams.
+highlight of the review screen, the review screen's model, the module that applies a form action's result, and the two
+modules that follow a generation run as it streams.
+
+## Action results
+
+`results.svelte.ts` is where a form action's answer reaches the page. The answer's types (the refusal, its scope, the
+notice) live in `#lib/results/scopes`, shared with the server; see its README for the scopes. Its interface:
+
+- `createRefusals<S>()`: the refusal of a page's or block's last action, kept in the block's own state (page.form is
+  cleared by an invalidation running at the same time, an autosave's, so it is not read from there). `note(result)`
+  keeps a failure's refusal until the next result (a success, a redirect or an error clears it); `for(scope)` answers
+  it only to the place it belongs to, `current` to a block that shows any of its scopes in one line; `set(refusal)`
+  keeps one decided in the browser (a card that could not save). `note` can be handed on as it is
+  (`onresult={refusals.note}`). The scope type is named once, so `for` with a scope the page does not have does
+  not compile.
+- `submitting(options)` (and `refusals.submit(options)`, the same with the refusal noted): the SubmitFunction of a
+  form. It runs `before` (answering false cancels the post), notes the result, follows a run the success started
+  (`follow(generationId)`), calls `onResult`, applies the result without a reset unless `reset` (with `stay` a
+  refusal is applied without leaving the page), shows a success's notice and calls `after`. The special flows (the
+  notes "start again?" question, the plan's add of a beat, the review's Save to chapter and its leaving actions, the
+  draft card's Accept and Revert) keep their own SubmitFunctions and use the pieces.
+- `showNotice(data)`: shows the `notice` of an answer as a toast, once per answer: the ActionButton that sent the form
+  (from page.form) and the page (from the result, after a navigation or once the button is gone) may both hand in the
+  same answer, and only the first shows it.
+
+Tests: `test/client/results.test.ts`.
 
 ## Following a generation
 

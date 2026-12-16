@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { submitting } from '#lib/client/results.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
@@ -48,20 +49,16 @@
 	}
 
 	/** The window's form: a refusal keeps the window open and stays on this sheet; a start closes it. */
-	const submitPrompt: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'failure') {
-			await update({ navigate: false, reset: false });
-			return;
-		}
-		open = false;
-		await update();
-	};
+	const submitPrompt = submitting({
+		reset: true,
+		stay: true,
+		onResult: (result) => {
+			if (result.type !== 'failure') open = false;
+		},
+	});
 
 	/** A refusal stays on this sheet: SvelteKit would otherwise navigate to the action's own path. */
-	const stayOnFailure: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'failure') await update({ navigate: false });
-		else await update();
-	};
+	const stayOnFailure = submitting({ reset: true, stay: true });
 
 	/**
 	 * Keeps the candidate: fetches it, shrinks it as an upload is shrunk, stores it as the character's picture, then

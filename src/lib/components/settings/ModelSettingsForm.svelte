@@ -6,6 +6,7 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import FormField from '#lib/components/FormField.svelte';
 	import type { ModelInfo } from '#lib/server/data';
+	import { submitting } from '#lib/client/results.svelte';
 	import { draftOfModelSettings, type ModelSettingsDraft, type ModelSettingsResult } from './types';
 
 	type Props = {
@@ -91,7 +92,7 @@
 	}
 </script>
 
-<form method="POST" {action} use:enhance={() => async ({ update }) => update({ reset: false })} class="model-settings-form grid gap-4" novalidate>
+<form method="POST" {action} use:enhance={submitting()} class="model-settings-form grid gap-4" novalidate>
 	{#if warning}<Callout tone="warn">{warning}</Callout>{/if}
 	<ErrorSlot error={result?.error && !result.field ? result.error : null} link={result?.link ?? null} />
 	<div class="form-field grid gap-1.5">

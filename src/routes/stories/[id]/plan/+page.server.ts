@@ -1,8 +1,11 @@
 import { error, redirect } from '@sveltejs/kit';
 import { UserError } from '#lib/server/data';
 import type { Actions, PageServerLoad } from './$types';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { PlanScope } from '#lib/results/scopes';
+
+const refuse = refuser<PlanScope>();
 
 /** A posted card id, or null. */
 function idOf(form: FormData): number | null {
@@ -88,7 +91,7 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'plan');
     }
-    return { ok: true, scope: 'plan' as const, toast: { message: 'Added to the plan', category: 'success' as const } };
+    return noticed('Added to the plan', { scope: 'plan' as const });
   },
 
   /** Adds one beat of a direction to a planned card (target: its id) or to a new card (target: new). */
@@ -104,7 +107,7 @@ export const actions: Actions = {
     try {
       const { cardId, number } = await runtime().data.plan.addBeat(locals.ownerId, id, c, b, target);
       const message = target === 'new' ? `Added as Chapter ${number}` : `Added to Chapter ${number}`;
-      return { ok: true, scope: 'plan' as const, cardId, toast: { message, category: 'success' as const } };
+      return noticed(message, { scope: 'plan' as const, cardId });
     } catch (e) {
       return refuse(e, 'plan');
     }
@@ -119,7 +122,7 @@ export const actions: Actions = {
     if (c === null) return refuse(new UserError('That beat is no longer there.', 404), 'plan');
     try {
       const { cardId, number } = await runtime().data.plan.addDirectionChapter(locals.ownerId, id, c);
-      return { ok: true, scope: 'plan' as const, cardId, toast: { message: `Added as Chapter ${number}`, category: 'success' as const } };
+      return noticed(`Added as Chapter ${number}`, { scope: 'plan' as const, cardId });
     } catch (e) {
       return refuse(e, 'plan');
     }
@@ -136,7 +139,7 @@ export const actions: Actions = {
     try {
       const { removed, number } = await runtime().data.plan.removeBeat(locals.ownerId, id, c, b);
       const message = !removed ? 'That line was changed or deleted since, so nothing was removed' : number === null ? 'Removed from the plan' : `Removed from Chapter ${number}`;
-      return { ok: true, scope: 'plan' as const, toast: { message, category: removed ? ('success' as const) : ('info' as const) } };
+      return noticed(message, { scope: 'plan' as const }, removed ? 'success' : 'info');
     } catch (e) {
       return refuse(e, 'plan');
     }
@@ -152,7 +155,7 @@ export const actions: Actions = {
     try {
       const { removed } = await runtime().data.plan.removeDirectionChapter(locals.ownerId, id, c);
       const message = removed ? 'Removed from the plan' : 'That chapter was changed since, so it stays in the plan';
-      return { ok: true, scope: 'plan' as const, toast: { message, category: removed ? ('success' as const) : ('info' as const) } };
+      return noticed(message, { scope: 'plan' as const }, removed ? 'success' : 'info');
     } catch (e) {
       return refuse(e, 'plan');
     }

@@ -1,7 +1,9 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
+	import { createRefusals } from '#lib/client/results.svelte';
+	import type { WorkbenchScope } from '#lib/results/scopes';
 
 	type Props = {
 		storyId: number;
@@ -24,16 +26,17 @@
 	 */
 	let { storyId, next, using, guide, flushGuide, onguide }: Props = $props();
 
-	let refusal = $state<{ error?: string; link?: { href: string; label: string } } | null>(null);
+	/** The refusal of the last Use in guide, shown under the line. */
+	const refusals = createRefusals<WorkbenchScope>();
+	const refusal = $derived(refusals.for('planned'));
 
-	const use: SubmitFunction = async () => {
-		await flushGuide?.();
-		return async ({ result, update }) => {
-			refusal = result.type === 'failure' ? (result.data ?? {}) : null;
-			await update({ reset: false });
+	/** Use in guide: the guide box is saved first, then the card is added to it and the guide box shows the result. */
+	const use = refusals.submit({
+		before: async () => void (await flushGuide?.()),
+		after: (result) => {
 			if (result.type === 'success') onguide?.();
-		};
-	};
+		},
+	});
 </script>
 
 <div class="planned-line" id="planned-line">

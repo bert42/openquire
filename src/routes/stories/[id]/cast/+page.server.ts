@@ -1,7 +1,11 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { refuse } from '#lib/server/respond';
+import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { CastScope } from '#lib/results/scopes';
+import { UserError } from '#lib/server/data';
+
+const refuse = refuser<CastScope>();
 
 /**
  * The library characters not in the cast (the picker's chips) and the selected member: `?member=<id>` when she is in the
@@ -35,7 +39,7 @@ export const actions: Actions = {
   /** Adds one of the user's characters to the cast and shows her panel. */
   add: async ({ request, params, locals }) => {
     const characterId = idOf(await request.formData(), 'characterId');
-    if (characterId === null) return fail(400, { error: 'Choose a character to add.', scope: 'picker' as const });
+    if (characterId === null) return refuse(new UserError('Choose a character to add.', 400), 'picker');
     try {
       await runtime().data.cast.add(locals.ownerId, Number(params.id), characterId);
     } catch (e) {
@@ -64,7 +68,7 @@ export const actions: Actions = {
   /** Takes a member out of the cast (her layer with her); the page goes back to the first member. */
   remove: async ({ request, params, locals }) => {
     const characterId = idOf(await request.formData(), 'characterId');
-    if (characterId === null) return fail(400, { error: 'Choose a member to remove.', scope: 'member' as const });
+    if (characterId === null) return refuse(new UserError('Choose a member to remove.', 400), 'member');
     try {
       await runtime().data.cast.remove(locals.ownerId, Number(params.id), characterId);
     } catch (e) {
@@ -77,7 +81,7 @@ export const actions: Actions = {
   pov: async ({ request, params, locals }) => {
     const value = (await request.formData()).get('pov');
     const characterId = value === 'narrator' ? null : Number(value);
-    if (characterId !== null && !(Number.isInteger(characterId) && characterId > 0)) return fail(400, { error: 'Choose the narrator or a member.', scope: 'pov' as const });
+    if (characterId !== null && !(Number.isInteger(characterId) && characterId > 0)) return refuse(new UserError('Choose the narrator or a member.', 400), 'pov');
     try {
       await runtime().data.cast.setPov(locals.ownerId, Number(params.id), characterId);
     } catch (e) {

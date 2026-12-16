@@ -9,6 +9,7 @@
 	import FormField from '#lib/components/FormField.svelte';
 	import { draftOfPictureSettings, type PictureSettingsDraft } from '#lib/components/settings/types';
 	import type { ModelInfo } from '#lib/server/data';
+	import { submitting } from '#lib/client/results.svelte';
 	import type { PageProps } from './$types';
 
 	/** The pictures tab: the connection, model, size and style that make a character's portraits. */
@@ -69,7 +70,7 @@
 <Card.Root size="sm" id="pictures" data-block="pictures">
 	<Card.Header><Card.Title>Pictures</Card.Title></Card.Header>
 	<Card.Content>
-		<form method="POST" action="?/savePictures" use:enhance={() => async ({ update }) => update({ reset: false })} class="grid gap-4" novalidate>
+		<form method="POST" action="?/savePictures" use:enhance={submitting()} class="grid gap-4" novalidate>
 			{#if data.warning}<Callout tone="warn">{data.warning}</Callout>{/if}
 			<ErrorSlot error={result?.error && !result.field ? result.error : null} link={result?.link ?? null} />
 			<div class="form-field grid gap-1.5">

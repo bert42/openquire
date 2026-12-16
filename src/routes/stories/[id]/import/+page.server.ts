@@ -1,6 +1,9 @@
 import type { Actions } from './$types';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { ImportScope } from '#lib/results/scopes';
+
+const refuse = refuser<ImportScope>();
 
 /** Chosen files of a form field (empty file inputs post an empty, nameless file), in upload order. */
 function filesOf(form: FormData, key: string): File[] {
@@ -11,7 +14,7 @@ export const actions: Actions = {
   /** Turns pasted text, .txt/.md files or a SillyTavern chat into chapter candidates for the review table. */
   preview: async ({ request, params, locals }) => {
     const form = await request.formData();
-    const source = form.get('source') === 'chat' ? 'chat' : 'text';
+    const source = form.get('source') === 'chat' ? ('chat' as const) : ('text' as const);
     const text = form.get('text');
     try {
       const files = await Promise.all(filesOf(form, 'files').map((f) => f.text()));
@@ -35,11 +38,6 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'commit');
     }
-    return {
-      ok: true,
-      scope: 'commit' as const,
-      imported,
-      toast: { message: `Imported ${imported} ${imported === 1 ? 'chapter' : 'chapters'}`, category: 'success' as const },
-    };
+    return noticed(`Imported ${imported} ${imported === 1 ? 'chapter' : 'chapters'}`, { scope: 'commit' as const, imported });
   },
 };

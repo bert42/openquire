@@ -1,11 +1,14 @@
 import { error } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { UserError } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 import { chapterOfStory } from './chapter';
 import { draftOfStory } from './draft';
 import { threadOfStory } from './thread';
+import type { WorkbenchScope } from '#lib/results/scopes';
+
+const refuse = refuser<WorkbenchScope>();
 
 /** Reads a posted field as text, or ''. */
 function text(form: FormData, key: string): string {
@@ -95,7 +98,7 @@ export const actions: Actions = {
       const threadId = await threadOfStory(locals.ownerId, params.id, form.get('thread'));
       const current = form.get('guide');
       const { guide } = await runtime().data.workbench.useAsGuide(threadId, typeof current === 'string' ? current : undefined);
-      return { ok: true, scope: 'brainstorm' as const, guide, toast: { message: 'Answer copied to the guide', category: 'success' as const } };
+      return noticed('Answer copied to the guide', { scope: 'brainstorm' as const, guide });
     } catch (e) {
       return refuse(e, 'brainstorm');
     }
@@ -107,7 +110,7 @@ export const actions: Actions = {
     try {
       const threadId = await threadOfStory(locals.ownerId, params.id, form.get('thread'));
       const { draftId } = await runtime().data.workbench.useAsDraft(threadId);
-      return { ok: true, scope: 'brainstorm' as const, draftId, toast: { message: 'Answer copied to a new draft version', category: 'success' as const } };
+      return noticed('Answer copied to a new draft version', { scope: 'brainstorm' as const, draftId });
     } catch (e) {
       return refuse(e, 'brainstorm');
     }
@@ -125,7 +128,7 @@ export const actions: Actions = {
       if (!Number.isInteger(card) || card <= 0) throw new UserError('Planned chapter not found', 404);
       const current = form.get('guide');
       const { guide } = await runtime().data.plan.useInGuide(locals.ownerId, Number(params.id), card, typeof current === 'string' ? current : undefined);
-      return { ok: true, scope: 'planned' as const, guide, toast: { message: 'Planned chapter copied to the guide', category: 'success' as const } };
+      return noticed('Planned chapter copied to the guide', { scope: 'planned' as const, guide });
     } catch (e) {
       return refuse(e, 'planned');
     }
@@ -205,7 +208,7 @@ export const actions: Actions = {
       const base = form.get('base');
       // the typed text is based on the latest step the edit box knew; without one it is refused if it would change the text
       const { chapterId, position } = await runtime().data.workbench.accept(draftId, typeof typed === 'string' ? typed : undefined, typeof base === 'string' && /^(0|\d+\.\d+)$/.test(base) ? base : null);
-      return { ok: true, scope: 'draft' as const, offer: chapterId, notice: { message: `Chapter ${position} accepted`, category: 'success' as const } };
+      return noticed(`Chapter ${position} accepted`, { scope: 'draft' as const, offer: chapterId });
     } catch (e) {
       return refuse(e, 'draft');
     }
@@ -219,6 +222,6 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'pad');
     }
-    return { ok: true, scope: 'pad' as const, toast: { message: 'Saved to idea pad', category: 'success' as const } };
+    return noticed('Saved to idea pad', { scope: 'pad' as const });
   },
 };

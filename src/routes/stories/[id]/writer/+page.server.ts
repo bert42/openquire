@@ -1,6 +1,6 @@
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { failure } from '#lib/server/respond';
+import { failure, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 import { MODEL_SETTINGS_FIELDS, type ModelSettingsDraft, type ModelSettingsResult } from '#lib/components/settings/types';
 
@@ -47,6 +47,6 @@ export const actions: Actions = {
       const f = failure(e);
       return fail(f.status, { ...f.data, values } satisfies NonNullable<ModelSettingsResult>);
     }
-    return { ok: true, toast: { message: 'Writer settings saved', category: 'success' } } satisfies NonNullable<ModelSettingsResult>;
+    return noticed('Writer settings saved') satisfies NonNullable<ModelSettingsResult>;
   },
 };

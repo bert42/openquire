@@ -1,8 +1,12 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { sectionState } from '#lib/server/notes/apply';
-import { refuse } from '#lib/server/respond';
+import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import { suggestionScope, type NotesScope } from '#lib/results/scopes';
+import { UserError } from '#lib/server/data';
+
+const refuse = refuser<NotesScope>();
 
 /** A field as a whole number, or null. */
 function intOf(form: FormData, field: string): number | null {
@@ -31,7 +35,7 @@ export const actions: Actions = {
   suggest: async ({ request, params, locals }) => {
     const form = await request.formData();
     const chapter = intOf(form, 'chapter');
-    if (chapter === null) return fail(400, { error: 'Choose a chapter.', scope: 'run' });
+    if (chapter === null) return refuse(new UserError('Choose a chapter.', 400), 'run');
     const replace = form.get('replace') === '1';
     let storyId: number;
     try {
@@ -59,34 +63,34 @@ export const actions: Actions = {
   apply: async ({ request, locals }) => {
     const form = await request.formData();
     const id = intOf(form, 'suggestion');
-    if (id === null) return fail(400, { error: 'Suggestion not found', scope: 'cards' });
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
     const text = form.has('text') ? String(form.get('text')) : undefined;
     try {
       await runtime().data.notes.apply(locals.ownerId, id, text);
     } catch (e) {
-      return refuse(e, `suggestion-${id}`);
+      return refuse(e, suggestionScope(id));
     }
-    return { scope: `suggestion-${id}` };
+    return { scope: suggestionScope(id) };
   },
 
   /** Skips one suggestion. */
   skip: async ({ request, locals }) => {
     const form = await request.formData();
     const id = intOf(form, 'suggestion');
-    if (id === null) return fail(400, { error: 'Suggestion not found', scope: 'cards' });
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
     try {
       await runtime().data.notes.skip(locals.ownerId, id);
     } catch (e) {
-      return refuse(e, `suggestion-${id}`);
+      return refuse(e, suggestionScope(id));
     }
-    return { scope: `suggestion-${id}` };
+    return { scope: suggestionScope(id) };
   },
 
   /** Applies every applicable suggestion of the shown set. */
   applyAll: async ({ params, locals }) => {
     try {
       const counts = await runtime().data.notes.applyAll(locals.ownerId, Number(params.id));
-      return { ok: true, scope: 'cards', ...counts };
+      return { ok: true, scope: 'cards' as const, ...counts };
     } catch (e) {
       return refuse(e, 'cards');
     }
@@ -96,12 +100,12 @@ export const actions: Actions = {
   restore: async ({ request, params, locals }) => {
     const form = await request.formData();
     const id = intOf(form, 'snapshot');
-    if (id === null) return fail(400, { error: 'Snapshot not found', scope: 'history' });
+    if (id === null) return refuse(new UserError('Snapshot not found', 400), 'history');
     try {
       await runtime().data.notes.restore(locals.ownerId, id);
     } catch (e) {
       return refuse(e, 'history');
     }
-    return { scope: 'history' };
+    return { scope: 'history' as const };
   },
 };

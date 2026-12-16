@@ -68,7 +68,7 @@
 							conns={data.conns}
 							models={data.models}
 							warning={data.warning}
-							result={form && ('values' in form || 'toast' in form) ? form : null}
+							result={form && ('values' in form || 'notice' in form) ? form : null}
 							action="?/save"
 							modelsUrl="/stories/{data.story.id}/editor/models"
 						/>

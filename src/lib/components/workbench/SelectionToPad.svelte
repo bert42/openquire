@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
+	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { selectionIn } from '#lib/client/markdown-copy';
 	import { toast } from '#lib/client/toast';
@@ -13,10 +14,7 @@
 	let text = $state('');
 
 	/** Reports the result to the block, then applies it as usual. */
-	const save: SubmitFunction = () => async ({ result, update }) => {
-		onresult?.(result);
-		await update();
-	};
+	const save = submitting({ reset: true, onResult: (result) => onresult?.(result) });
 
 	/**
 	 * A click with nothing selected in the answer: say so, and keep the form from submitting (before the button

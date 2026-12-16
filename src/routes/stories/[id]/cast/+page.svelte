@@ -9,6 +9,7 @@
 	import CastMember from '#lib/components/cast/CastMember.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
+	import { refusalIn, type CastScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/**
@@ -19,7 +20,11 @@
 
 	const members = $derived(data.cast.members);
 	const member = $derived(members.find((m) => m.characterId === data.selected) ?? null);
-	const errorOf = (scope: string): string | null => (form && 'error' in form && form.scope === scope ? (form.error ?? null) : null);
+	/**
+	 * The refusal shown in one block, if the last action's was that block's.
+	 * @param scope the block
+	 */
+	const errorOf = (scope: CastScope): string | null => refusalIn<CastScope>(form, scope)?.error ?? null;
 
 	/** The picker is open; `?add=1` opens it on arrival. A later navigation (a member added, another chip) closes it. */
 	let picking = $state(untrack(() => data.openPicker));
@@ -63,7 +68,7 @@
 						<Button variant="outline" size="sm" aria-expanded={picking} onclick={() => (picking = !picking)}>+ Add from library</Button>
 					</div>
 					{#if picking}
-						<CastPicker candidates={data.candidates} error={errorOf('picker')} name={form && 'name' in form && form.scope === 'picker' ? (form.name ?? '') : ''} />
+						<CastPicker candidates={data.candidates} error={errorOf('picker')} name={refusalIn<CastScope, { name: string }>(form, 'picker')?.name ?? ''} />
 					{/if}
 					<form
 						method="POST"

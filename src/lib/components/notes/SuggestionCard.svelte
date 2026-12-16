@@ -1,19 +1,20 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import { autogrow } from '#lib/client/autogrow';
 	import type { SuggestionView } from '#lib/server/data';
+	import type { RefusalView } from '#lib/results/scopes';
 
-	type Refusal = { error?: string; link?: { href: string; label: string } };
 	type Props = {
 		suggestion: SuggestionView;
 		/** Where an add goes ("under X", "new section X", "at the end"), read by the server from the notes now. */
 		where?: string;
 		/** The refusal of this card's last action. */
-		refusal?: Refusal | null;
+		refusal?: RefusalView | null;
 		/** The run is still live, or the page is re-reading it. */
 		disabled?: boolean;
 		/** Notes the result of the card's actions (the page re-reads). */
@@ -49,10 +50,7 @@
 	}
 
 	/** An Apply or Skip form: the result is noted and the page re-read. */
-	const formSubmit: SubmitFunction = () => async ({ update }) => {
-		onresult?.();
-		await update({ reset: false });
-	};
+	const formSubmit = submitting({ onResult: () => onresult?.() });
 </script>
 
 <article

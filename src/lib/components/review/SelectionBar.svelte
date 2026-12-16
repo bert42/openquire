@@ -4,6 +4,7 @@
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { modEnter } from '#lib/client/keys';
+	import type { RefusalView } from '#lib/results/scopes';
 
 	type Props = {
 		/** The selected run (paragraph numbers, inclusive). */
@@ -16,7 +17,7 @@
 		/** The finding the rewrite is started from, carried in the post. */
 		findingId?: number | null;
 		/** The refusal of the last rewrite action, shown under the bar. */
-		refusal?: { error?: string; link?: { href: string; label: string } } | null;
+		refusal?: RefusalView | null;
 		submit: SubmitFunction;
 		/** Clears the selection. */
 		onclear: () => void;

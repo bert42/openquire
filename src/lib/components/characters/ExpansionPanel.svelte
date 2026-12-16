@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
+	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
@@ -39,10 +40,7 @@
 	let open = $state(false);
 
 	/** A refusal stays on this page: SvelteKit would otherwise navigate to the action's own path. */
-	const stayOnFailure: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'failure') await update({ navigate: false });
-		else await update();
-	};
+	const stayOnFailure = submitting({ reset: true, stay: true });
 
 	let lastDraftId = untrack(() => draft?.id ?? null);
 	$effect(() => {

@@ -7,6 +7,7 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { wordDiff } from '#lib/client/word-diff';
 	import { modEnter } from '#lib/client/keys';
+	import type { RefusalView } from '#lib/results/scopes';
 
 	type Tab = 'new' | 'changes' | 'original';
 	type Props = {
@@ -20,7 +21,7 @@
 		/** The generation was stopped before it finished. */
 		stopped?: boolean;
 		/** The refusal of the last rewrite action. */
-		refusal?: { error?: string; link?: { href: string; label: string } } | null;
+		refusal?: RefusalView | null;
 		submit: SubmitFunction;
 		stop: () => Promise<'fail' | void>;
 		/** The request of the rewrite's run ("what was sent"), when there is one. */

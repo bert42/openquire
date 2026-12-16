@@ -1,8 +1,11 @@
 import type { Actions, PageServerLoad } from './$types';
 import { UserError } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 import type { ConnectionDraft, SettingsForm } from '#lib/components/settings/types';
+import { connectionScope, testScope, type SettingsScope } from '#lib/results/scopes';
+
+const refuse = refuser<SettingsScope>();
 
 /** Reads the posted form as a plain object of fields. */
 async function fieldsOf(request: Request): Promise<Record<string, FormDataEntryValue>> {
@@ -45,7 +48,7 @@ export const actions: Actions = {
       timeoutMs: text(fields, 'timeoutMs') || '120000',
       extraHeaders: text(fields, 'extraHeaders') || '{}',
     };
-    const scope = draft.id === undefined ? 'new' : `conn-${draft.id}`;
+    const scope = draft.id === undefined ? ('new' as const) : connectionScope(draft.id);
     try {
       const { verdict } = await runtime().data.connections.saveAndTest(fields);
       const saveVerdict =
@@ -58,14 +61,14 @@ export const actions: Actions = {
     }
   },
 
-  /** Deletes a connection. The card goes away, so the page itself shows the toast (see notice). */
+  /** Deletes a connection. The card goes away with its button, so the page itself shows the notice. */
   delete: async ({ request }) => {
     try {
       await runtime().data.connections.remove(idOf(await fieldsOf(request)));
     } catch (e) {
       return refuse(e, 'delete');
     }
-    return { ok: true, scope: 'delete', notice: { message: 'Connection deleted', category: 'success' } } satisfies NonNullable<SettingsForm>;
+    return noticed('Connection deleted', { scope: 'delete' as const }) satisfies NonNullable<SettingsForm>;
   },
 
   /** Tests a connection and records its status. */
@@ -74,9 +77,9 @@ export const actions: Actions = {
     let id = 0;
     try {
       id = idOf(fields);
-      return { ok: true, scope: `test-${id}`, verdict: await runtime().data.connections.test(id) } satisfies NonNullable<SettingsForm>;
+      return { ok: true, scope: testScope(id), verdict: await runtime().data.connections.test(id) } satisfies NonNullable<SettingsForm>;
     } catch (e) {
-      return refuse(e, `test-${id}`);
+      return refuse(e, testScope(id));
     }
   },
 
@@ -86,9 +89,9 @@ export const actions: Actions = {
     let id = 0;
     try {
       id = idOf(fields);
-      return { ok: true, scope: `test-${id}`, tested: await runtime().data.connections.testModel(id, text(fields, 'model')) } satisfies NonNullable<SettingsForm>;
+      return { ok: true, scope: testScope(id), tested: await runtime().data.connections.testModel(id, text(fields, 'model')) } satisfies NonNullable<SettingsForm>;
     } catch (e) {
-      return refuse(e, `test-${id}`);
+      return refuse(e, testScope(id));
     }
   },
 };

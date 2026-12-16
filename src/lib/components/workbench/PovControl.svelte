@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import type { CastMember, WorkbenchState } from '#lib/server/data';
+	import { createRefusals } from '#lib/client/results.svelte';
+	import type { WorkbenchScope } from '#lib/results/scopes';
 
 	type Props = {
 		threadId: number;
@@ -22,7 +24,9 @@
 	let choice = $state('');
 	/** The radio shown as picked: the effective member, or the narrator. */
 	let pick = $state(untrack(() => (pov.effectiveId === null ? 'narrator' : String(pov.effectiveId))));
-	let error = $state<string | null>(null);
+	/** The refusal of the last choice, shown under the group. */
+	const refusals = createRefusals<WorkbenchScope>();
+	const error = $derived(refusals.for('pov')?.error ?? null);
 
 	// The server's value when the page re-reads (a reload, another tab): the radios follow.
 	$effect(() => {
@@ -39,7 +43,7 @@
 	async function choose(value: string): Promise<void> {
 		pick = value === 'story' ? (pov.effectiveId === null ? 'narrator' : String(pov.effectiveId)) : value;
 		choice = value;
-		error = null;
+		refusals.set(null);
 		await tick();
 		form?.requestSubmit();
 	}
@@ -53,17 +57,12 @@
 		if (input.checked) void choose(input.value);
 	}
 
-	const submit: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'failure') {
-			const data = (result.data ?? {}) as { error?: string };
-			error = data.error ?? 'The point of view could not be saved.';
-			await update({ reset: false });
-			pick = pov.effectiveId === null ? 'narrator' : String(pov.effectiveId);
-			return;
-		}
-		error = null;
-		await update({ reset: false });
-	};
+	/** A refused choice puts the radios back on the saved value. */
+	const submit = refusals.submit({
+		after: (result) => {
+			if (result.type === 'failure') pick = pov.effectiveId === null ? 'narrator' : String(pov.effectiveId);
+		},
+	});
 </script>
 
 <form method="post" action="?/setPov" bind:this={form} use:enhance={submit} class="pov">

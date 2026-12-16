@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { untrack } from 'svelte';
 	import Shell from '#lib/components/Shell.svelte';
@@ -13,7 +13,8 @@
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
 	import Storyline from '#lib/components/storyline/Storyline.svelte';
 	import { DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
-	import { toast, type Toast } from '#lib/client/toast';
+	import { submitting } from '#lib/client/results.svelte';
+	import { refusalIn, type ChapterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/**
@@ -23,17 +24,10 @@
 	let { data, form }: PageProps = $props();
 
 	/** The refusal of Rework or Discard; a storyline refusal (scoped 'storyline') shows in the storyline instead. */
-	const refusal = $derived.by(() => {
-		const f = form as { error?: string; scope?: string } | null;
-		return f?.scope === 'rework' ? (f.error ?? null) : null;
-	});
+	const refusal = $derived(refusalIn<ChapterScope>(form, 'rework')?.error ?? null);
 
 	/** Discard: the callout (and its button) goes with the rework, so the notice is shown here once the page has been re-read. */
-	const discardEnhance: SubmitFunction = () => async ({ result, update }) => {
-		await update();
-		const notice = result.type === 'success' ? (result.data?.notice as Toast | undefined) : undefined;
-		if (notice) toast(notice);
-	};
+	const discardEnhance = submitting({ reset: true });
 
 	let body = $state(untrack(() => data.chapter.body));
 	let editor = $state<AutosaveField | null>(null);

@@ -1,7 +1,10 @@
 import type { Actions, PageServerLoad } from './$types';
 import type { PictureSettingsDraft, PictureSettingsResult } from '#lib/components/settings/types';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { SettingsScope } from '#lib/results/scopes';
+
+const refuse = refuser<SettingsScope>();
 
 /** The form fields the refusal carries back. */
 const FIELDS = ['connection_id', 'model', 'model_custom', 'size', 'style'] as const;
@@ -31,6 +34,6 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'pictures', { values });
     }
-    return { ok: true, scope: 'pictures', toast: { message: 'Picture settings saved', category: 'success' } } satisfies NonNullable<PictureSettingsResult>;
+    return noticed('Picture settings saved', { scope: 'pictures' as const }) satisfies NonNullable<PictureSettingsResult>;
   },
 };

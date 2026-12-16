@@ -1,8 +1,11 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { UserError, type FieldProposal } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { CharacterScope } from '#lib/results/scopes';
+
+const refuse = refuser<CharacterScope>();
 
 /** The fields a proposal can change; the name is never one. */
 const FIELDS: FieldProposal['field'][] = ['tags', 'personality', 'looks', 'voice'];

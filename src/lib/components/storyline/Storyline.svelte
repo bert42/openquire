@@ -9,6 +9,7 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { toast } from '#lib/client/toast';
+	import { refusalIn, type WorkbenchScope } from '#lib/results/scopes';
 	import ChapterRow from './ChapterRow.svelte';
 
 	type Props = {
@@ -100,10 +101,8 @@
 		if (error !== null) toast({ message: error, category: 'error' });
 	}
 
-	const refusal = $derived.by(() => {
-		const f = page.form as { scope?: string; error?: string } | null;
-		return f?.scope === 'storyline' ? (f.error ?? null) : null;
-	});
+	/** A refusal of the storyline's own forms (Move, Delete), on whichever page shows it. */
+	const refusal = $derived(refusalIn<WorkbenchScope>(page.form, 'storyline')?.error ?? null);
 </script>
 
 <Card.Root size="sm" id="storyline">

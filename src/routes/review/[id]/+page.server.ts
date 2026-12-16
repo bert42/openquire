@@ -1,8 +1,11 @@
 import { error } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { UserError } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { noticed, refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import { findingScope, type Noticed, type ReviewScope } from '#lib/results/scopes';
+
+const refuse = refuser<ReviewScope>();
 
 /**
  * The draft id of the page, or a 404 when it is not a number.
@@ -37,9 +40,9 @@ function textOf(form: FormData, name: string): string {
  * The posted finding id and the scope its refusals show in: that finding's card, or the bar when the id is unusable.
  * @param form the posted form
  */
-function findingOf(form: FormData): { id: number; scope: `finding-${number}` } | { id: null; scope: 'bar' } {
+function findingOf(form: FormData): { id: number; scope: ReturnType<typeof findingScope> } | { id: null; scope: 'bar' } {
   const id = intOf(form, 'finding');
-  return id !== null ? { id, scope: `finding-${id}` } : { id: null, scope: 'bar' };
+  return id !== null ? { id, scope: findingScope(id) } : { id: null, scope: 'bar' };
 }
 
 /**
@@ -52,8 +55,8 @@ function rewriteOf(form: FormData): number {
   return id;
 }
 
-/** Where an action that ends the review sends the page, and the toast shown there. */
-type Leave = { ok: true; scope: 'bar'; location: string; notice: { message: string; category: 'success' } };
+/** Where an action that ends the review sends the page, and the notice shown there. */
+type Leave = Noticed & { scope: 'bar'; location: string };
 
 /**
  * The review screen of a draft; re-read after every change on the page ('openquire:review'). `?step=<id>` adds that
@@ -171,7 +174,7 @@ export const actions: Actions = {
   accept: async ({ params, locals }) => {
     try {
       const { chapterId, position, storyId } = await runtime().data.review.accept(locals.ownerId, draftId(params.id));
-      return { ok: true, scope: 'bar', location: `/stories/${storyId}?offer=${chapterId}`, notice: { message: `Chapter ${position} accepted`, category: 'success' } } satisfies Leave;
+      return noticed(`Chapter ${position} accepted`, { scope: 'bar' as const, location: `/stories/${storyId}?offer=${chapterId}` }) satisfies Leave;
     } catch (e) {
       return refuse(e, 'bar');
     }
@@ -185,7 +188,7 @@ export const actions: Actions = {
     const form = await request.formData();
     try {
       const { chapterId, position } = await runtime().data.review.saveRework(locals.ownerId, draftId(params.id), form.get('overwrite') === '1');
-      return { ok: true, scope: 'bar', location: `/chapters/${chapterId}?offer=${chapterId}`, notice: { message: `Chapter ${position} saved`, category: 'success' } } satisfies Leave;
+      return noticed(`Chapter ${position} saved`, { scope: 'bar' as const, location: `/chapters/${chapterId}?offer=${chapterId}` }) satisfies Leave;
     } catch (e) {
       return refuse(e, 'bar');
     }
@@ -195,7 +198,7 @@ export const actions: Actions = {
   discardRework: async ({ params, locals }) => {
     try {
       const { chapterId } = await runtime().data.review.discardRework(locals.ownerId, draftId(params.id));
-      return { ok: true, scope: 'bar', location: `/chapters/${chapterId}`, notice: { message: 'Rework discarded', category: 'success' } } satisfies Leave;
+      return noticed('Rework discarded', { scope: 'bar' as const, location: `/chapters/${chapterId}` }) satisfies Leave;
     } catch (e) {
       return refuse(e, 'bar');
     }

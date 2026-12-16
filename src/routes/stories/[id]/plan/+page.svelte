@@ -15,7 +15,8 @@
 	import PlannedCard from '#lib/components/plan/PlannedCard.svelte';
 	import WrittenRow from '#lib/components/plan/WrittenRow.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
-	import { toast, type Toast } from '#lib/client/toast';
+	import { createRefusals, showNotice } from '#lib/client/results.svelte';
+	import type { PlanScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/**
@@ -78,26 +79,22 @@
 		});
 	});
 
-	type Refusal = { error?: string; link?: { href: string; label: string } };
-	/** The refusal of the last ask, and of the last action on the outline or a direction. */
-	let askRefusal = $state<Refusal | null>(null);
-	let planRefusal = $state<Refusal | null>(null);
+	/**
+	 * The refusal of the last ask, and of the last action on the outline or a direction: kept apart, so an action on the
+	 * outline leaves the ask's refusal standing and the other way round.
+	 */
+	const asks = createRefusals<PlanScope>();
+	const outline = createRefusals<PlanScope>();
+	const askRefusal = $derived(asks.current);
+	const planRefusal = $derived(outline.current);
 
 	/** An ask: its refusal shows under the bar; the typed lean and the count stay. */
-	const askEnhance: SubmitFunction = () => async ({ result, update }) => {
-		askRefusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-		await update({ reset: false });
-	};
+	const askEnhance = asks.submit();
 	/**
-	 * Everything else on the page: its refusal shows above the outline, and the page is re-read. Take's notice is shown
-	 * here, since the direction's own button is gone once the page has been re-read.
+	 * Everything else on the page: its refusal shows above the outline, and the page is re-read. A notice (Take's, say)
+	 * is shown here too, since the direction's own button is gone once the page has been re-read.
 	 */
-	const planEnhance: SubmitFunction = ({ action }) => async ({ result, update }) => {
-		planRefusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-		await update({ reset: false });
-		const notice = result.type === 'success' && (action.search.includes('takeDirection') || action.search.includes('addDirectionChapter')) ? (result.data?.toast as Toast | undefined) : undefined;
-		if (notice) toast(notice);
-	};
+	const planEnhance = outline.submit();
 
 	/** Whether an add of a beat is on its way. */
 	let adding = false;
@@ -118,13 +115,13 @@
 				adding = false;
 				cancel();
 				const n = plan.planned.find((c) => String(c.id) === chosen)?.number;
-				planRefusal = { error: `${n === undefined ? 'That chapter' : `Chapter ${n}`} has text that could not be saved. Fix that first.` };
+				outline.set({ error: `${n === undefined ? 'That chapter' : `Chapter ${n}`} has text that could not be saved. Fix that first.`, scope: 'plan' });
 				return;
 			}
 		}
 		formData.set('target', chosen);
 		return async ({ result, update }) => {
-			planRefusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
+			outline.note(result);
 			try {
 				await update({ reset: false });
 			} finally {
@@ -132,8 +129,7 @@
 			}
 			if (result.type !== 'success') return;
 			if (chosen === 'new' && typeof result.data?.cardId === 'number') picked = String(result.data.cardId);
-			const notice = result.data?.toast as Toast | undefined;
-			if (notice) toast(notice);
+			showNotice(result.data);
 		};
 	};
 
@@ -141,20 +137,14 @@
 	 * A "−" on an added beat or chapter: every planned card saves what is typed first (the removal changes a card's
 	 * stored beats, or deletes the card), then the page is re-read and shows what happened.
 	 */
-	const removeEnhance: SubmitFunction = async ({ cancel }) => {
-		const saved = await Promise.all(plan.planned.map((c) => cardRefs[c.id]?.flush() ?? true));
-		if (!saved.every(Boolean)) {
-			cancel();
-			planRefusal = { error: 'A planned chapter has text that could not be saved. Fix that first.' };
-			return;
-		}
-		return async ({ result, update }) => {
-			planRefusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-			await update({ reset: false });
-			const notice = result.type === 'success' ? (result.data?.toast as Toast | undefined) : undefined;
-			if (notice) toast(notice);
-		};
-	};
+	const removeEnhance = outline.submit({
+		before: async () => {
+			const saved = await Promise.all(plan.planned.map((c) => cardRefs[c.id]?.flush() ?? true));
+			if (saved.every(Boolean)) return;
+			outline.set({ error: 'A planned chapter has text that could not be saved. Fix that first.', scope: 'plan' });
+			return false;
+		},
+	});
 
 	/** The two asks, each a marked button. */
 	const ASKS = [

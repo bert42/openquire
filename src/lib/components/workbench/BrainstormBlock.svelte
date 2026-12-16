@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Button } from '#lib/components/ui/button/index';
@@ -15,6 +15,8 @@
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { followTail } from '#lib/client/follow';
 	import type { WorkbenchState } from '#lib/server/data';
+	import { createRefusals } from '#lib/client/results.svelte';
+	import type { WorkbenchScope } from '#lib/results/scopes';
 
 	type Props = {
 		threadId: number;
@@ -64,20 +66,12 @@
 	/** An answer is being written: streaming, being re-read after its end, or live on the server (until given up on). */
 	const live = $derived(stream.live);
 
-	type Refusal = { error?: string; link?: { href: string; label: string } };
 	/**
-	 * The refusal of the block's last action (Ask, Use as guide, Use as draft, Save selection to pad), if any. Kept here rather than
-	 * read from page.form, which an invalidation running at the same time (an autosave's) clears.
+	 * The refusal of the block's last action (Ask, Use as guide, Use as draft, Save selection to pad), if any, shown under
+	 * the question box whatever its scope; the next result clears it.
 	 */
-	let refusal = $state<Refusal | null>(null);
-
-	/**
-	 * Notes the result of one of the block's actions: a refusal shows under the question box, anything else clears it.
-	 * @param result the action's result
-	 */
-	function noteResult(result: ActionResult): void {
-		refusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-	}
+	const refusals = createRefusals<WorkbenchScope>();
+	const refusal = $derived(refusals.current);
 
 	/** ⌘/Ctrl+Enter in the question box: Ask, unless an answer is being written. */
 	function askNow(): void {
@@ -85,35 +79,25 @@
 	}
 
 	/** Ask: keeps the question box's text after a success (no form reset) and follows the new answer at once. */
-	const askEnhance: SubmitFunction = async () => {
-		await flushNotes?.();
-		return async ({ result, update }) => {
-			noteResult(result);
-			const id = result.type === 'success' ? result.data?.generationId : undefined;
-			if (typeof id === 'number') stream.follow(id);
-			await update({ reset: false });
-		};
-	};
+	const askEnhance = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
 
 	/** Use as guide: the guide box is saved first, then the answer is added to it and the guide box shows the result. */
-	const useAsGuide: SubmitFunction = async () => {
-		await flushGuide?.();
-		return async ({ update, result }) => {
-			noteResult(result);
-			await update();
+	const useAsGuide = refusals.submit({
+		before: async () => void (await flushGuide?.()),
+		reset: true,
+		after: (result) => {
 			if (result.type === 'success') onguide?.();
-		};
-	};
+		},
+	});
 
 	/** Use as draft: the guide box is saved first (the new version notes the guide of that moment), then the draft shows it. */
-	const useAsDraft: SubmitFunction = async () => {
-		await flushGuide?.();
-		return async ({ update, result }) => {
-			noteResult(result);
-			await update();
+	const useAsDraft = refusals.submit({
+		before: async () => void (await flushGuide?.()),
+		reset: true,
+		after: (result) => {
 			if (result.type === 'success') ondraft?.();
-		};
-	};
+		},
+	});
 </script>
 
 <Card.Root size="sm" id="brainstorm" data-block="brainstorm">
@@ -164,7 +148,7 @@
 					{#if generation}
 						<Button variant="ghost" size="xs" href="/generations/{generation.id}/request" onclick={(e: MouseEvent) => sentView?.open(e)}>what was sent</Button>
 					{/if}
-					<SelectionToPad area={answerEl} chapter={chapterNumber} onresult={noteResult} />
+					<SelectionToPad area={answerEl} chapter={chapterNumber} onresult={refusals.note} />
 					{#if answer.content.trim() !== ''}
 						<form method="post" action="?/useAsGuide" use:enhance={useAsGuide} class="contents">
 							<input type="hidden" name="thread" value={threadId} />
