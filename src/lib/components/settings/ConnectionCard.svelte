@@ -11,6 +11,7 @@
 	import StatusPill from './StatusPill.svelte';
 	import type { ConnectionDraft, ModelTest, SettingsForm } from './types';
 	import type { ModelInfo } from '#lib/server/llm/client';
+	import { connectionScope, testScope } from '#lib/results/scopes';
 
 	/**
 	 * One saved connection: name, address, key, the stored status with its message, Test again, Edit (the same fields,
@@ -24,11 +25,11 @@
 	const keyText = $derived(row.api_key_env ? `env ${row.api_key_env}` : row.maskedKey ? `key: ${row.maskedKey}` : 'key: none');
 	/** The typed values of a failed save of this card's form, else the stored ones. */
 	const draft = $derived<ConnectionDraft>(
-		form?.scope === `conn-${row.id}` && form.draft
+		form?.scope === connectionScope(row.id) && form.draft
 			? form.draft
 			: { id: row.id, name: row.name, baseUrl: row.base_url, apiKeyEnv: row.api_key_env ?? '', timeoutMs: String(row.timeout_ms), extraHeaders: row.extra_headers }
 	);
-	const saveError = $derived(form?.scope === `conn-${row.id}` ? (form.error ?? null) : null);
+	const saveError = $derived(form?.scope === connectionScope(row.id) ? (form.error ?? null) : null);
 
 	type Result = { models: ModelInfo[] } | { tested: ModelTest } | { error: string } | null;
 	let result = $state<Result>(null);
@@ -44,13 +45,13 @@
 	$effect(() => {
 		const f = form;
 		if (!f) return;
-		if (f.scope === `test-${id}`) {
+		if (f.scope === testScope(id)) {
 			if (f.error) result = { error: f.error };
 			else if (f.verdict) result = f.verdict.status === 'works' ? ('models' in f.verdict ? { models: f.verdict.models } : { models: [] }) : { error: failureLine(f.verdict) };
 			else if (f.models) result = { models: f.models };
 			else if (f.tested) result = { tested: f.tested };
 			else result = null;
-		} else if (f.scope === `conn-${id}`) editing = !f.ok;
+		} else if (f.scope === connectionScope(id)) editing = !f.ok;
 	});
 </script>
 

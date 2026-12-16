@@ -10,6 +10,7 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import FormField from '#lib/components/FormField.svelte';
 	import CardImport from '#lib/components/characters/CardImport.svelte';
+	import { refusalIn, type ImportScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	type Candidate = { title: string; body: string; include: boolean };
@@ -26,8 +27,11 @@
 	let checked = $state<boolean[]>([]);
 	const count = $derived(checked.filter(Boolean).length);
 
-	/** The refusal shown in one card. */
-	const errorOf = (scope: string): string | null => (form && 'error' in form && form.scope === scope ? (form.error ?? null) : null);
+	/**
+	 * The refusal shown in one card.
+	 * @param scope the card
+	 */
+	const errorOf = (scope: ImportScope): string | null => refusalIn<ImportScope>(form, scope)?.error ?? null;
 
 	$effect(() => {
 		const f = form;

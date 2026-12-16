@@ -2,41 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import {
   MARK_CLOSE,
   MARK_OPEN,
-  joinText,
   locateQuote,
   markRun,
   numbered,
   replaceQuote,
   replaceRun,
   runText,
-  splitText,
 } from '#lib/server/review/paragraphs';
-
-describe('splitText / joinText', () => {
-  test.each(['', 'a', '\n\na\n\n\n\nb\n', 'a\r\n\r\nb', '# Title', 'a\n \t\nb', '  \n', 'a\n  ', '  indented\nline'])(
-    'round trips %j',
-    (t) => {
-      expect(joinText(splitText(t))).toBe(t);
-    },
-  );
-
-  test('numbers blocks from 1', () => {
-    expect(splitText('a\n\nb').paragraphs.map((p) => p.n)).toEqual([1, 2]);
-  });
-
-  test('blank lines of spaces and tabs separate blocks; soft breaks do not', () => {
-    const s = splitText('a\nb\n \t\nc');
-    expect(s.paragraphs.map((p) => p.text)).toEqual(['a\nb', 'c']);
-    expect(s.paragraphs[0]?.gap).toBe('\n \t\n');
-  });
-
-  test('lead and trailing gap are kept apart from the text', () => {
-    const s = splitText('\n\na\n\n\n\nb\n');
-    expect(s.lead).toBe('\n\n');
-    expect(s.paragraphs.map((p) => p.text)).toEqual(['a', 'b']);
-    expect(s.paragraphs[1]?.gap).toBe('\n');
-  });
-});
 
 describe('runs', () => {
   test('runText keeps inner gaps only', () => {

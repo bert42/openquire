@@ -9,7 +9,7 @@
 	import { page } from '$app/state';
 	import { Button, type ButtonSize, type ButtonVariant } from '#lib/components/ui/button/index';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
-	import { toast, type Toast } from '#lib/client/toast';
+	import { showNotice } from '#lib/client/results.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { announceModelCall, MODEL_CALL_TEXT } from '#lib/client/model-calls.svelte';
 
@@ -21,7 +21,7 @@
 	 * green ✓ or red flash for FLASH_MS.
 	 * Without onclick it submits its form (to formaction when given): it is busy from the submit until the form's
 	 * result is applied (page.form changes, as the default use:enhance does) or the page navigates; ok when the page
-	 * status is below 400, and a success's `toast` is shown. With onclick it is busy until the promise settles: 'ok'
+	 * status is below 400, and a success's `notice` is shown (once: the page may show the same notice). With onclick it is busy until the promise settles: 'ok'
 	 * flashes green, 'fail' or a throw red, nothing no flash. busy keeps it busy from outside (a live stream); disabled turns it off (nothing to do).
 	 * quiet names form results that end the busy state without a flash (a refusal the page asks about instead).
 	 * With confirm, it asks through the confirm dialog first (its OK button reads confirmLabel, default "Confirm") and
@@ -154,8 +154,7 @@
 			if (quiet?.(page.form)) return finish(null);
 			const ok = page.status < 400;
 			finish(ok ? 'ok' : 'fail');
-			const t = (page.form as { toast?: Toast } | null)?.toast;
-			if (ok && t) toast(t);
+			if (ok) showNotice(page.form);
 		});
 	});
 

@@ -37,7 +37,7 @@ declare global {
 		}
 		interface PageState {
 			/** A notes run refused on another page, shown on the suggestions screen it led to. */
-			notesRefusal?: { error: string; link?: { href: string; label: string } };
+			notesRefusal?: import('#lib/results/scopes').RefusalView;
 		}
 	}
 }

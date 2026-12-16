@@ -7,6 +7,7 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import { relativeTime } from '#lib/time';
 	import type { ReviewState } from '#lib/server/data';
+	import type { RefusalView } from '#lib/results/scopes';
 
 	type Step = ReviewState['steps'][number];
 	type Props = {
@@ -18,7 +19,7 @@
 		/** View (an id) or hide (null) a step's text. */
 		onview: (id: number | null) => void;
 		/** The refusal of the last Go back. */
-		refusal?: { error?: string; link?: { href: string; label: string } } | null;
+		refusal?: RefusalView | null;
 		submit: SubmitFunction;
 	};
 

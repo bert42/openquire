@@ -2,8 +2,11 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { UserError } from '#lib/server/data';
 import { renderMarkdown } from '#lib/server/markdown';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { ChapterScope } from '#lib/results/scopes';
+
+const refuse = refuser<ChapterScope>();
 
 /**
  * The chapter id of the page, or a 404 when it is not a number.
@@ -47,6 +50,6 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'rework');
     }
-    return { ok: true, scope: 'rework' as const, notice: { message: 'Rework discarded', category: 'success' as const } };
+    return noticed('Rework discarded', { scope: 'rework' as const });
   },
 };

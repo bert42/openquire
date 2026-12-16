@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { UserError } from '../src/lib/server/errors';
-import { autosaveResponse, failure } from '../src/lib/server/respond';
+import { autosaveResponse, failure, noticed, refuser } from '../src/lib/server/respond';
+import { findingScope, type ReviewScope } from '../src/lib/results/scopes';
 
 /** An autosave post with a form body. */
 const post = (body: string | URLSearchParams) =>
@@ -17,6 +18,34 @@ test('failure maps a user error to an action failure with its field and link', (
 test('failure passes the refusal code through', () => {
   const f = failure(new UserError('The chapter was changed since this rework started.', 409, { code: 'chapter-changed' }));
   expect(f.data).toEqual({ error: 'The chapter was changed since this rework started.', code: 'chapter-changed' });
+});
+
+test("a page's refuse tags the refusal with its scope and the values sent back", () => {
+  const refuse = refuser<ReviewScope>();
+  const f = refuse(new UserError('Choose at least one paragraph to rewrite.', 400), 'rewrite', { from: 2, to: 3 });
+  expect(f.status).toBe(400);
+  expect(f.data).toEqual({ error: 'Choose at least one paragraph to rewrite.', scope: 'rewrite', from: 2, to: 3 });
+  expect(refuse(new UserError('This finding is gone; reload the page', 409), findingScope(4)).data).toEqual({ error: 'This finding is gone; reload the page', scope: 'finding-4' });
+  const boom = new Error('boom');
+  expect(() => refuse(boom, 'bar')).toThrow(boom);
+});
+
+test("a page's refuse takes only the page's scopes", () => {
+  const refuse = refuser<ReviewScope>();
+  const e = new UserError('No', 400);
+  // @ts-expect-error a scope of the suggestions screen
+  refuse(e, 'cards');
+  // @ts-expect-error spelled wrong
+  refuse(e, 'bra');
+  // @ts-expect-error not a scope of any page
+  refuser<'nowhere'>();
+  expect(refuse(e, 'history').data.scope).toBe('history');
+});
+
+test('noticed answers ok with the notice under the one key', () => {
+  expect(noticed('Saved to idea pad', { scope: 'pad' as const })).toEqual({ ok: true, scope: 'pad', notice: { message: 'Saved to idea pad', category: 'success' } });
+  expect(noticed('Revision restored')).toEqual({ ok: true, notice: { message: 'Revision restored', category: 'success' } });
+  expect(noticed('Nothing was removed', {}, 'info').notice).toEqual({ message: 'Nothing was removed', category: 'info' });
 });
 
 test('failure rethrows what it cannot map', () => {

@@ -3,6 +3,7 @@ import { NotConfiguredError } from './models/settings';
 import { PicturesNotConfiguredError } from './pictures/settings';
 import { DraftError } from './workbench/drafts';
 import type { Database } from 'bun:sqlite';
+import type { RefusalCode } from '#lib/results/scopes';
 import { BusyError, DraftBusyError, PictureBusyError, StoryBusyError, busyError } from './workbench/generations';
 
 /** Shown when an action needs a thread that has a generation pending or streaming. */
@@ -32,7 +33,7 @@ export const PLAN_BUSY_TEXT = 'The co-author is still looking ahead for the plan
  * 'pending': starting a notes run over undecided suggestions, so the page confirms and starts again with replace=1)
  * and, with 'pending', how many are undecided.
  */
-export type UserErrorExtra = { field?: string; link?: { href: string; label: string }; code?: 'chapter-changed' | 'pending'; count?: number };
+export type UserErrorExtra = { field?: string; link?: { href: string; label: string }; code?: RefusalCode; count?: number };
 
 /** A refusal the user can act on. Its message is shown as is; status is the HTTP status a route answers with. */
 export class UserError extends Error {

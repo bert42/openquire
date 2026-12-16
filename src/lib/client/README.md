@@ -1,7 +1,32 @@
 # src/lib/client
 
 Browser-side modules shared by the screens: autosave, toasts, confirm texts, keyboard and clipboard helpers, the
-highlight of the review screen, and the two modules that follow a generation run as it streams.
+highlight of the review screen, the review screen's model, the module that applies a form action's result, and the two
+modules that follow a generation run as it streams.
+
+## Action results
+
+`results.svelte.ts` is where a form action's answer reaches the page. The answer's types (the refusal, its scope, the
+notice) live in `#lib/results/scopes`, shared with the server; see its README for the scopes. Its interface:
+
+- `createRefusals<S>()`: the refusal of a page's or block's last action, kept in the block's own state (page.form is
+  cleared by an invalidation running at the same time, an autosave's, so it is not read from there). `note(result)`
+  keeps a failure's refusal until the next result (a success, a redirect or an error clears it); `for(scope)` answers
+  it only to the place it belongs to, `current` to a block that shows any of its scopes in one line; `set(refusal)`
+  keeps one decided in the browser (a card that could not save). `note` can be handed on as it is
+  (`onresult={refusals.note}`). The scope type is named once, so `for` with a scope the page does not have does
+  not compile.
+- `submitting(options)` (and `refusals.submit(options)`, the same with the refusal noted): the SubmitFunction of a
+  form. It runs `before` (answering false cancels the post), notes the result, follows a run the success started
+  (`follow(generationId)`), calls `onResult`, applies the result without a reset unless `reset` (with `stay` a
+  refusal is applied without leaving the page), shows a success's notice and calls `after`. The special flows (the
+  notes "start again?" question, the plan's add of a beat, the review's Save to chapter and its leaving actions, the
+  draft card's Accept and Revert) keep their own SubmitFunctions and use the pieces.
+- `showNotice(data)`: shows the `notice` of an answer as a toast, once per answer: the ActionButton that sent the form
+  (from page.form) and the page (from the result, after a navigation or once the button is gone) may both hand in the
+  same answer, and only the first shows it.
+
+Tests: `test/client/results.test.ts`.
 
 ## Following a generation
 
@@ -30,3 +55,27 @@ far to each new connection and ends with one `end` event.
 
 Tests: `test/client/stream.test.ts` and `test/client/follower.test.ts` play the server with the fake EventSource in
 `test/helpers/fake-event-source.ts`; the follower runs inside an effect root (`test/helpers/follower-harness.svelte.ts`).
+
+## The review screen
+
+`src/routes/review/[id]/+page.svelte` keeps the state, the wiring and the markup; the rules it applies live in modules
+that need no DOM and are tested in `bun test`:
+
+- `review-model.ts` is the page's model. Its interface:
+  - `editParagraph(lead, paragraphs, n)`: what the hand edit's box starts with and its `compose(value)`, the whole text
+    with paragraph `n` replaced. It joins with `joinText` from `#lib/text/paragraphs`, the same split/join rule the
+    server uses (`lead` + each paragraph's `source` + `gap` is the current text), so the screen has no join of its
+    own and an edit never changes the blank lines between paragraphs.
+  - `select(selection, n, extend)`: the gutter's selection rule (first pick, grow, Shift from the anchor, shrink,
+    clear). It returns the next run and anchor, and `fresh` when a new selection started: the page then clears the
+    instruction and the finding it came from.
+  - `activeFinding`, `marksFor`, `cardsFor`: which finding's card is open, which findings a paragraph underlines,
+    and which cards sit beside a paragraph or a rewrite's run.
+  - `checkView(review, live, streamError)`: what the bar and the margin say about the check (status, stale note,
+    message, notice, reasoning), with their exact texts.
+- `highlight.ts` underlines the findings in a rendered paragraph, with the quote normalisation shared with the server
+  (`#lib/text/quote`).
+- `stack-notes.ts` is the Svelte action that stacks the margin notes; its pure core `stackOffsets` is unit tested, the
+  DOM part only through the review e2e tests.
+
+Tests: `test/client/review-model.test.ts`; the split/join rule itself in `test/text-paragraphs.test.ts`.

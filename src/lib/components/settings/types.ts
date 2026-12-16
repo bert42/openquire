@@ -1,6 +1,6 @@
 import type { ModelInfo } from '#lib/server/llm/client';
 import type { TestVerdict } from '#lib/server/data';
-import type { Toast } from '#lib/client/toast';
+import type { Notice, RefusalLink, SettingsScope } from '#lib/results/scopes';
 
 /** The values of the connection form as typed (never the API key, which is not sent back to the page). */
 export type ConnectionDraft = {
@@ -36,15 +36,15 @@ export type ModelSettingsDraft = {
 export const MODEL_SETTINGS_FIELDS = ['connection_id', 'model', 'model_custom', 'temperature', 'max_tokens', 'reasoning_effort', 'context_length', 'prompt'] as const satisfies readonly (keyof ModelSettingsDraft)[];
 
 /**
- * What a writer or editor save action returns: success with a toast, or a refusal with the typed values and the
+ * What a writer or editor save action returns: success with a notice, or a refusal with the typed values and the
  * offending field.
  */
 export type ModelSettingsResult = {
   ok?: true;
-  toast?: Toast;
+  notice?: Notice;
   error?: string;
   field?: string;
-  link?: { href: string; label: string };
+  link?: RefusalLink;
   values?: ModelSettingsDraft;
 } | null | undefined;
 
@@ -74,23 +74,23 @@ export function draftOfModelSettings(s: {
 }
 
 /**
- * What the settings form actions return. `scope` names the block the result belongs to: `new` (the add form),
- * `conn-<id>` (an edit form), `test-<id>` (a card's test result area), `writer` or `editor` (that role's settings card).
+ * What the settings form actions return. `scope` names the block the result belongs to (SettingsScope): `new` (the
+ * add form), `conn-<id>` (an edit form), `test-<id>` (a card's test result area), `delete`, `writer` or `editor`
+ * (that role's settings card).
  */
 export type SettingsForm = {
   ok?: true;
   error?: string;
-  link?: { href: string; label: string };
-  scope?: string;
+  link?: RefusalLink;
+  scope?: SettingsScope;
   draft?: ConnectionDraft;
   models?: ModelInfo[];
   /** The outcome of a connection test: slim from a save-and-test, with models from Test again. */
   verdict?: SaveVerdict | TestVerdict;
   tested?: ModelTest;
-  notice?: Toast;
+  notice?: Notice;
   field?: string;
   values?: ModelSettingsDraft;
-  toast?: Toast;
 } | null | undefined;
 
 /** Form values of a blank add form. */
@@ -105,14 +105,14 @@ export type PictureSettingsDraft = {
   style: string;
 };
 
-/** What a picture settings save returns: success with a toast, or a refusal with the typed values and the field. */
+/** What a picture settings save returns: success with a notice, or a refusal with the typed values and the field. */
 export type PictureSettingsResult = {
   ok?: true;
-  toast?: Toast;
-  scope?: string;
+  notice?: Notice;
+  scope?: SettingsScope;
   error?: string;
   field?: string;
-  link?: { href: string; label: string };
+  link?: RefusalLink;
   values?: PictureSettingsDraft;
 } | null | undefined;
 

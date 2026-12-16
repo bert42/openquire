@@ -9,6 +9,7 @@
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
+	import { refusalIn, type CharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/** One character's sheet: picture, the writer's expansion, autosaving fields, tags, the stories used in, and Delete. */
@@ -23,8 +24,9 @@
 		stored: () => (draft?.generationId == null ? null : { id: draft.generationId, live: draft.status === 'running' }),
 		refresh: () => invalidateAll(),
 	});
-	const expandError = $derived(form?.scope !== 'picture' && typeof form?.error === 'string' ? form.error : null);
-	const pictureError = $derived(form?.scope === 'picture' && typeof form.error === 'string' ? form.error : null);
+	/** A refusal of the picture's forms shows with the picture; any other (the expansion's) with the expansion. */
+	const pictureError = $derived(refusalIn<CharacterScope>(form, 'picture')?.error ?? null);
+	const expandError = $derived(pictureError === null && typeof form?.error === 'string' ? form.error : null);
 
 </script>
 

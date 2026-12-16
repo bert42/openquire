@@ -1,7 +1,10 @@
 import type { Actions, PageServerLoad } from './$types';
-import { refuse } from '#lib/server/respond';
+import { refuser, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 import { MODEL_SETTINGS_FIELDS, type ModelSettingsDraft, type SettingsForm } from '#lib/components/settings/types';
+import type { SettingsScope } from '#lib/results/scopes';
+
+const refuse = refuser<SettingsScope>();
 
 /** Reads the posted form as a plain object of fields. */
 async function fieldsOf(request: Request): Promise<Record<string, FormDataEntryValue>> {
@@ -36,6 +39,6 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'editor', { values });
     }
-    return { ok: true, scope: 'editor', toast: { message: 'Editor settings saved', category: 'success' } } satisfies NonNullable<SettingsForm>;
+    return noticed('Editor settings saved', { scope: 'editor' as const }) satisfies NonNullable<SettingsForm>;
   },
 };

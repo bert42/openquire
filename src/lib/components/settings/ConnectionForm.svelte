@@ -10,6 +10,7 @@
 	import { defaultName, providersFor, type LocalId, type Provider, type ProviderId } from '#lib/connections/providers';
 	import type { MaskedConnection } from '#lib/server/data';
 	import type { ConnectionDraft } from './types';
+	import { submitting } from '#lib/client/results.svelte';
 
 	/**
 	 * The add/edit form of one connection. Add starts with the provider choice, which fills the name and address and
@@ -87,11 +88,12 @@
 <form
 	method="POST"
 	action="?/save"
-	use:enhance={() => async ({ result, update }) => {
-		await update({ reset: false });
+	use:enhance={submitting({
 		// A save that went through clears the typed key from the page; a refusal keeps it.
-		if (result.type === 'success' && (result.data as { ok?: boolean } | null)?.ok) apiKey = '';
-	}}
+		after: (result) => {
+			if (result.type === 'success' && (result.data as { ok?: boolean } | null)?.ok) apiKey = '';
+		}
+	})}
 	class="conn-form grid gap-4"
 >
 	{#if draft.id !== undefined}<input type="hidden" name="id" value={draft.id} />{/if}

@@ -8,6 +8,7 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import Storyline from '#lib/components/storyline/Storyline.svelte';
 	import When from '#lib/components/When.svelte';
+	import { refusalIn, type TrashScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/** A story's trash: deleted chapters, each with Restore (it comes back at the end of the storyline). */
@@ -23,7 +24,7 @@
 			<div class="page-head"><h1>Trash</h1></div>
 			<Card.Root size="sm">
 				<Card.Content class="grid gap-2">
-					<ErrorSlot error={form?.scope === 'trash' ? form.error : null} />
+					<ErrorSlot error={refusalIn<TrashScope>(form, 'trash')?.error ?? null} />
 					{#if data.trashed.length === 0}
 						<EmptyState title="The trash is empty" hint="Deleted chapters wait here until you restore them." />
 					{:else}

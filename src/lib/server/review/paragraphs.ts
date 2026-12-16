@@ -1,52 +1,17 @@
-/** Paragraph splitting and quote location for the checker/editor. Pure; the quote normalisation lives in #lib/text/quote (shared with the client). */
+/**
+ * Paragraph runs and quote location for the checker/editor. Pure. The split/join rule itself lives in
+ * #lib/text/paragraphs and the quote normalisation in #lib/text/quote, both shared with the review screen.
+ */
 
+import { joinText, splitText, type Split } from '#lib/text/paragraphs';
 import { normalise, normaliseQuote } from '#lib/text/quote';
 
-export { normaliseQuote };
-
-/** A text cut into blocks; `joinText(splitText(t)) === t`. */
-export type Split = { lead: string; paragraphs: { n: number; text: string; gap: string }[] };
+export { joinText, normaliseQuote, splitText, type Split };
 
 /** Opening marker line of a run marked for rewriting. */
 export const MARK_OPEN = '<<<REWRITE';
 /** Closing marker line of a run marked for rewriting. */
 export const MARK_CLOSE = 'REWRITE>>>';
-
-/**
- * Splits text into blocks separated by one or more blank lines (lines of only spaces/tabs
- * count as blank; \r\n accepted). `n` starts at 1. `lead` is the blank lines before the first
- * block; `gap` is the exact separator after each block (line end plus blank lines).
- * @param text the whole text
- * @returns the split
- */
-export function splitText(text: string): Split {
-  const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  const blank = (l: string): boolean => /^[ \t]*\r?\n?$/.test(l);
-  let i = 0;
-  let lead = '';
-  while (i < lines.length && blank(lines[i]!)) lead += lines[i++];
-  const paragraphs: Split['paragraphs'] = [];
-  while (i < lines.length) {
-    const block: string[] = [];
-    while (i < lines.length && !blank(lines[i]!)) block.push(lines[i++]!);
-    const last = block[block.length - 1]!;
-    const eol = /\r?\n$/.exec(last)?.[0] ?? '';
-    block[block.length - 1] = last.slice(0, last.length - eol.length);
-    let gap = eol;
-    while (i < lines.length && blank(lines[i]!)) gap += lines[i++];
-    paragraphs.push({ n: paragraphs.length + 1, text: block.join(''), gap });
-  }
-  return { lead, paragraphs };
-}
-
-/**
- * Inverse of {@link splitText}.
- * @param s a split
- * @returns the original text
- */
-export function joinText(s: Split): string {
-  return s.lead + s.paragraphs.map((p) => p.text + p.gap).join('');
-}
 
 /** Throws unless 1 <= from <= to <= count. */
 function checkRun(s: Split, from: number, to: number): void {

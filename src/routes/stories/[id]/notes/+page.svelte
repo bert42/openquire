@@ -15,6 +15,8 @@
 	import { confirm as ask } from '#lib/client/confirm.svelte';
 	import { applyAllConfirm, replaceSuggestionsConfirm, restoreNotesConfirm, RESTORE_SNAPSHOT_CONFIRM } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
+	import { submitting } from '#lib/client/results.svelte';
+	import { refusalIn, suggestionScope, type NotesScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/**
@@ -27,14 +29,18 @@
 	const story = $derived(data.story);
 	const generation = $derived(notes.run?.generation ?? null);
 
-	type Fail = { error?: string; link?: { href: string; label: string }; code?: string; count?: number; scope?: string };
-	const failed = $derived((form ?? null) as Fail | null);
 	/** A start refused on another page (the notes block, a chapter page, the offer), carried here with the navigation. */
 	const carried = $derived(form ? null : (page.state.notesRefusal ?? null));
-	const runRefusal = $derived(failed?.error && failed.scope === 'run' && failed.code !== 'pending' ? failed : carried);
-	const cardsRefusal = $derived(failed?.error && failed.scope === 'cards' ? failed : null);
-	const historyRefusal = $derived(failed?.error && failed.scope === 'history' ? failed : null);
-	const refusalFor = (id: number) => (failed?.error && failed.scope === `suggestion-${id}` ? failed : null);
+	/** A refused start; one for undecided suggestions is asked about instead (runSubmit), so it shows nothing here. */
+	const started = $derived(refusalIn<NotesScope>(form, 'run'));
+	const runRefusal = $derived(started && started.code !== 'pending' ? started : carried);
+	const cardsRefusal = $derived(refusalIn<NotesScope>(form, 'cards'));
+	const historyRefusal = $derived(refusalIn<NotesScope>(form, 'history'));
+	/**
+	 * The refusal for one card, if the last refused action was that card's.
+	 * @param id the suggestion
+	 */
+	const refusalFor = (id: number) => refusalIn<NotesScope>(form, suggestionScope(id));
 
 	/** A live run (just started, or found by a reload) is followed to its end; then its outcome and suggestions are re-read. */
 	const run = createFollower({ stored: () => generation, refresh: () => invalidate('openquire:notes') });
@@ -80,9 +86,7 @@
 	};
 
 	/** Apply all and Restore: the page is re-read like a card's own form. */
-	const otherSubmit: SubmitFunction = () => async ({ update }) => {
-		await update({ reset: false });
-	};
+	const otherSubmit = submitting();
 
 	const sentHref = $derived(generation ? `/generations/${generation.id}/request` : null);
 </script>
@@ -138,7 +142,7 @@
 					{/if}
 				</div>
 				<ErrorSlot error={cardsRefusal?.error} link={cardsRefusal?.link} />
-				{#if form?.scope === 'cards' && form?.ok && !failed?.error}
+				{#if form?.scope === 'cards' && form?.ok && !cardsRefusal}
 					<Callout tone="success">Applied {form.applied}. {form.left === 0 ? 'Nothing is left pending.' : `${form.left} still pending.`}</Callout>
 				{/if}
 				<div class="cards">

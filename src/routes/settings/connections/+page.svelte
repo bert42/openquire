@@ -6,7 +6,7 @@
 	import ConnectionCard from '#lib/components/settings/ConnectionCard.svelte';
 	import ConnectionForm from '#lib/components/settings/ConnectionForm.svelte';
 	import { BLANK_DRAFT } from '#lib/components/settings/types';
-	import { toast } from '#lib/client/toast';
+	import { showNotice } from '#lib/client/results.svelte';
 	import type { PageProps } from './$types';
 
 	/** The Connections tab: saved connections as cards (each with status and tests), then the add form. */
@@ -20,10 +20,10 @@
 		if (location.hash === '#editor') void goto('/settings/editor', { replaceState: true });
 	});
 
-	// A deleted card is gone before its own button could show the toast, so the page shows it.
+	// A deleted card is gone before its own button could show the notice, so the page shows it (once).
 	$effect(() => {
-		const notice = form?.notice;
-		if (notice) untrack(() => toast(notice));
+		const f = form;
+		untrack(() => showNotice(f));
 	});
 </script>
 

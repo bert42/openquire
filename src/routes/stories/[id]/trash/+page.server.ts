@@ -1,8 +1,11 @@
 import type { Actions, PageServerLoad } from './$types';
 import { latestAcceptedId } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 import { chapterOfStory } from '../chapter';
+import type { TrashScope } from '#lib/results/scopes';
+
+const refuse = refuser<TrashScope>();
 
 /** The story's deleted chapters (most recent first) and its storyline. */
 export const load: PageServerLoad = async ({ parent }) => {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import ActionButton from '#lib/components/ActionButton.svelte';
@@ -17,9 +17,10 @@
 	import { confirm } from '#lib/client/confirm.svelte';
 	import { acceptConfirm, CHAPTER_CHANGED_CONFIRM, DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
-	import { toast, type Toast } from '#lib/client/toast';
-	import type { Mark } from '#lib/client/highlight';
+	import { createRefusals, showNotice } from '#lib/client/results.svelte';
+	import { activeFinding, cardsFor, checkView, editParagraph, marksFor, select } from '#lib/client/review-model';
 	import type { FindingView } from '#lib/server/data';
+	import { findingScope, isRefusal, type Noticed, type ReviewScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/**
@@ -58,39 +59,14 @@
 	/** The editor is reading: streaming, being re-read after its end, or live on the server (until given up on). */
 	const live = $derived(check.live);
 
-	type Refusal = {
-		error?: string;
-		link?: { href: string; label: string };
-		scope?: string;
-		/** 'chapter-changed': Save to chapter was refused because the chapter changed since the rework started. */
-		code?: string;
-		/** A refused Try again: the run and instruction, offered again when the old rewrite is already gone. */
-		from?: number;
-		to?: number;
-		instruction?: string;
-		finding?: number | null;
-	};
 	/**
-	 * The refusal of the page's last action, shown in the bar ('bar'), on its card ('finding-<id>'), with the rewrite
-	 * ('rewrite': the preview or the selection bar) or in the history ('history').
+	 * The refusal of the page's last action, shown in the bar ('bar'), on its card (findingScope), with the rewrite
+	 * ('rewrite': the preview or the selection bar) or in the history ('history'); the next result clears it.
 	 */
-	let refusal = $state<Refusal | null>(null);
-
-	/**
-	 * Notes an action's result: a refusal shows where its scope says, anything else clears it.
-	 * @param result the action's result
-	 */
-	function noteResult(result: ActionResult): void {
-		refusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-	}
+	const refusals = createRefusals<ReviewScope>();
 
 	/** Check / Check again: follows the new check at once. */
-	const checkEnhance: SubmitFunction = () => async ({ result, update }) => {
-		noteResult(result);
-		const id = result.type === 'success' ? result.data?.generationId : undefined;
-		if (typeof id === 'number') check.follow(id);
-		await update({ reset: false });
-	};
+	const checkEnhance = refusals.submit({ follow: (id) => check.follow(id) });
 
 	// --- findings -------------------------------------------------------------------------------------------------
 
@@ -99,26 +75,10 @@
 	/** Per paragraph, the underlines the highlight could not find in the rendered text. */
 	let missed = $state<Record<number, number[]>>({});
 
-	const activeId = $derived(review.findings.some((f) => f.id === openId && f.state === 'open' && !f.outdated) ? openId : null);
-	const activeParagraph = $derived(review.findings.find((f) => f.id === activeId)?.paragraph ?? null);
+	const active = $derived(activeFinding(review.findings, openId));
+	const activeId = $derived(active?.id ?? null);
 	const kept = $derived(review.findings.filter((f) => f.state === 'kept'));
 	const counts = $derived(review.counts);
-
-	/**
-	 * The findings underlined in a paragraph: open ones whose quote is in the text.
-	 * @param n paragraph number
-	 */
-	function marksFor(n: number): Mark[] {
-		return review.findings
-			.filter((f) => f.paragraph === n && f.state === 'open' && !f.outdated && f.located)
-			.map((f) => ({ id: f.id, n: f.n, quote: f.quote, category: f.category, possible: f.confidence === 'possible', active: f.id === activeId }));
-	}
-
-	/**
-	 * The cards beside a paragraph: its open, outdated and fixed findings (kept ones sit in their own group).
-	 * @param n paragraph number
-	 */
-	const cardsFor = (n: number): FindingView[] => review.findings.filter((f) => f.paragraph === n && f.state !== 'kept');
 
 	/**
 	 * Notes which underlines of a paragraph were not found in its rendered text, so their cards show the quote.
@@ -126,7 +86,7 @@
 	 * @param found the ids that were found
 	 */
 	function located(n: number, found: number[]): void {
-		const lost = marksFor(n)
+		const lost = marksFor(review.findings, n, activeId)
 			.map((m) => m.id)
 			.filter((id) => !found.includes(id));
 		if ((missed[n] ?? []).join() !== lost.join()) missed = { ...missed, [n]: lost };
@@ -196,7 +156,7 @@
 	 * The refusal for one card, if the last refused action was that card's.
 	 * @param id the finding
 	 */
-	const refusalFor = (id: number) => (refusal?.scope === `finding-${id}` ? refusal : null);
+	const refusalFor = (id: number) => refusals.for(findingScope(id));
 
 	// --- hand edit ------------------------------------------------------------------------------------------------
 
@@ -217,16 +177,13 @@
 	}
 
 	/**
-	 * Opens the edit box on a paragraph. The text around it is taken as it is now, so every save posts that text with
-	 * this paragraph replaced, joined with the original gaps.
+	 * Opens the edit box on a paragraph; each save posts the text as it is now with this paragraph replaced.
 	 * @param n paragraph number
 	 */
 	async function startEdit(n: number): Promise<void> {
 		if (editing !== null || !toolsOn) return;
-		const lead = review.lead;
-		const around = review.paragraphs.map((p) => ({ n: p.n, source: p.source, gap: p.gap }));
-		const compose = (value: string) => lead + around.map((p) => (p.n === n ? value : p.source) + p.gap).join('');
-		editValue = around.find((p) => p.n === n)?.source ?? '';
+		const { value, compose } = editParagraph(review.lead, review.paragraphs, n);
+		editValue = value;
 		editBase = review.draft.base;
 		selection = null;
 		editing = { n, compose };
@@ -270,33 +227,18 @@
 	const cardsOff = $derived(live || locked || editing !== null);
 
 	/**
-	 * The gutter button. The first click picks a paragraph; a click on another one grows the run to reach it, so a run
-	 * needs no modifier key (Shift still measures from the first one picked, and can shrink the run that way). A click
-	 * on a picked paragraph takes it out again: the first or last one alone, one in the middle together with those
-	 * after it; taking out the only one clears the selection.
+	 * The gutter button (the rule is the model's `select`): a new selection clears the instruction and its finding.
 	 * @param n paragraph number
 	 * @param extend Shift was held
 	 */
 	function toggleSelect(n: number, extend: boolean): void {
-		if (extend && selection) {
-			selection = { from: Math.min(anchor, n), to: Math.max(anchor, n) };
-			return;
+		const next = select({ run: selection, anchor }, n, extend);
+		selection = next.run;
+		anchor = next.anchor;
+		if (next.fresh) {
+			fromFinding = null;
+			instruction = '';
 		}
-		if (selection && n >= selection.from && n <= selection.to) {
-			if (selection.from === selection.to) selection = null;
-			else if (n === selection.from) selection = { from: n + 1, to: selection.to };
-			else selection = { from: selection.from, to: n - 1 };
-			if (selection && (anchor < selection.from || anchor > selection.to)) anchor = selection.from;
-			return;
-		}
-		if (selection) {
-			selection = { from: Math.min(selection.from, n), to: Math.max(selection.to, n) };
-			return;
-		}
-		anchor = n;
-		selection = { from: n, to: n };
-		fromFinding = null;
-		instruction = '';
 	}
 
 	/**
@@ -333,38 +275,32 @@
 	 * Rewrite with writer, Use this, Try again and Discard: a started rewrite is followed at once; a refused Try again
 	 * whose rewrite is already gone offers its run and instruction again in the selection bar.
 	 */
-	const rewriteEnhance: SubmitFunction = () => async ({ result, update }) => {
-		noteResult(result);
-		if (result.type === 'success') {
+	const rewriteEnhance = refusals.submit({
+		follow: (id) => rwStream.follow(id),
+		onResult: (result) => {
+			if (result.type !== 'success') return;
 			selection = null;
 			fromFinding = null;
 			instruction = '';
-		}
-		const id = result.type === 'success' ? result.data?.generationId : undefined;
-		if (typeof id === 'number') rwStream.follow(id);
-		await update({ reset: false });
-		const r = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-		if (r && review.rewrite === null && typeof r.from === 'number' && typeof r.to === 'number') {
-			anchor = r.from;
-			selection = { from: r.from, to: r.to };
-			instruction = r.instruction ?? '';
-			fromFinding = r.finding ?? null;
-		}
-	};
+		},
+		after: (result) => {
+			// a refused Try again carries the run and instruction, offered again when the old rewrite is already gone
+			const r = result.type === 'failure' ? ((result.data ?? {}) as { from?: number; to?: number; instruction?: string; finding?: number | null }) : null;
+			if (r && review.rewrite === null && typeof r.from === 'number' && typeof r.to === 'number') {
+				anchor = r.from;
+				selection = { from: r.from, to: r.to };
+				instruction = r.instruction ?? '';
+				fromFinding = r.finding ?? null;
+			}
+		},
+	});
 
-	const rewriteRefusal = $derived(refusal?.scope === 'rewrite' ? refusal : null);
-
-	/**
-	 * The cards beside the rewrite preview: those of every paragraph of its run.
-	 * @param from first paragraph
-	 * @param to last paragraph
-	 */
-	const cardsOfRun = (from: number, to: number): FindingView[] => review.findings.filter((f) => f.paragraph >= from && f.paragraph <= to && f.state !== 'kept');
+	const rewriteRefusal = $derived(refusals.for('rewrite'));
 
 	// --- history --------------------------------------------------------------------------------------------------
 
 	let historyOpen = $state(false);
-	const historyRefusal = $derived(refusal?.scope === 'history' ? refusal : null);
+	const historyRefusal = $derived(refusals.for('history'));
 
 	/**
 	 * View in the history: the step's text comes with the page load (?step=<id>); null hides it.
@@ -379,22 +315,19 @@
 	}
 
 	/** Go back to this: the page is re-read; the dialog stays open on the new history. */
-	const historyEnhance: SubmitFunction = () => async ({ result, update }) => {
-		noteResult(result);
-		await update({ reset: false });
-	};
+	const historyEnhance = refusals.submit();
 
 	// --- ending the review ----------------------------------------------------------------------------------------
 
-	/** What a finished Accept, Save or Discard returns: where to go and the toast to show there. */
-	type Leaving = { location: string; notice: Toast };
+	/** What a finished Accept, Save or Discard returns: where to go and the notice to show there. */
+	type Leaving = Noticed & { location: string };
 
 	/**
 	 * Accept chapter and Discard rework: a success leaves for where the action says and shows its notice there (the
 	 * Toaster stays mounted across the navigation); a refusal shows in the bar.
 	 */
 	const leaveEnhance: SubmitFunction = () => async ({ result, update }) => {
-		noteResult(result);
+		refusals.note(result);
 		if (result.type === 'success') return leave(result.data as Leaving);
 		await update({ reset: false });
 	};
@@ -405,7 +338,7 @@
 	 */
 	async function leave(to: Leaving): Promise<void> {
 		await goto(to.location, { invalidateAll: true });
-		toast(to.notice);
+		showNotice(to);
 	}
 
 	let saveForm = $state<HTMLFormElement | null>(null);
@@ -420,9 +353,9 @@
 		if (overwrite) formData.set('overwrite', '1');
 		overwrite = false;
 		return async ({ result, update }) => {
-			const changed = result.type === 'failure' && (result.data as Refusal | undefined)?.code === 'chapter-changed';
-			if (changed) refusal = null;
-			else noteResult(result);
+			const changed = result.type === 'failure' && result.data?.code === 'chapter-changed';
+			if (changed) refusals.set(null);
+			else refusals.note(result);
 			if (result.type === 'success') return leave(result.data as Leaving);
 			await update({ reset: false });
 			if (changed && (await confirm(CHAPTER_CHANGED_CONFIRM, { ok: 'Save anyway' }))) {
@@ -438,33 +371,9 @@
 	// --- bar ------------------------------------------------------------------------------------------------------
 
 	const title = $derived(review.kind === 'rework' ? `Reworking Chapter ${review.chapter.number}` : `Reviewing draft v${review.draft.version} of Chapter ${review.chapter.number}`);
-	/** A check has given findings or read well: the counts mean something. */
-	const checked = $derived(review.check !== null && (review.check.outcome === 'ok' || review.findings.length > 0));
-	const status = $derived.by((): { text: string; tone: 'idle' | 'busy' | 'ok' | 'open' } => {
-		if (live) return { text: 'the editor is reading…', tone: 'busy' };
-		if (!checked) return { text: 'not checked yet', tone: 'idle' };
-		return { text: `checked · ${counts.open} open · ${counts.fixed} resolved`, tone: counts.open > 0 ? 'open' : 'ok' };
-	});
-	const staleNote = $derived(!live && checked && review.check?.stale ? 'text changed since the last check' : null);
-	const message = $derived.by((): { text: string; tone: 'error' | 'muted' } | null => {
-		if (live) return null;
-		if (check.error) return { text: check.error, tone: 'error' };
-		if (generation?.status === 'error' && generation.error) return { text: generation.error, tone: 'error' };
-		if (generation?.status === 'aborted') return { text: 'Stopped before the editor finished.', tone: 'muted' };
-		return null;
-	});
-	const barRefusal = $derived(refusal?.scope === 'bar' ? refusal : null);
-	/** The notice at the top of the margin: reading, nothing to flag, or a reply that could not be used. */
-	const notice = $derived.by((): 'reading' | 'none' | 'unreadable' | 'cut' | null => {
-		if (live) return 'reading';
-		const outcome = review.check?.outcome;
-		if (outcome === 'unreadable' || outcome === 'cut') return outcome;
-		// only when the latest check itself found nothing, not when the user has dealt with every finding
-		if (outcome === 'ok' && review.check?.found === 0) return 'none';
-		return null;
-	});
-	/** The reasoning text of the latest check, shown collapsed once it has ended ('' when the model gave none). */
-	const reasoning = $derived(live ? '' : (review.check?.reasoning.trim() ?? ''));
+	/** The bar's status, stale note and message, the margin's notice and the check's reasoning. */
+	const { status, staleNote, message, notice, reasoning } = $derived(checkView(review, live, check.error));
+	const barRefusal = $derived(refusals.for('bar'));
 </script>
 
 <svelte:window onscroll={measureFindings} onresize={measureFindings} />
@@ -517,7 +426,7 @@
 						variant="accent"
 						size="sm"
 						disabled={endOff}
-						quiet={(form) => (form as Refusal | null)?.code === 'chapter-changed'}
+						quiet={(form) => isRefusal(form) && form.code === 'chapter-changed'}
 					/>
 				</form>
 				<form method="post" action="?/discardRework" use:enhance={leaveEnhance} class="contents">
@@ -586,7 +495,7 @@
 						disabled={cardsOff}
 						onopen={() => void openCard(f.id)}
 						onrewrite={toolsOn ? () => void rewriteFinding(f) : undefined}
-						onresult={noteResult}
+						onresult={refusals.note}
 					/>
 				{/each}
 			{/snippet}
@@ -658,17 +567,17 @@
 						<ParagraphRow paragraph={p} marks={[]} first={i === 0} last={rewrite.to === review.paragraphs.length} rewriteRow body={previewBlock}>
 							{#snippet notes()}
 								{#if i === 0}{@render noticeBlock()}{/if}
-								{@render cardList(cardsOfRun(rewrite.from, rewrite.to))}
+								{@render cardList(cardsFor(review.findings, rewrite.from, rewrite.to))}
 							{/snippet}
 						</ParagraphRow>
 					{/if}
 				{:else}
 					<ParagraphRow
 						paragraph={p}
-						marks={marksFor(p.n)}
+						marks={marksFor(review.findings, p.n, activeId)}
 						first={i === 0}
 						last={i === review.paragraphs.length - 1}
-						active={activeParagraph === p.n}
+						active={active?.paragraph === p.n}
 						selected={selection !== null && p.n >= selection.from && p.n <= selection.to}
 						tools={toolsOn}
 						picking={selection !== null}
@@ -681,7 +590,7 @@
 					>
 						{#snippet notes()}
 							{#if i === 0}{@render noticeBlock()}{/if}
-							{@render cardList(cardsFor(p.n))}
+							{@render cardList(cardsFor(review.findings, p.n))}
 						{/snippet}
 					</ParagraphRow>
 				{/if}
@@ -694,7 +603,7 @@
 						<summary>Kept as is ({kept.length})</summary>
 						<div class="kept-list">
 							{#each kept as f (f.id)}
-								<FindingCard finding={f} showQuote refusal={refusalFor(f.id)} disabled={cardsOff} onresult={noteResult} />
+								<FindingCard finding={f} showQuote refusal={refusalFor(f.id)} disabled={cardsOff} onresult={refusals.note} />
 							{/each}
 						</div>
 					</details>

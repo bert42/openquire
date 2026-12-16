@@ -1,8 +1,11 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import type { Sheet } from '#lib/server/data';
-import { refuse } from '#lib/server/respond';
+import { UserError, type Sheet } from '#lib/server/data';
+import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
+import type { NewCharacterScope } from '#lib/results/scopes';
+
+const refuse = refuser<NewCharacterScope>();
 
 /** A posted id as a whole number, or null (also for an absent or blank field). */
 function intOf(form: FormData, field: string): number | null {
@@ -75,7 +78,7 @@ export const actions: Actions = {
     const form = await request.formData();
     const description = textOf(form, 'description');
     const draftId = intOf(form, 'draftId');
-    if (draftId === null) return fail(400, { error: 'Draft not found', scope: 'again' as const, description });
+    if (draftId === null) return refuse(new UserError('Draft not found', 400), 'again', { description });
     let result: { draftId: number; generationId: number };
     try {
       result = await runtime().data.builder.startSheet(locals.ownerId, description, draftId);
@@ -106,7 +109,7 @@ export const actions: Actions = {
   discard: async ({ request, locals }) => {
     const form = await request.formData();
     const draftId = intOf(form, 'draftId');
-    if (draftId === null) return fail(400, { error: 'Draft not found', scope: 'discard' as const });
+    if (draftId === null) return refuse(new UserError('Draft not found', 400), 'discard');
     try {
       await runtime().data.builder.discardDraft(locals.ownerId, draftId);
     } catch (e) {
@@ -119,7 +122,7 @@ export const actions: Actions = {
   stop: async ({ request, locals }) => {
     const form = await request.formData();
     const draftId = intOf(form, 'draftId');
-    if (draftId === null) return fail(400, { error: 'Draft not found', scope: 'stop' as const });
+    if (draftId === null) return refuse(new UserError('Draft not found', 400), 'stop');
     try {
       await runtime().data.builder.stopDraft(locals.ownerId, draftId);
     } catch (e) {

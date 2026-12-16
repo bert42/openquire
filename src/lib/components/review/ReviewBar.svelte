@@ -6,6 +6,7 @@
 	import MeterBar from '#lib/components/MeterBar.svelte';
 	import ModelActivity from '#lib/components/ModelActivity.svelte';
 	import { Button } from '#lib/components/ui/button/index';
+	import type { RefusalView } from '#lib/results/scopes';
 
 	type Props = {
 		backHref: string;
@@ -28,7 +29,7 @@
 		stop: () => Promise<'fail' | void>;
 		checkEnhance: SubmitFunction;
 		/** The refusal of the bar's last action (Check), with its link. */
-		refusal?: { error?: string; link?: { href: string; label: string } } | null;
+		refusal?: RefusalView | null;
 		/** How the last check ended, when that needs saying (its error, a lost stream, stopped). */
 		message?: { text: string; tone: 'error' | 'muted' } | null;
 		/** A quiet note under the bar (the chapter changed since the rework started). */

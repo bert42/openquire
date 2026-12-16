@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
+	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import type { FindingView } from '#lib/server/data';
+	import type { RefusalView } from '#lib/results/scopes';
 
-	type Refusal = { error?: string; link?: { href: string; label: string } };
 	type Props = {
 		finding: FindingView;
 		/** This is the open card (one at a time). */
@@ -13,7 +14,7 @@
 		/** Show the quoted words: the highlight could not find them in the text. */
 		showQuote?: boolean;
 		/** The refusal of this card's last action. */
-		refusal?: Refusal | null;
+		refusal?: RefusalView | null;
 		/** Nothing can be done right now (the editor is reading). */
 		disabled?: boolean;
 		/** The card (or its Show fix) was clicked. */
@@ -49,10 +50,7 @@
 	const expanded = $derived(open && live);
 
 	/** The card's forms: the result is noted (a refusal shows on the card) and the page is re-read. */
-	const submit: SubmitFunction = () => async ({ result, update }) => {
-		onresult?.(result);
-		await update({ reset: false });
-	};
+	const submit = submitting({ onResult: (result) => onresult?.(result) });
 
 	/**
 	 * A click anywhere on a collapsed card opens it; clicks on its own controls are theirs.

@@ -10,7 +10,7 @@
 	import Reasoning from '#lib/components/workbench/Reasoning.svelte';
 	import SentView from '#lib/components/workbench/SentView.svelte';
 	import { ACCEPT_CONFIRM, INCOMPLETE_CONFIRM } from '#lib/client/confirm-texts';
-	import { toast, type Toast } from '#lib/client/toast';
+	import { showNotice } from '#lib/client/results.svelte';
 	import type { WorkbenchState } from '#lib/server/data';
 
 	type Props = {
@@ -143,16 +143,14 @@
 	};
 	/** Applies Accept's result: the new chapter's page carries the notes offer; otherwise the workbench is re-read. */
 	const acceptApplied: Applied = async ({ result, update }) => {
-		if (result.type === 'success' && typeof (result.data as { offer?: unknown }).offer === 'number') {
-			const data = result.data as { offer: number; notice?: Toast };
-			await goto(`/stories/${storyId}?offer=${data.offer}`, { invalidateAll: true });
-			if (data.notice) toast(data.notice);
+		if (result.type === 'success' && typeof result.data?.offer === 'number') {
+			await goto(`/stories/${storyId}?offer=${result.data.offer}`, { invalidateAll: true });
+			showNotice(result.data);
 			return;
 		}
 		onresult(result);
 		await update();
-		const notice = result.type === 'success' ? (result.data?.notice as Toast | undefined) : undefined;
-		if (notice) toast(notice);
+		if (result.type === 'success') showNotice(result.data);
 	};
 </script>
 

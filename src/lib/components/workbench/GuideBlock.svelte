@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { enhance, type ActionResult, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Badge } from '#lib/components/ui/badge/index';
@@ -13,6 +13,8 @@
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { followTail } from '#lib/client/follow';
 	import type { CastMember, WorkbenchState } from '#lib/server/data';
+	import { createRefusals } from '#lib/client/results.svelte';
+	import type { WorkbenchScope } from '#lib/results/scopes';
 
 	type Props = {
 		storyId: number;
@@ -52,22 +54,10 @@
 	/** A draft is being written: streaming, being re-read after its end, or live on the server (until given up on). */
 	const live = $derived(stream.live);
 
-	type Refusal = { error?: string; link?: { href: string; label: string }; scope?: 'guide' | 'draft' };
-	/**
-	 * The refusal of the blocks' last action, shown under the guide or under the draft by its scope. Kept here rather
-	 * than read from page.form, which an invalidation running at the same time (an autosave's) clears.
-	 */
-	let refusal = $state<Refusal | null>(null);
-	const guideRefusal = $derived(refusal?.scope === 'guide' ? refusal : null);
-	const draftRefusal = $derived(refusal?.scope === 'draft' ? refusal : null);
-
-	/**
-	 * Notes the result of one of the blocks' actions: a refusal shows under its block, anything else clears it.
-	 * @param result the action's result
-	 */
-	function noteResult(result: ActionResult): void {
-		refusal = result.type === 'failure' ? ((result.data ?? {}) as Refusal) : null;
-	}
+	/** The refusal of the blocks' last action, shown under the guide or under the draft by its scope. */
+	const refusals = createRefusals<WorkbenchScope>();
+	const guideRefusal = $derived(refusals.for('guide'));
+	const draftRefusal = $derived(refusals.for('draft'));
 
 	/** Saves the guide box now; resolves true once the server holds its text. */
 	export function flushGuide(): Promise<boolean> {
@@ -80,15 +70,7 @@
 	}
 
 	/** Generate and Regenerate: keep the guide box's text (no form reset) and follow the new draft at once. */
-	const generateEnhance: SubmitFunction = async () => {
-		await flushNotes?.();
-		return async ({ result, update }) => {
-			noteResult(result);
-			const id = result.type === 'success' ? result.data?.generationId : undefined;
-			if (typeof id === 'number') stream.follow(id);
-			await update({ reset: false });
-		};
-	};
+	const generateEnhance = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
 </script>
 
 <section id="guide-draft" class="guide-draft" data-guide="generate">
@@ -142,7 +124,7 @@
 				</article>
 			{:else if draft}
 				{#key draft.id}
-					<DraftCard {storyId} {draft} {threadId} {guide} {savedGuide} regenerate={generateEnhance} onresult={noteResult} {onsaved} />
+					<DraftCard {storyId} {draft} {threadId} {guide} {savedGuide} regenerate={generateEnhance} onresult={refusals.note} {onsaved} />
 				{/key}
 			{:else}
 				<EmptyState title="Write a guide, then Generate" hint="Or use the brainstorming box below to get inspiration." />

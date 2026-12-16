@@ -2,7 +2,7 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { UserError } from '#lib/server/data';
 import { renderMarkdown } from '#lib/server/markdown';
-import { failure } from '#lib/server/respond';
+import { failure, noticed } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
 
 /** The chapter's revisions, newest first, each with its text rendered. */
@@ -27,6 +27,6 @@ export const actions: Actions = {
       const f = failure(e);
       return fail(f.status, f.data);
     }
-    return { ok: true, restored: true, toast: { message: 'Revision restored', category: 'success' as const } };
+    return noticed('Revision restored', { restored: true });
   },
 };

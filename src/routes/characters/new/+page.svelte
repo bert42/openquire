@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance, type SubmitFunction } from '$app/forms';
+	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import type { DraftView } from '#lib/server/data';
+	import { submitting } from '#lib/client/results.svelte';
+	import { refusalIn, type NewCharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
 	/** Asked before Draft again once the author has changed a proposed field. */
 	const AGAIN_CONFIRM = 'Draft again? What you changed in the proposed fields will be replaced.';
 
-	type Fail = { error?: string; scope?: string; name?: string; description?: string };
 	type SheetFields = { name: string; tags: string; personality: string; looks: string; voice: string };
 
 	/**
@@ -20,7 +21,10 @@
 	 */
 	let { data, form }: PageProps = $props();
 
-	const failed = $derived((form ?? null) as Fail | null);
+	/** The refusal of the last post, in each place that shows one (Create sends its name back, the others their description). */
+	const againRefusal = $derived(refusalIn<NewCharacterScope>(form, 'again'));
+	const draftRefusal = $derived(refusalIn<NewCharacterScope>(form, 'draft'));
+	const createFields = $derived(refusalIn<NewCharacterScope, { name: string }>(form, 'create'));
 	const draft = $derived(data.draft);
 	const configured = $derived(data.configured);
 
@@ -48,10 +52,7 @@
 	 * A refusal stays on the draft it belongs to: SvelteKit would otherwise navigate to the action's own path and drop
 	 * the draft id from the query.
 	 */
-	const stayOnFailure: SubmitFunction = () => async ({ result, update }) => {
-		if (result.type === 'failure') await update({ navigate: false });
-		else await update();
-	};
+	const stayOnFailure = submitting({ reset: true, stay: true });
 
 	const proposal = $derived(draft?.proposal ?? null);
 	/** Any proposed field differs from the proposal it came from. */
@@ -69,8 +70,8 @@
 
 	/** Keeps the blank form's name when its create is refused. */
 	$effect(() => {
-		const f = failed;
-		if (f?.scope === 'create' && typeof f.name === 'string') blankName = f.name;
+		const f = createFields;
+		if (typeof f?.name === 'string') blankName = f.name;
 	});
 
 	/**
@@ -94,8 +95,6 @@
 		});
 	});
 
-	/** The field values a refused Create sent back, so they can be fixed and posted again. */
-	const createFields = $derived(failed?.scope === 'create' ? failed : null);
 </script>
 
 <svelte:head><title>New character · OpenQuire</title></svelte:head>
@@ -109,7 +108,7 @@
 			<ActionButton label="Draft again" busyLabel="Drafting…" model disabled={!configured} confirm={dirty ? AGAIN_CONFIRM : undefined} />
 			{#if !configured}<a class="builder-settings-link" href="/settings/writer">open the writer settings</a>{/if}
 		</div>
-		{#if failed?.scope === 'again'}<p class="builder-error" role="alert">{failed.error}</p>{/if}
+		{#if againRefusal}<p class="builder-error" role="alert">{againRefusal.error}</p>{/if}
 	</form>
 {/snippet}
 
@@ -213,7 +212,7 @@
 					{#if !configured}
 						<p class="builder-missing">No writer connection and model are set. <a href="/settings/writer">open the writer settings</a></p>
 					{/if}
-					{#if failed?.scope === 'draft'}<p class="builder-error" role="alert">{failed.error}</p>{/if}
+					{#if draftRefusal}<p class="builder-error" role="alert">{draftRefusal.error}</p>{/if}
 				</form>
 
 				{#if data.blank}
@@ -223,7 +222,7 @@
 							<input id="builder-blank-name" name="name" bind:value={blankName} required />
 							<ActionButton label="Create" busyLabel="Creating…" />
 						</div>
-						{#if failed?.scope === 'create'}<p class="new-character-error" role="alert">{failed.error}</p>{/if}
+						{#if createFields}<p class="new-character-error" role="alert">{createFields.error}</p>{/if}
 					</form>
 				{/if}
 			{/if}
