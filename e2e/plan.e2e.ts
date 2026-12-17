@@ -394,6 +394,30 @@ test.describe('the plan page', () => {
     await expect(cards(page).first().getByLabel('Beats (one per line)', { exact: true })).toHaveValue('typed just now\na boat arrives before the storm');
   });
 
+  test('the target card cannot be typed in while an add is on its way, and typing after it keeps the added beat', async ({ page }) => {
+    await freshDirections(page);
+    const box = cards(page).first().getByLabel('Beats (one per line)', { exact: true });
+    await page.locator('#plan-target').selectOption((await cards(page).first().getAttribute('data-planned'))!);
+    await box.fill('before the add');
+    // hold the add back, so the moment between the card's save and the re-read can be looked at
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/plan?/addBeat', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await beatRow(page, 'a boat arrives before the storm').getByRole('button', { name: /^Add to / }).click();
+    await expect(box).toHaveAttribute('readonly', '');
+    release();
+    await expect(box).toHaveValue('before the add\na boat arrives before the storm');
+    await expect(box).not.toHaveAttribute('readonly', /.*/);
+    await page.unroute('**/plan?/addBeat');
+    await box.pressSequentially('\nand after it');
+    await box.blur();
+    await page.reload();
+    await expect(cards(page).first().getByLabel('Beats (one per line)', { exact: true })).toHaveValue('before the add\na boat arrives before the storm\nand after it');
+  });
+
   test('− on an added beat takes its line out of the chapter again, and the beat can be added anew', async ({ page }) => {
     await freshDirections(page);
     const card = cards(page).first();

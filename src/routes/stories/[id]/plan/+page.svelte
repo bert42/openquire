@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import Shell from '#lib/components/Shell.svelte';
@@ -98,11 +98,26 @@
 
 	/** Whether an add of a beat is on its way. */
 	let adding = false;
+	/**
+	 * The planned cards that cannot be typed in just now: one card's id while a beat is added to it, 'all' while a beat
+	 * or chapter is taken out. The lock is set before the card saves and lifted once the page has been re-read, so the
+	 * box never holds typing newer than the beats the server changed (its next save would write the change away).
+	 */
+	let locked = $state<string | null>(null);
 
 	/**
-	 * A "+" on a beat: the target card saves what is typed first (a card that cannot save refuses the add, and its
-	 * reason shows above the outline), then the beat is posted to the target; the page is re-read and shows the notice.
-	 * After an add to a new chapter, that chapter is the target.
+	 * Locks planned cards and waits until their boxes are read-only.
+	 * @param which a card's id, or 'all'
+	 */
+	async function lock(which: string): Promise<void> {
+		locked = which;
+		await tick();
+	}
+
+	/**
+	 * A "+" on a beat: the target card is locked and saves what is typed first (a card that cannot save refuses the add,
+	 * and its reason shows above the outline), then the beat is posted to the target; the page is re-read and shows the
+	 * notice. After an add to a new chapter, that chapter is the target.
 	 */
 	const addBeatEnhance: SubmitFunction = async ({ formData, cancel }) => {
 		// a second click before the first add has come back would add the beat twice
@@ -110,8 +125,10 @@
 		adding = true;
 		const chosen = target;
 		if (chosen !== 'new') {
+			await lock(chosen);
 			const saved = (await cardRefs[Number(chosen)]?.flush()) ?? true;
 			if (!saved) {
+				locked = null;
 				adding = false;
 				cancel();
 				const n = plan.planned.find((c) => String(c.id) === chosen)?.number;
@@ -125,6 +142,7 @@
 			try {
 				await update({ reset: false });
 			} finally {
+				locked = null;
 				adding = false;
 			}
 			if (result.type !== 'success') return;
@@ -134,15 +152,20 @@
 	};
 
 	/**
-	 * A "−" on an added beat or chapter: every planned card saves what is typed first (the removal changes a card's
-	 * stored beats, or deletes the card), then the page is re-read and shows what happened.
+	 * A "−" on an added beat or chapter: every planned card is locked and saves what is typed first (the removal changes
+	 * a card's stored beats, or deletes the card), then the page is re-read and shows what happened.
 	 */
 	const removeEnhance = outline.submit({
 		before: async () => {
+			await lock('all');
 			const saved = await Promise.all(plan.planned.map((c) => cardRefs[c.id]?.flush() ?? true));
 			if (saved.every(Boolean)) return;
+			locked = null;
 			outline.set({ error: 'A planned chapter has text that could not be saved. Fix that first.', scope: 'plan' });
 			return false;
+		},
+		after: () => {
+			locked = null;
 		},
 	});
 
@@ -210,7 +233,7 @@
 						<WrittenRow chapterId={row.chapterId} number={row.number} title={row.title} planned={row.planned} />
 					{/each}
 					{#each plan.planned as card, i (card.id)}
-						<PlannedCard bind:this={cardRefs[card.id]} {card} first={i === 0} last={i === plan.planned.length - 1} submit={planEnhance} onfocus={(id) => (picked = String(id))} />
+						<PlannedCard bind:this={cardRefs[card.id]} {card} first={i === 0} last={i === plan.planned.length - 1} submit={planEnhance} onfocus={(id) => (picked = String(id))} locked={locked === 'all' || locked === String(card.id)} />
 					{/each}
 					{#if plan.planned.length === 0}
 						<p class="muted text-sm" id="plan-empty">Nothing planned yet. Ask for directions below, or add a chapter by hand.</p>
