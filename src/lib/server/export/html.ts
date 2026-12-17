@@ -10,7 +10,7 @@ const STYLE = `
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
-  body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, var(--glow) 0%, var(--bg) 60%) no-repeat var(--bg); color: var(--ink); font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; line-height: 1.72; font-size: 19px; }
+  body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, var(--glow) 0%, var(--bg) 60%) no-repeat var(--bg); color: var(--ink); font-family: "Source Serif 4", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif; line-height: 1.72; font-size: 19px; }
   .wrap { max-width: 720px; margin: 0 auto; padding: 3.2rem 1.4rem 6rem; }
   header { text-align: center; border-bottom: 1px solid var(--rule); padding-bottom: 1.8rem; margin-bottom: 2.6rem; }
   .kicker, .toc-label, .ch-no { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: 0.28em; text-transform: uppercase; font-size: 0.66rem; color: var(--dim); }

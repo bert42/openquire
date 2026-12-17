@@ -35,7 +35,7 @@ Request bodies up to 128 MiB are accepted (adapter-bun's default would be 512 Ki
 - Hosted safety (hosted mode only; see "Safety" in `src/lib/server/hosted/README.md`): `OPENQUIRE_MASTER_KEY` (base64 of exactly 32 bytes) or `OPENQUIRE_MASTER_KEY_FILE` (a file holding the same), exactly one of them; `OPENQUIRE_TEST_ALLOW_OUTBOUND` (comma-separated `host:port` pairs exempt from the outbound rule, for the test suites' mock provider only: never set it on a real server); and the limits `OPENQUIRE_LIMIT_STORIES` (20), `_CHAPTERS` (200 per story), `_CHARACTERS` (100), `_PICTURE_BYTES` (2097152), `_USER_BYTES` (52428800), `_BODY_BYTES` (10485760), `_RUNS` (2), `_REQUESTS_PER_MINUTE` (60), `_CONNECTION_TESTS_PER_HOUR` (10), each written in full as `OPENQUIRE_LIMIT_<NAME>`.
 - API keys - a connection can name an environment variable (for example `OPENAI_API_KEY`) that holds its key; set it in the shell that starts OpenQuire. The key is then read from the environment and never stored.
 
-Styling is Tailwind v4 (`@tailwindcss/vite`) with shadcn-svelte / bits-ui components and the Bookish theme tokens in `src/app.css`. Fonts, scripts and styles are served locally, never from a CDN.
+Styling is Tailwind v4 (`@tailwindcss/vite`) with shadcn-svelte / bits-ui components and the Bookish theme tokens in `src/app.css`. Fonts, scripts and styles are served locally, never from a CDN: the story text's font, Source Serif 4, comes from the `@fontsource-variable/source-serif-4` package and is built into the app (imported in `src/routes/+layout.svelte`, named in `--font-story`).
 - `OPENQUIRE_STARTERS` - `general` leaves out the starter characters rated mature.
 
 ## Tests

@@ -23,7 +23,11 @@ test('the chapter page shows the rendered text in the reading measure', async ({
   await expect(text.locator('p')).toHaveText('The lamp room smelled of salt and cold brass. Mara counted the ledger twice.');
   // the text's own heading repeats the page title, so it is hidden
   await expect(text.locator('h1')).toBeHidden();
-  await expect(text).toHaveCSS('font-family', /Iowan Old Style|Palatino|Georgia/);
+  await expect(text).toHaveCSS('font-family', /^"?Source Serif 4 Variable/);
+  // the font is the app's own file, and it is the one the text is drawn in
+  await page.evaluate(() => document.fonts.ready);
+  expect(await page.evaluate(() => document.fonts.check('17px "Source Serif 4 Variable"'))).toBe(true);
+  expect(await page.evaluate(() => [...document.fonts].filter((f) => f.family.includes('Source Serif 4') && f.status === 'loaded').length)).toBeGreaterThan(0);
   expect(await text.evaluate((el) => getComputedStyle(el).maxWidth)).not.toBe('none');
   await expect(page.locator('#storyline li[aria-current="true"]')).toHaveText(new RegExp(CHAPTER_TITLES[0]!));
   await expect(page.locator('[data-crumb]')).toHaveText(`The Lighthouse Ledger › ${CHAPTER_TITLES[0]}`);

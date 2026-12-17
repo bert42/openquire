@@ -29,7 +29,7 @@
   --ring: #9a5b1e;
   /* The Bookish accent colour itself (links, active marks); --accent is only a hover surface. */
   --brand: #9a5b1e;
-  --font-story: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-story: 'Source Serif 4 Variable', 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-ui: Inter, system-ui, sans-serif;
   --save-pending: #f59e0b;
   --save-saved: #16a34a;
@@ -83,7 +83,7 @@
 }
 
 @theme inline {
-  --font-story: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-story: 'Source Serif 4 Variable', 'Source Serif 4', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-ui: Inter, system-ui, sans-serif;
   --font-sans: Inter, system-ui, sans-serif;
   --color-brand: var(--brand);
