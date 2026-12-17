@@ -180,9 +180,18 @@ that is an IP literal (in any spelling the URL parser accepts, such as `21307064
 public; a host name must resolve (A and AAAA, through the system resolver) only to public addresses. Not public:
 0.0.0.0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.0.0/24, 192.168/16, 198.18/15, 224/4 and above, ::/96
 (:: and ::1 among them), fc00::/7, fe80::/10, ff00::/8, ::ffff:0:0/96 mapping any of those, 64:ff9b::/96 and
-64:ff9b:1::/48 (NAT64), 2002::/16 (6to4) and 2001::/32 (Teredo): the tunnel forms can carry an inside IPv4 address. Redirects
-are not followed (`redirect: 'manual'`); a 3xx answer fails with "The server at <host> redirected, which is not allowed
-here.". A refusal sends nothing and surfaces as the connection's usual error: "<name>: This address is not allowed
+64:ff9b:1::/48 (NAT64), 2002::/16 (6to4) and 2001::/32 (Teredo): the tunnel forms can carry an inside IPv4 address.
+
+The connection goes to the addresses that passed the check, not to a second lookup of the name: the request is sent to
+the IP address (IPv4 first) with the name as the `Host` header and as the TLS server name, so the certificate is still
+checked against the name. A name that answers the check with a public address and the connection with an inside one
+(DNS rebinding) reaches nothing. The next checked address is tried only when a connection could not be opened
+(refused, unreachable), never after a request may have been sent.
+
+Redirects are not followed (`redirect: 'manual'`); a 3xx answer fails with "The server at <host> redirected, which is
+not allowed here.". The one exception is a picture link, a GET that carries no key: `pictures/images.ts` passes
+`{ redirects: 3 }`, and each hop goes through the whole rule before anything is sent to it (a fourth hop fails with
+"redirected too many times"). A refusal sends nothing and surfaces as the connection's usual error: "<name>: This address is not allowed
 here: use a public https address.".
 
 Saving a connection checks the part that needs no lookup (scheme, port, credentials, IP literal) and refuses a key from an
@@ -292,8 +301,10 @@ are described below.
   so a run given up as stale cannot end a newer one; a stale run's reserve is credited back when the next one begins. A
   late `finishTrial` with an older token still counts (it marks the kind used when it wrote text and adds its tokens to
   today) but leaves the newer run's running mark, token and reserve alone.
-- A restart while a trial run is in flight leaves its attempt counted but not used: the run is marked interrupted, its
-  `live_since` is ignored after 15 minutes, and its reserve is credited back when the next run of that kind begins.
+- A restart while a trial run is in flight costs its user nothing: the run is marked interrupted, and at the next start
+  `hosted()` calls `releaseTrialRuns`, which takes the attempt back, credits the reserve on the day it was reserved and
+  clears the running mark, so the kind can run again at once. It is called only there (one server process); the admin
+  tool never calls it.
 
 **At model resolution** (`models/settings.ts`). Only when the database has a trial policy and the role's settings have
 no usable connection or no model; a database without one (local mode) resolves exactly as before.

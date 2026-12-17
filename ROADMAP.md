@@ -20,22 +20,25 @@ OpenQuire is a local-first workbench for co-writing long fiction with a language
 - **Workspace (2026-12-13):** Guide and Generate first, the draft under them, brainstorm below; a context strip of story notes (a chip per heading, opening the field in place), cast and what a request sends, with the token meter; a point of view per chapter, following the story until chosen, fixed on Accept and kept by a rework; dialogs and selects animate again.
 - **Character drafting (2026-12-13):** describe a character in a couple of sentences and the writer drafts the whole sheet - Name, Tags, Personality, Looks and Voice - to edit before Create; an existing sheet is expanded field by field, each change applied or kept by the author; Looks joins Personality and Voice in the sheet, the starter characters and what the writer reads about the cast.
 - **Character pictures (2026-12-13):** a portrait made from a character's Looks by a separate pictures connection and style; the author keeps, discards or replaces the candidate, stops a slow one, and follows it from the activity indicator if they leave the sheet.
-- **Plan area (2026-12-13):** a story premise and an outline of written and planned chapters; ask the writer "Where next?" or "How could this end?" for three directions, with the whole story as context; take a direction's chapters into the outline, dismiss them, or use a planned card in the guide; accepting the chapter marks that card written.- **Mixing directions (2026-12-14):** a "+" beside each beat and chapter of a direction adds it to a chosen planned chapter or as a new one; what was added is dimmed and a "−" takes it out again.
+- **Plan area (2026-12-13):** a story premise and an outline of written and planned chapters; ask the writer "Where next?" or "How could this end?" for three directions, with the whole story as context; take a direction's chapters into the outline, dismiss them, or use a planned card in the guide; accepting the chapter marks that card written.
+- **Mixing directions (2026-12-14):** a "+" beside each beat and chapter of a direction adds it to a chosen planned chapter or as a new one; what was added is dimmed and a "−" takes it out again.
 - **Smaller things (2026-12-14):** a brainstorm answer that is already a chapter can be used as the draft; paragraphs for a rewrite are picked with plain clicks; a draft opens its review with "Review & rework".
 - **Getting started (2026-12-14):** a card on the Stories page lists the seven steps to a first saved chapter, ticks them from what exists, and "Show me" opens the right page with the element ringed and a one-line hint.
 - **A README for newcomers (2026-12-14):** a short README with screenshots from a demo story, the page-by-page detail moved to `docs/manual.md` and the developer detail to `CONTRIBUTING.md`.
+- **A hosted version (2026-12-15):** <https://openquire.ai> is the same app with accounts: sign in by an emailed link, one brainstorm answer and one short chapter free on our key, then your own API key. Only public https providers can be reached from it, keys are stored encrypted, and an account can download everything or delete itself.
+- **Smaller things (2026-12-15):** the story's title goes to the writer with every request; a story with no cast says so; adding a character leads on to a story with it; the free trial is not spent on an empty story.
+- **Blog (2026-12-16):** the hosted site has a blog with a feed and a sitemap.
+- **Source Serif 4 and icons (2026-12-17):** story text is set in Source Serif 4, served by the app itself; the story's links (Cast, Writer, Editor, Plan, Story notes, Import, Story settings) carry icons.
 
-## Next, in this order
+## Next
 
-Getting ready for the public launch:
-
-1. **A hosted version** to try OpenQuire before installing it: an account, then your own API key, or a small trial. Its design is still open beyond the principles above.
+Nothing is queued. The next piece comes from the list below, in no fixed order.
 
 ## Later
 
 - **Use as draft from directions:** let any direction's chapter become the draft itself, not only the guide.
+- **Moving beats:** drag single beats between planned chapters, with a pool for beats not placed yet.
 - **Ideas assigned to future chapters, plot threads.**
-- **Icons** on the story's buttons (Cast, Writer, Editor, Plan, Story notes and the rest).
 - **Albums** or categories for stories.
 - **Languages:** the interface in several languages; stories written in several languages.
 - **Review polish:** a keyboard stepper through findings.

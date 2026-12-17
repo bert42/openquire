@@ -272,6 +272,88 @@ test('a picture link follows the same rule', async () => {
   expect(p.asked).toEqual(['pictures.example.test']);
 });
 
+test('a name is connected to at the address that passed the check, with the name as Host and certificate name', async () => {
+  const calls: { url: string; host: string | null; serverName: unknown; redirect: unknown }[] = [];
+  const db = new Database(':memory:');
+  const p = policy({ 'api.example.test': ['2606:4700::1', '93.184.216.34'] });
+  setOutboundPolicy(db, {
+    ...p,
+    fetch: (async (url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: String(url), host: new Headers(init?.headers).get('host'), serverName: (init as { tls?: { serverName?: string } }).tls?.serverName, redirect: init?.redirect });
+      return new Response('ok');
+    }) as typeof fetch,
+  });
+  const res = await outboundFetch(db, 'https://api.example.test/v1/models?x=1', { headers: { Authorization: 'Bearer k' } });
+  expect(await res.text()).toBe('ok');
+  // one lookup serves the check and the connection; IPv4 is tried first
+  expect(p.asked).toEqual(['api.example.test']);
+  expect(calls).toEqual([{ url: 'https://93.184.216.34/v1/models?x=1', host: 'api.example.test', serverName: 'api.example.test', redirect: 'manual' }]);
+});
+
+test('the next checked address is tried only when a connection could not be opened', async () => {
+  const db = new Database(':memory:');
+  const failing = (code: string) => {
+    const tried: string[] = [];
+    setOutboundPolicy(db, {
+      ...policy({ 'api.example.test': ['93.184.216.34', '2606:4700::1'] }),
+      fetch: (async (url: string | URL | Request) => {
+        tried.push(new URL(String(url)).host);
+        if (tried.length === 1) throw Object.assign(new Error('failed'), { code });
+        return new Response('second');
+      }) as typeof fetch,
+    });
+    return tried;
+  };
+  let tried = failing('ECONNREFUSED');
+  expect(await (await outboundFetch(db, 'https://api.example.test/')).text()).toBe('second');
+  expect(tried).toEqual(['93.184.216.34', '[2606:4700::1]']);
+  // a connection that broke after it opened may have delivered the request: it is not sent again
+  tried = failing('ECONNRESET');
+  await expect(outboundFetch(db, 'https://api.example.test/')).rejects.toThrow('failed');
+  expect(tried).toEqual(['93.184.216.34']);
+});
+
+test('redirects are followed only when asked, each hop through the rule, and no further than asked', async () => {
+  const target = server(() => new Response('landed'));
+  const hop = server(() => new Response(null, { status: 302, headers: { location: target.url + '/p.png' } }));
+  const first = server(() => new Response(null, { status: 301, headers: { location: hop.url } }));
+  const inside = server(() => new Response('secret'));
+  const toInside = server(() => new Response(null, { status: 302, headers: { location: inside.url } }));
+  const relative = server(() => new Response(null, { status: 302, headers: { location: '/again' } }));
+  const db = new Database(':memory:');
+  setOutboundPolicy(db, policy({}, [target.hostPort, hop.hostPort, first.hostPort, toInside.hostPort, relative.hostPort]));
+  expect(await (await outboundFetch(db, first.url, undefined, { redirects: 2 })).text()).toBe('landed');
+  expect(target.hits()).toBe(1);
+  // one hop more than asked
+  await expect(outboundFetch(db, first.url, undefined, { redirects: 1 })).rejects.toThrow(`The server at ${hop.hostPort} redirected too many times, which is not allowed here.`);
+  expect(target.hits()).toBe(1);
+  // a hop to an address the rule refuses is never fetched
+  await expect(outboundFetch(db, toInside.url, undefined, { redirects: 3 })).rejects.toThrow(NOT_ALLOWED_TEXT);
+  expect(inside.hits()).toBe(0);
+  // a relative Location is read against the hop it came from
+  await expect(outboundFetch(db, relative.url, undefined, { redirects: 3 })).rejects.toThrow('redirected too many times');
+  expect(relative.hits()).toBe(4);
+});
+
+test('a picture link may redirect to its storage, but not to an inside address', async () => {
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const storage = server(() => new Response(png));
+  const link = server(() => new Response(null, { status: 302, headers: { location: storage.url + '/p.png' } }));
+  const bad = server(() => new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/latest/meta-data' } }));
+  let answer = link.url;
+  const mock = startMockOpenAI({ images: () => ({ status: 200, json: { data: [{ url: answer }] } }) });
+  stops.push(mock.stop);
+  const db = new Database(':memory:');
+  setOutboundPolicy(db, policy({}, [new URL(mock.url).host, link.hostPort, storage.hostPort, bad.hostPort]));
+  const conn: Conn = { name: 'Mock', baseUrl: mock.url, apiKey: null, timeoutMs: 5000, extraHeaders: {} };
+  const made = await generateImage(conn, { model: 'img', prompt: 'a cat', size: '1024x1024' }, undefined, db);
+  expect(made.mime).toBe('image/png');
+  answer = bad.url;
+  const err = await generateImage(conn, { model: 'img', prompt: 'a cat', size: '1024x1024' }, undefined, db).catch((e) => e);
+  expect(err).toBeInstanceOf(LlmError);
+  expect(err.message).toBe(`Mock: ${NOT_ALLOWED_TEXT}`);
+});
+
 test('connection limits: explicit tests and list fetches have their own hourly windows, per database', () => {
   const db = new Database(':memory:');
   const other = new Database(':memory:');

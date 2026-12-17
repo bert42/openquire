@@ -14,14 +14,17 @@
 		submit: SubmitFunction;
 		/** Told when the writer focuses or clicks in the card: it becomes the target of the directions' "+". */
 		onfocus?: (id: number) => void;
+		/** The title and beats cannot be typed in: an add or a removal is changing the stored beats (see the Plan page). */
+		locked?: boolean;
 	};
 
 	/**
 	 * One planned chapter card: its number, autosaving title and beats, Use in guide (which leaves for the Workspace),
 	 * Move up, Move down and Delete (asked first). The stored title and beats are taken whenever the server sends
-	 * different ones (an add from a direction changes the beats); typing not yet saved is kept by the field.
+	 * different ones (an add from a direction changes the beats); typing not yet saved is kept by the field. While
+	 * locked the boxes are read-only, so nothing typed can be newer than the beats the server is about to send.
 	 */
-	let { card, first = false, last = false, submit, onfocus }: Props = $props();
+	let { card, first = false, last = false, submit, onfocus, locked = false }: Props = $props();
 
 	let titleField = $state<AutosaveField | null>(null);
 	let beatsField = $state<AutosaveField | null>(null);
@@ -68,8 +71,8 @@
 		<Card.Title>Chapter {card.number}</Card.Title>
 	</Card.Header>
 	<Card.Content class="grid gap-3">
-		<AutosaveField bind:this={titleField} {url} field="title" bind:value={title} label="Title" id="plan-title-{card.id}" />
-		<AutosaveField bind:this={beatsField} {url} field="beats" bind:value={beats} label="Beats (one per line)" id="plan-beats-{card.id}" multiline story autogrow rows={3} />
+		<AutosaveField bind:this={titleField} {url} field="title" bind:value={title} label="Title" id="plan-title-{card.id}" readonly={locked} />
+		<AutosaveField bind:this={beatsField} {url} field="beats" bind:value={beats} label="Beats (one per line)" id="plan-beats-{card.id}" multiline story autogrow rows={3} readonly={locked} />
 		<div class="card-actions">
 			<form method="POST" action="?/useInGuide" use:enhance={submit}>
 				<input type="hidden" name="id" value={card.id} />

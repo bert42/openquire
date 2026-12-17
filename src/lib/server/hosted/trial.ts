@@ -149,6 +149,29 @@ export function finishTrial(adb: Database, key: string, kind: TrialKind, token: 
 }
 
 /**
+ * Gives back every trial run still marked running. Called once when the server starts: a run marked running then was
+ * cut off by the stop of the process that held it, through no doing of its user. Its attempt is not counted, its
+ * reserve is credited back on the day it was reserved, and the kind is free to run again at once (not after the
+ * 15 minutes a stale run waits). Only for the one server process: the admin tool must not call it beside a live server.
+ * @param adb the accounts database
+ * @returns how many runs were given back
+ */
+export function releaseTrialRuns(adb: Database): number {
+  return adb
+    .transaction(() => {
+      const live = adb.query('SELECT trial_key, kind, reserved, reserved_day FROM trial_use WHERE live_since IS NOT NULL').all() as { trial_key: string; kind: string; reserved: number; reserved_day: string | null }[];
+      for (const row of live) {
+        if (row.reserved_day !== null) adb.query('UPDATE trial_days SET tokens = MAX(0, tokens - ?) WHERE day = ?').run(row.reserved, row.reserved_day);
+        adb
+          .query('UPDATE trial_use SET attempts = MAX(0, attempts - 1), live_since = NULL, reserved = 0, reserved_day = NULL, run_token = NULL WHERE trial_key = ? AND kind = ?')
+          .run(row.trial_key, row.kind);
+      }
+      return live.length;
+    })
+    .immediate();
+}
+
+/**
  * What the shared key has spent today (UTC): reserved or used tokens, and calls begun.
  * @param adb the accounts database
  * @param now the current time

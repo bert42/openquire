@@ -5,9 +5,19 @@ import type { ModelInfo } from '../llm/client';
 
 /**
  * Which addresses the server may fetch for one database's user. `allow` lists `host:port` pairs exempt from the rule
- * (only the test suites' mock provider); `resolve` turns a host name into every address it resolves to (A and AAAA).
+ * (only the test suites' mock provider); `resolve` turns a host name into every address it resolves to (A and AAAA);
+ * `fetch` replaces the global fetch (only in tests, to see what is sent where).
  */
-export type OutboundPolicy = { allow: string[]; resolve: (host: string) => Promise<string[]> };
+export type OutboundPolicy = { allow: string[]; resolve: (host: string) => Promise<string[]>; fetch?: typeof fetch };
+
+/** How outboundFetch treats a 3xx answer under a policy. */
+export type OutboundOptions = {
+  /**
+   * How many redirects to follow, each hop held to the whole rule (0, the default: a redirect is refused). Only for a
+   * GET that carries no key: the caller's headers go to every hop.
+   */
+  redirects?: number;
+};
 
 /** The refusal of an address the rule does not allow. */
 export const NOT_ALLOWED_TEXT = 'This address is not allowed here: use a public https address.';
@@ -174,38 +184,97 @@ export function checkUrlShape(policy: OutboundPolicy, url: string | URL): boolea
 }
 
 /**
- * The whole outbound rule, run immediately before a fetch: the shape (checkUrlShape), then, for a host name, every
- * address it resolves to (A and AAAA) must be public. A lookup that fails rejects with its own error.
+ * The whole outbound rule: the shape (checkUrlShape), then, for a host name, every address it resolves to (A and AAAA)
+ * must be public. A lookup that fails rejects with its own error.
+ * @param policy the outbound policy
+ * @param url the address
+ * @returns the addresses the request must connect to (IPv4 first), or null when the URL's own host is used: an
+ *   allow-listed address or an IP literal
+ * @throws OutboundRefused when the address is not allowed, or the name resolves to no address
+ */
+async function checkedAddresses(policy: OutboundPolicy, url: string | URL): Promise<string[] | null> {
+  if (checkUrlShape(policy, url)) return null;
+  const host = parse(url).hostname.replace(/^\[(.*)\]$/, '$1');
+  if (isIP(host) !== 0) return null;
+  const addresses = await policy.resolve(host);
+  if (addresses.length === 0 || !addresses.every(isPublicAddress)) throw new OutboundRefused();
+  return [...addresses.filter((a) => isIP(a) === 4), ...addresses.filter((a) => isIP(a) !== 4)];
+}
+
+/**
+ * The whole outbound rule as a check alone (see checkedAddresses): for a caller that wants the refusal without a fetch.
  * @param policy the outbound policy
  * @param url the address
  * @throws OutboundRefused when the address is not allowed, or the name resolves to no address
  */
 export async function checkUrl(policy: OutboundPolicy, url: string | URL): Promise<void> {
-  if (checkUrlShape(policy, url)) return;
-  const host = parse(url).hostname.replace(/^\[(.*)\]$/, '$1');
-  if (isIP(host) !== 0) return;
-  const addresses = await policy.resolve(host);
-  if (addresses.length === 0 || !addresses.every(isPublicAddress)) throw new OutboundRefused();
+  await checkedAddresses(policy, url);
+}
+
+/** Failures of a connection that never opened, so nothing was sent: the next checked address may be tried. */
+const NOT_CONNECTED = new Set(['ECONNREFUSED', 'ConnectionRefused', 'ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL', 'FailedToOpenSocket']);
+
+/**
+ * One request under a policy, never following a redirect. A host name is checked and then connected to at the very
+ * addresses that passed the check: the request goes to the IP address, with the name as the Host header and as the
+ * name the certificate must carry. So a name that answers the check with a public address and the connection with an
+ * inside one (DNS rebinding) gets nowhere. The checked addresses are tried in order, IPv4 first, moving on only when
+ * a connection could not be opened.
+ * @param policy the outbound policy
+ * @param url the address
+ * @param init the fetch options
+ * @throws OutboundRefused when the rule refuses the address (nothing is sent)
+ */
+async function checkedFetch(policy: OutboundPolicy, url: string | URL, init: RequestInit | undefined): Promise<Response> {
+  const send = policy.fetch ?? fetch;
+  const addresses = await checkedAddresses(policy, url);
+  if (addresses === null) return send(url, { ...init, redirect: 'manual' });
+  const named = parse(url);
+  const headers = new Headers(init?.headers);
+  headers.set('Host', named.host);
+  for (const [i, address] of addresses.entries()) {
+    const pinned = new URL(named);
+    pinned.hostname = isIP(address) === 6 ? `[${address}]` : address;
+    try {
+      // `tls` is Bun's: the certificate is checked against the name, not the address
+      return await send(pinned, { ...init, headers, redirect: 'manual', tls: { serverName: named.hostname } } as RequestInit);
+    } catch (e) {
+      const code = (e as { code?: unknown })?.code;
+      if (i === addresses.length - 1 || init?.signal?.aborted || typeof code !== 'string' || !NOT_CONNECTED.has(code)) throw e;
+    }
+  }
+  throw new OutboundRefused(); // not reached: the list is never empty
 }
 
 /**
  * The one fetch for a user's outbound requests. Without a policy for the database (local mode) it is plain fetch. With
- * one, the address is checked just before the request, redirects are not followed, and a 3xx answer is refused.
+ * one, the address is checked and the request connects to the addresses that passed (checkedFetch). A 3xx answer is
+ * refused, unless `options.redirects` allows that many hops: then each hop's address goes through the same check, and
+ * one hop more than that is refused.
  * @param db the database the request is made for, or null for none (plain fetch)
  * @param url the address
  * @param init the fetch options (`redirect` is set to 'manual' under a policy)
- * @throws OutboundRefused when the rule refuses the address (nothing is sent) or the answer is a redirect
+ * @param options how a redirect is treated under a policy
+ * @throws OutboundRefused when the rule refuses an address (nothing is sent to it) or a redirect is not followed
  */
-export async function outboundFetch(db: Database | null, url: string | URL, init?: RequestInit): Promise<Response> {
+export async function outboundFetch(db: Database | null, url: string | URL, init?: RequestInit, options: OutboundOptions = {}): Promise<Response> {
   const policy = db ? outboundPolicy(db) : null;
   if (!policy) return fetch(url, init);
-  await checkUrl(policy, url);
-  const res = await fetch(url, { ...init, redirect: 'manual' });
-  if (res.status >= 300 && res.status < 400) {
+  let at = parse(url);
+  for (let hops = 0; ; hops++) {
+    const res = await checkedFetch(policy, at, init);
+    if (res.status < 300 || res.status >= 400) return res;
     await res.body?.cancel().catch(() => {});
-    throw new OutboundRefused(`The server at ${parse(url).host} redirected, which is not allowed here.`);
+    const location = res.headers.get('location');
+    if (hops >= (options.redirects ?? 0) || location === null) {
+      throw new OutboundRefused(`The server at ${at.host} redirected${hops > 0 ? ' too many times' : ''}, which is not allowed here.`);
+    }
+    try {
+      at = new URL(location, at);
+    } catch {
+      throw new OutboundRefused();
+    }
   }
-  return res;
 }
 
 /** What a hosted database's connection work is held to: explicit tests and list fetches per hour, and the list cache's age. */
