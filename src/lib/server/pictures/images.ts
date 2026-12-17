@@ -14,6 +14,9 @@ export const MIN_IMAGE_TIMEOUT_MS = 180000;
 /** The largest picture this app will take from a URL, in bytes. */
 export const MAX_IMAGE_URL_BYTES = 20 * 1024 * 1024;
 
+/** How many redirects a picture link may make under the hosted outbound rule (each hop is checked like the link). */
+export const PICTURE_LINK_REDIRECTS = 3;
+
 /** What a run shows when the connection has no images endpoint. */
 export const NO_IMAGES_TEXT = 'This connection answers, but it does not offer picture generation.';
 
@@ -72,7 +75,8 @@ async function imageFromItem(conn: Conn, item: unknown, limitMs: number, signal:
 }
 
 /**
- * Fetches a picture link with no connection headers and no key, under the picture time limit.
+ * Fetches a picture link with no connection headers and no key, under the picture time limit. Under an outbound policy
+ * the link may redirect up to three times (image hosts hand out links that lead to their storage).
  * @param conn the connection
  * @param link the URL from the reply
  * @param limitMs the time limit
@@ -99,7 +103,7 @@ async function imageFromUrl(conn: Conn, link: string, limitMs: number, signal: A
     ctrl.abort();
   }, limitMs);
   try {
-    const res = await outboundFetch(db, url, { signal: ctrl.signal });
+    const res = await outboundFetch(db, url, { signal: ctrl.signal }, { redirects: PICTURE_LINK_REDIRECTS });
     if (!res.ok) throw new LlmError(`${conn.name} ${res.status}: could not fetch the picture link`, conn.name, res.status, 'picture link');
     const cap = Math.min(MAX_IMAGE_URL_BYTES, db ? (pictureLimit(db) ?? MAX_IMAGE_URL_BYTES) : MAX_IMAGE_URL_BYTES);
     const tooLarge = () => new LlmError(`${conn.name}: the picture at the link is over ${megabytes(cap)} MB`, conn.name, null, 'too-large');
