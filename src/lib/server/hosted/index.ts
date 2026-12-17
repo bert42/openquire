@@ -6,6 +6,7 @@ import { openAccounts } from './accounts';
 import type { Hosted } from './request';
 import { checkLegal } from './legal';
 import { startIdleSweep } from './runtimes';
+import { releaseTrialRuns } from './trial';
 
 /** What the hosted pages and the hooks may use; nothing else imports hosted code. */
 export { accountById, endAllSessions, endSession, linkState } from './accounts';
@@ -24,7 +25,7 @@ const KEY = Symbol.for('openquire.hosted.state');
 /**
  * The hosted process state, or null in local mode. Local mode is told by OPENQUIRE_MODE alone, so it reads no config,
  * opens nothing and starts nothing here. The first call in hosted mode loads the config (a missing or bad variable
- * throws), opens `<OPENQUIRE_DATA>/accounts.db` and starts the idle sweep; later calls, also from a module Vite loaded
+ * throws), opens `<OPENQUIRE_DATA>/accounts.db`, gives back the trial runs the last stop cut off and starts the idle sweep; later calls, also from a module Vite loaded
  * again, return the same state.
  */
 export function hosted(): Hosted | null {
@@ -38,6 +39,8 @@ export function hosted(): Hosted | null {
   mkdirSync(dataDir, { recursive: true });
   const made: Hosted = { config, accounts: openAccounts(join(dataDir, 'accounts.db')) };
   slot[KEY] = made;
+  // no run survives a restart: a trial run still marked running is given back to its user
+  releaseTrialRuns(made.accounts);
   startIdleSweep(made.accounts, dataDir);
   return made;
 }

@@ -7,7 +7,7 @@ import { openDb } from '../src/lib/server/db';
 import { UserError } from '../src/lib/server/errors';
 import { openAccounts } from '../src/lib/server/hosted/accounts';
 import { userRuntime } from '../src/lib/server/hosted/runtimes';
-import { beginTrial, finishTrial, trialFingerprint, trialKey, trialPolicyFor, trialState, trialToday } from '../src/lib/server/hosted/trial';
+import { beginTrial, finishTrial, releaseTrialRuns, trialFingerprint, trialKey, trialPolicyFor, trialState, trialToday } from '../src/lib/server/hosted/trial';
 import { chatOnce, type ChatParams, type Conn } from '../src/lib/server/llm/client';
 import { setOutboundPolicy } from '../src/lib/server/policy/outbound';
 import { setTrial, trialOf } from '../src/lib/server/policy/trial';
@@ -276,4 +276,29 @@ test('a late finish of a run given up as stale still counts, and leaves the newe
   expect(trialState(adb, 'k', new Date(t1.getTime() + 3 * MIN)).chapter).toBe('used');
   const r = refusal(() => beginTrial(adb, 'k', 'chapter', 100, BIG, new Date(t1.getTime() + 3 * MIN)));
   expect(r.message).toBe('That was the free chapter. Add your own key to write more.');
+});
+
+test('a start gives back the runs the last stop cut off: no attempt counted, the reserve credited, the kind left at once', () => {
+  const adb = openAccounts(':memory:');
+  const now = new Date('2026-12-17T10:00:00Z');
+  // a finished run with no text keeps its attempt; a used kind stays used
+  const done = beginTrial(adb, 'k', 'brainstorm', 100, BIG, now);
+  finishTrial(adb, 'k', 'brainstorm', done, { text: false, tokens: 40 }, now);
+  const used = beginTrial(adb, 'other', 'chapter', 100, BIG, now);
+  finishTrial(adb, 'other', 'chapter', used, { text: true, tokens: 60 }, now);
+  // two runs in flight when the process stops
+  beginTrial(adb, 'k', 'brainstorm', 100, BIG, now);
+  beginTrial(adb, 'k', 'chapter', 500, BIG, now);
+  expect(trialToday(adb, now).tokens).toBe(700);
+  expect(releaseTrialRuns(adb)).toBe(2);
+  expect(trialState(adb, 'k', now)).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(trialState(adb, 'other', now).chapter).toBe('used');
+  expect(attempts(adb, 'k', 'brainstorm')).toBe(1);
+  expect(attempts(adb, 'k', 'chapter')).toBe(0);
+  expect(trialToday(adb, now).tokens).toBe(100);
+  // nothing left to give back, and the kind runs again without the 15-minute wait
+  expect(releaseTrialRuns(adb)).toBe(0);
+  beginTrial(adb, 'k', 'chapter', 500, BIG, now);
+  expect(attempts(adb, 'k', 'chapter')).toBe(1);
+  expect(trialToday(adb, now).tokens).toBe(600);
 });
