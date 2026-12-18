@@ -57,6 +57,13 @@
 	/** The refusal of the tab's last action (an ask, Stop, a dismiss, an add or a removal). */
 	const refusals = createRefusals<WorkbenchScope>();
 	const refusal = $derived(refusals.for('ideas'));
+	/** The ask row at the top of the tab, where a refusal shows. */
+	let askRow = $state<HTMLDivElement | null>(null);
+	// A refusal shows at the top of the tab, which may be scrolled far from the clicked beat: bring it into view.
+	$effect(() => {
+		if (refusal?.error) untrack(() => askRow?.scrollIntoView({ block: 'nearest' }));
+	});
+
 	/** An ask, Stop or a dismiss: its refusal shows in the tab, and the page is re-read. */
 	const submit = refusals.submit();
 
@@ -114,7 +121,7 @@
 </script>
 
 <section class="ideas" data-ideas>
-	<div class="ask-row" id="ideas-ask">
+	<div class="ask-row" id="ideas-ask" bind:this={askRow}>
 		<input class="lean" bind:value={lean} maxlength={500} placeholder="Lean toward…" aria-label="Lean toward" autocomplete="off" disabled={live} />
 		<div class="ask-actions">
 			<select class="count" bind:value={count} aria-label="How many chapters" disabled={live}>

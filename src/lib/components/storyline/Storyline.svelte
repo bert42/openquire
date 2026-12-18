@@ -18,13 +18,13 @@
 		chapters: { id: number; title: string; rework?: boolean }[];
 		/** The highlighted chapter: the one the page shows, or on the story page the latest accepted. */
 		currentId?: number | null;
-		/** No Card frame: a small heading and the content, for the story page's right panel. */
+		/** No Card frame and no heading, for the story page's right panel. */
 		bare?: boolean;
 	};
 
 	/**
 	 * The right-column storyline card: the chapters in order with their actions (or an empty state pointing to Import),
-	 * Export HTML, and links to the export preview and the trash. A refused move or delete shows under the list. With `bare` there is no Card, only a small heading.
+	 * Export HTML, and links to the export preview and the trash. A refused move or delete shows under the list. With `bare` there is no Card and no heading (the story page's Chapters tab names it), and Export HTML is an outline button.
 	 * Chapters can also be dragged into a new order, with the mouse or from the keyboard (Space, arrows, Space): the
 	 * drop shows at once and is saved through the story page's moveTo action; a refused drop snaps back with a toast.
 	 */
@@ -126,7 +126,7 @@
 		</ol>
 	{/if}
 	<ErrorSlot error={refusal} />
-	<Button class="w-full" href="/stories/{storyId}/export.html" data-sveltekit-reload onclick={() => toast({ message: 'Export downloaded', category: 'success' })}>Export HTML</Button>
+	<Button class="w-full" variant={bare ? 'outline' : 'default'} href="/stories/{storyId}/export.html" data-sveltekit-reload onclick={() => toast({ message: 'Export downloaded', category: 'success' })}>Export HTML</Button>
 	<p class="storyline-links">
 		<a href="/stories/{storyId}/export.html?preview=1" data-sveltekit-reload>preview export</a>
 		<a href="/stories/{storyId}/trash">Trash</a>
@@ -134,8 +134,7 @@
 {/snippet}
 
 {#if bare}
-	<section class="bare" id="storyline">
-		<h2 class="bare-title">Storyline</h2>
+	<section id="storyline" aria-label="Storyline">
 		{@render body()}
 	</section>
 {:else}
@@ -146,11 +145,6 @@
 {/if}
 
 <style>
-	.bare-title {
-		margin-bottom: 0.5rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-	}
 	.chapter-list {
 		counter-reset: chapter;
 		list-style: none;

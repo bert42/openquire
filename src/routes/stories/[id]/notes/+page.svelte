@@ -11,7 +11,6 @@
 	import When from '#lib/components/When.svelte';
 	import SuggestionCard from '#lib/components/notes/SuggestionCard.svelte';
 	import * as Card from '#lib/components/ui/card/index';
-	import { Button } from '#lib/components/ui/button/index';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
 	import { applyAllConfirm, replaceSuggestionsConfirm, restoreNotesConfirm, RESTORE_SNAPSHOT_CONFIRM } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
@@ -99,7 +98,6 @@
 		<div class="center-stack" id="notes-screen">
 			<div class="page-head">
 				<h1>Story notes · suggestions</h1>
-				<Button variant="ghost" size="sm" href="/stories/{story.id}">← Back to the story</Button>
 			</div>
 
 			<AutosaveField url="/api/stories/{story.id}/autosave" field="notes" value={notes.story.notes} label="Story notes" multiline story autogrow id="story-notes" onsaved={refresh} />

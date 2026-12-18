@@ -274,6 +274,23 @@ test.describe('the Ideas tab of the story page', () => {
     await expect(page.locator('[data-ideas-empty]')).toBeVisible();
   });
 
+  test('a refused add brings its sentence into view at the top of the panel', async ({ page, context }) => {
+    await page.setViewportSize({ width: 1280, height: 500 });
+    await fresh(page);
+    const last = directions(page).last();
+    const title = (await last.locator('h3').textContent())!.trim();
+    // another tab dismisses the direction, so the "+" left on this page is refused
+    const other = await context.newPage();
+    await open(other);
+    await direction(other, title).getByRole('button', { name: 'Dismiss this direction' }).click();
+    await expect(direction(other, title)).toHaveCount(0);
+    await other.close();
+    await last.getByRole('button', { name: 'Add to the guide' }).last().click();
+    const slot = panel(page).locator('.error-slot');
+    await expect(slot).not.toBeEmpty();
+    await expect(slot).toBeInViewport();
+  });
+
   test('dismiss removes the direction', async ({ page }) => {
     await fresh(page);
     await direction(page, 'A false kindness').getByRole('button', { name: 'Dismiss this direction' }).click();

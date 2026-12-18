@@ -204,7 +204,6 @@
 		<section class="plan-page mx-auto grid max-w-2xl gap-4" id="plan-page">
 			<div class="page-head">
 				<h1>Plan</h1>
-				<Button variant="ghost" size="sm" href="/stories/{plan.story.id}">← Back to story</Button>
 			</div>
 
 			{#key plan.story.id}

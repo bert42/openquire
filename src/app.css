@@ -187,17 +187,25 @@ textarea.story-text {
   .shell-columns.no-left.no-right {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* The rail's column is 48px, and the rail reaches 1rem past it into the page padding: a 64px strip flush with the
+     window's left edge, from under the top bar to the bottom, with a border on its right. */
   .shell-columns.has-rail {
-    grid-template-columns: 64px minmax(0, 1fr) 300px;
+    grid-template-columns: 48px minmax(0, 1fr) 300px;
+    column-gap: 1.5rem;
   }
   .shell-columns.has-rail.no-right {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 48px minmax(0, 1fr);
   }
   .shell-columns.has-rail.wide-right {
-    grid-template-columns: 64px minmax(0, 1fr) 400px;
+    grid-template-columns: 48px minmax(0, 1fr) 400px;
   }
-  .col-rail {
-    height: calc(100vh - var(--topbar-h) - 2rem);
+  .shell-columns .col-rail {
+    top: var(--topbar-h);
+    height: calc(100vh - var(--topbar-h));
+    max-height: none;
+    margin: -1rem 0 -1rem -1rem;
+    padding: 0.75rem 0.375rem;
+    border-right: 1px solid var(--border);
   }
   /* The story page's right panel is one surface from under the top bar to the bottom, with its own scroll. */
   .shell-columns.wide-right .col-right {
@@ -254,6 +262,21 @@ textarea.story-text {
   font-size: 15px;
   line-height: 1.6;
   min-height: 4rem;
+}
+
+/* A navigation link on a muted pill while hovered or current: the story rail's items and the cast tabs. */
+.nav-pill {
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+.nav-pill:hover,
+.nav-pill[aria-current='page'] {
+  color: var(--foreground);
+  background: var(--muted);
+}
+.nav-pill[aria-current='page'] {
+  font-weight: 600;
 }
 
 /* Left column: story list and co-author card. */

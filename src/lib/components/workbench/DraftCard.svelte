@@ -156,7 +156,7 @@
 
 <article class="draft-card draft-final" id="draft-card" data-draft={draft.id} data-generation-failed={generation?.status === 'error' ? '' : undefined}>
 	<header class="draft-head">
-		<h2 class="card-title"><span aria-hidden="true">📄</span> Draft</h2>
+		<h2 class="card-title">Draft</h2>
 		<Badge variant="secondary" data-version>v{draft.version} of {draft.versions.length}</Badge>
 		{#if draft.edited}<Badge variant="outline" class="border-amber-500 text-amber-600 dark:text-amber-400">edited</Badge>{/if}
 		{#if draft.model}<span class="muted">{draft.model}</span>{/if}

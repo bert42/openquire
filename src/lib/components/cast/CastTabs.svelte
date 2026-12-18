@@ -19,24 +19,12 @@
 
 <nav class="cast-tabs flex items-center gap-1 border-b border-border pb-2 text-sm" data-cast-tabs aria-label="Cast pages">
 	{#each tabs as tab (tab.key)}
-		<a class="cast-tab" href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>{tab.label}</a>
+		<a class="cast-tab nav-pill" href={tab.href} aria-current={current === tab.key ? 'page' : undefined}>{tab.label}</a>
 	{/each}
 </nav>
 
 <style>
 	.cast-tab {
 		padding: 0.25rem 0.75rem;
-		border-radius: var(--radius);
-		color: var(--muted-foreground);
-		text-decoration: none;
-	}
-	.cast-tab:hover {
-		color: var(--foreground);
-		background: var(--muted);
-	}
-	.cast-tab[aria-current='page'] {
-		color: var(--foreground);
-		background: var(--muted);
-		font-weight: 600;
 	}
 </style>

@@ -57,7 +57,6 @@
 			<CastTabs storyId={data.story.id} current="cast" />
 			<div class="page-head">
 				<h1>Cast</h1>
-				<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
 			</div>
 			<div class="cast-layout">
 				<section class="cast-panel grid content-start gap-4" data-block="cast">

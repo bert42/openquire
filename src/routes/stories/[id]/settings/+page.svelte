@@ -55,7 +55,6 @@
 			{#key data.story.id}
 				<div class="page-head">
 					<h1>Story settings</h1>
-					<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
 				</div>
 				<Card.Root size="sm">
 					<Card.Header>

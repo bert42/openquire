@@ -136,7 +136,8 @@ test('twelve headings stay on one row of seven chips and +N; a deleted heading l
 test('the storyline lists the chapters and highlights the latest accepted one', async ({ page }) => {
   await openStory(page);
   await openChapters(page);
-  await expect(page.locator('#storyline')).toContainText('Storyline');
+  // the tab names it Chapters; the list itself is labelled for assistive tech
+  await expect(page.locator('#storyline')).toHaveAttribute('aria-label', 'Storyline');
   await expect(rows(page).locator('a')).toHaveText(CHAPTER_TITLES);
   await expect(page.locator('#storyline li[aria-current="true"]')).toHaveText(new RegExp(CHAPTER_TITLES[2]!));
   await expect(page.locator('#storyline li[aria-current="true"]')).toHaveCount(1);

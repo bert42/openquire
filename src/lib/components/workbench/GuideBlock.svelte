@@ -102,11 +102,11 @@
 	const generateEnhance = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
 </script>
 
-<section id="guide-draft" class="guide-draft" data-guide="generate">
-	<Card.Root size="sm" data-block="guide">
+<section id="guide-draft" class="guide-draft">
+	<Card.Root size="sm" data-block="guide" data-guide="generate">
 		<Card.Header>
 			<div class="guide-head">
-				<Card.Title class="flex items-center gap-2"><span aria-hidden="true">✍️</span>Guide · chapter {chapterNumber}</Card.Title>
+				<Card.Title>Guide · chapter {chapterNumber}</Card.Title>
 				{#if members.length > 0}<PovControl {threadId} {pov} {members} />{/if}
 			</div>
 		</Card.Header>
@@ -145,7 +145,7 @@
 			{#if live}
 				<article class="draft-card" id="draft-card" data-streaming use:followTail={stream.content + stream.reasoning}>
 					<header class="draft-head">
-						<h2 class="card-title"><span aria-hidden="true">📄</span> Draft</h2>
+						<h2 class="card-title">Draft</h2>
 						{#if draft}<Badge variant="secondary" data-version>v{draft.version}</Badge>{/if}
 						<span class="muted">writing…</span>
 					</header>

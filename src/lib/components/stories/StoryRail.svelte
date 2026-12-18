@@ -6,10 +6,12 @@
 	import SettingsIcon from '@lucide/svelte/icons/settings';
 	import UsersIcon from '@lucide/svelte/icons/users';
 
+	type Key = 'write' | 'plan' | 'notes' | 'cast' | 'import' | 'settings';
+	type Item = { key: Key; label: string; href: string; icon: typeof BookOpenIcon };
 	type Props = {
 		storyId: number;
 		/** The item of the page being shown; null on a page the rail has no item for (the trash). */
-		current: 'write' | 'plan' | 'notes' | 'cast' | 'import' | 'settings' | null;
+		current: Key | null;
 	};
 
 	/**
@@ -19,32 +21,31 @@
 	 */
 	let { storyId, current }: Props = $props();
 
-	const top = $derived([
+	const top: Item[] = $derived([
 		{ key: 'write', label: 'Write', href: `/stories/${storyId}`, icon: BookOpenIcon },
 		{ key: 'plan', label: 'Plan', href: `/stories/${storyId}/plan`, icon: RouteIcon },
 		{ key: 'notes', label: 'Notes', href: `/stories/${storyId}/notes`, icon: NotebookPenIcon },
 		{ key: 'cast', label: 'Cast', href: `/stories/${storyId}/cast`, icon: UsersIcon }
-	] as const);
-	const bottom = $derived([
+	]);
+	const bottom: Item[] = $derived([
 		{ key: 'import', label: 'Import', href: `/stories/${storyId}/import`, icon: FileUpIcon },
 		{ key: 'settings', label: 'Settings', href: `/stories/${storyId}/settings`, icon: SettingsIcon }
-	] as const);
+	]);
 </script>
 
+{#snippet links(items: Item[])}
+	{#each items as item (item.key)}
+		<a class="rail-link nav-pill" href={item.href} aria-current={current === item.key ? 'page' : undefined}>
+			<item.icon size={20} aria-hidden="true" />
+			<span>{item.label}</span>
+		</a>
+	{/each}
+{/snippet}
+
 <nav class="rail" data-rail aria-label="Story">
-	{#each top as item (item.key)}
-		<a class="rail-link" href={item.href} aria-current={current === item.key ? 'page' : undefined}>
-			<item.icon size={20} aria-hidden="true" />
-			<span>{item.label}</span>
-		</a>
-	{/each}
+	{@render links(top)}
 	<span class="rail-gap" aria-hidden="true"></span>
-	{#each bottom as item (item.key)}
-		<a class="rail-link" href={item.href} aria-current={current === item.key ? 'page' : undefined}>
-			<item.icon size={20} aria-hidden="true" />
-			<span>{item.label}</span>
-		</a>
-	{/each}
+	{@render links(bottom)}
 </nav>
 
 <style>
@@ -62,22 +63,10 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.25rem;
-		padding: 0.5rem 0.25rem;
-		border-radius: var(--radius);
-		color: var(--muted-foreground);
+		gap: 0.3rem;
+		padding: 0.55rem 0.25rem 0.5rem;
 		font-size: 0.6875rem;
 		line-height: 1;
-		text-decoration: none;
-	}
-	.rail-link:hover {
-		color: var(--foreground);
-		background: var(--muted);
-	}
-	.rail-link[aria-current='page'] {
-		color: var(--foreground);
-		background: var(--muted);
-		font-weight: 600;
 	}
 	@media (min-width: 1000px) {
 		.rail {

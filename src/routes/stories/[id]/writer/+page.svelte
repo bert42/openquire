@@ -7,7 +7,6 @@
 	import ModelSettingsForm from '#lib/components/settings/ModelSettingsForm.svelte';
 	import ConnectionWarning from '#lib/components/settings/ConnectionWarning.svelte';
 	import * as Card from '#lib/components/ui/card/index';
-	import { Button } from '#lib/components/ui/button/index';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import type { PageProps } from './$types';
 
@@ -39,7 +38,6 @@
 			<CastTabs storyId={data.story.id} current="writer" />
 			<div class="page-head">
 				<h1>Writer</h1>
-				<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
 			</div>
 			<ConnectionWarning connection={data.connectionStatus} />
 			<form

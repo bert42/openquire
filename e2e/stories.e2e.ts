@@ -168,7 +168,7 @@ test.describe('on a fresh database', () => {
     await expect(fieldOf(page, 'story-title')).toHaveAttribute('data-state', 'saved', { timeout: 3000 });
     await expect(page.locator('[data-crumb] a')).toHaveText('Salt and Signal II');
     // going back to the story shows the new title without a reload
-    await page.getByRole('link', { name: '← Back to story' }).click();
+    await page.locator('[data-rail]').getByRole('link', { name: 'Write' }).click();
     await expect(page.getByRole('heading', { name: 'Salt and Signal II', level: 1 })).toBeVisible();
     // and the Stories page shows the new title on its card
     await page.goto('/');
