@@ -5,6 +5,7 @@
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import IdeaDirection from '#lib/components/workbench/IdeaDirection.svelte';
+	import { askFailureText } from '#lib/client/ask-failure';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { createRefusals, showNotice } from '#lib/client/results.svelte';
 	import type { IdeasState } from '#lib/server/data';
@@ -74,7 +75,14 @@
 			// a second click before the first change has come back would add the beat twice
 			if (changing) return cancel();
 			changing = true;
-			if (!(await lockGuide())) {
+			let locked = false;
+			try {
+				locked = await lockGuide();
+			} catch {
+				// a lock that throws is a lock that failed: the guide is unlocked again below
+				unlockGuide();
+			}
+			if (!locked) {
 				changing = false;
 				cancel();
 				refusals.set({ error: 'The guide has text that could not be saved. Fix that first.', scope: 'ideas' });
@@ -99,17 +107,7 @@
 	const removeEnhance = guideChange('remove');
 
 	/** The failed ask's sentence, as the Plan page words it. */
-	const failureText = $derived(
-		ideas.ask.failure === 'unreadable'
-			? ideas.ask.prose
-				? 'The writer wrote text instead of directions. Ask again, or keep what it wrote as a draft.'
-				: "The writer's reply could not be read as directions. Ask again."
-			: ideas.ask.failure === 'cut'
-				? "The reply was cut off before it finished. Raise the writer's output limit, or ask for fewer chapters."
-				: ideas.ask.failure === 'error'
-					? (ideas.ask.error ?? 'The ask failed.')
-					: null,
-	);
+	const failureText = $derived(askFailureText(ideas.ask));
 
 	/** Every direction, newest ask first. */
 	const directions = $derived(ideas.runs.flatMap((run) => run.directions));

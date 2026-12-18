@@ -302,7 +302,7 @@ export const actions: Actions = {
     const form = await request.formData();
     try {
       const { guide, added } = await runtime().data.plan.guideAddChapter(locals.ownerId, storyIdOf(params.id), directionIdOf(form), indexOf(form, 'c'), guideOf(form));
-      return noticed(`${added} beats added to the guide`, { scope: 'ideas' as const, guide });
+      return noticed(added === 1 ? '1 beat added to the guide' : `${added} beats added to the guide`, { scope: 'ideas' as const, guide });
     } catch (e) {
       return refuse(e, 'ideas');
     }

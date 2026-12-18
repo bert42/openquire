@@ -73,12 +73,17 @@
 
 	/**
 	 * Makes the guide box read-only, then saves what is typed in it. Resolves true once the server holds its text; on a
-	 * failed save the box is unlocked again and it resolves false.
+	 * failed save (or one that throws) the box is unlocked again and it resolves false.
 	 */
 	export async function lock(): Promise<boolean> {
 		locked = true;
-		await tick();
-		const saved = await flushGuide();
+		let saved = false;
+		try {
+			await tick();
+			saved = await flushGuide();
+		} catch {
+			saved = false;
+		}
 		if (!saved) locked = false;
 		return saved;
 	}
