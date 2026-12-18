@@ -3,7 +3,9 @@ import { UserError } from '../errors';
 import { stories } from '../stories/repo';
 import { abortGeneration, getGeneration, latestGenerationFor, liveStoryGenerationId, type EndStatus } from '../workbench/generations';
 import { replyOutcome, startRun } from '../workbench/runs';
-import { contextFor } from '../workbench/threads';
+import { assertOpen, refuseRework } from '../workbench/actions';
+import { drafts } from '../workbench/drafts';
+import { contextFor, threads as threadRepo } from '../workbench/threads';
 import { beatsOf, outline } from './outline';
 import { chapters as chapterRepo } from '../storyline/repo';
 import { PLAN_INSTRUCTION, planRequest } from './prompts';
@@ -12,7 +14,7 @@ import { parseDirections, type Direction } from './reply';
 type Env = Record<string, string | undefined>;
 
 /** One direction as the page shows it, chapters already read from their stored JSON. */
-export type DirectionView = { id: number; title: string; pitch: string; chapters: { title: string; used: boolean; beats: { text: string; used: boolean; added: boolean }[] }[] };
+export type DirectionView = { id: number; title: string; pitch: string; chapters: { title: string; used: boolean; beats: { text: string; used: boolean; added: boolean; guideThread: number | null }[] }[] };
 
 /** One ask's directions, newest asks first. */
 export type AskRunView = { id: number; kind: 'next' | 'ending'; lean: string; count: number; createdAt: string; directions: DirectionView[] };
@@ -58,9 +60,10 @@ function chaptersOf(json: string): { title: string; beats: string[] }[] {
 
 /**
  * One used mark: a beat of a direction chapter that was added to the plan, or (b null) the whole chapter. card is the
- * planned card it went to (marks from before that was kept have none); made says the add created that card.
+ * planned card it went to (marks from before that was kept have none); made says the add created that card. A mark
+ * with thread is a beat that went into that thread's guide instead of a card.
  */
-type UsedMark = { c: number; b: number | null; card?: number; made?: boolean };
+export type UsedMark = { c: number; b: number | null; card?: number; made?: boolean; thread?: number };
 
 /** The used marks stored on a direction; JSON that does not read counts as none. */
 function marksOf(json: string): UsedMark[] {
@@ -93,6 +96,9 @@ function numberOf(db: Database, storyId: number, cardId: number): number {
   const at = outline.planned(db, storyId).findIndex((c) => c.id === cardId);
   return chapterRepo.list(db, storyId).length + at + 1;
 }
+
+/** The refusal for a beat that already went into a guide. */
+const GUIDE_TAKEN_TEXT = 'That beat is already in a guide.';
 
 /** The used marks stored on a direction row. */
 function marksOn(db: Database, id: number): UsedMark[] {
@@ -147,7 +153,8 @@ export function addBeat(db: Database, directionId: number, c: number, b: number,
     const chapter = Number.isInteger(c) ? chaptersOf(direction.chapters_json)[c] : undefined;
     const beat = chapter && Number.isInteger(b) ? chapter.beats[b] : undefined;
     if (!chapter || beat === undefined) throw new UserError('That beat is no longer there.', 404);
-    if (marksOn(db, directionId).some((m) => m.c === c && m.b === b)) throw new UserError('That beat is already in the plan. Remove it first to add it somewhere else.', 409);
+    const taken = marksOn(db, directionId).find((m) => m.c === c && m.b === b);
+    if (taken) throw new UserError(taken.thread !== undefined ? GUIDE_TAKEN_TEXT : 'That beat is already in the plan. Remove it first to add it somewhere else.', 409);
     let cardId: number;
     if (target === 'new') {
       cardId = outline.add(db, direction.story_id, { title: chapter.title, beats: beat }).id;
@@ -202,7 +209,7 @@ export function removeBeat(db: Database, directionId: number, c: number, b: numb
     const chapter = Number.isInteger(c) ? chaptersOf(direction.chapters_json)[c] : undefined;
     const beat = chapter && Number.isInteger(b) ? chapter.beats[b] : undefined;
     const own = marksOn(db, directionId).find((m) => m.c === c && m.b === b);
-    if (!chapter || beat === undefined || !own) throw new UserError('That beat is no longer there.', 404);
+    if (!chapter || beat === undefined || !own || own.thread !== undefined) throw new UserError('That beat is no longer there.', 404);
     const planned = outline.planned(db, direction.story_id);
     const candidates = own.card === undefined ? [...planned].reverse() : planned.filter((row) => row.id === own.card);
     let result: { removed: boolean; number: number | null } = { removed: false, number: null };
@@ -248,16 +255,114 @@ export function removeDirectionChapter(db: Database, directionId: number, c: num
 }
 
 /**
- * A direction's chapters with their used flags: a beat is used by its own mark or its chapter's whole mark, and added
- * when the mark is its own (so its add can be undone on its own).
+ * Loads what a guide add or removal needs: the direction, its chapter (at c) and the open, non-rework thread.
+ */
+function guideContext(db: Database, directionId: number, c: number, threadId: number) {
+  const direction = directionOf(db, directionId);
+  if (!direction) throw new UserError('Direction not found', 404);
+  const thread = threadRepo.get(db, threadId);
+  if (!thread || thread.story_id !== direction.story_id) throw new UserError('Thread not found', 404);
+  refuseRework(thread);
+  assertOpen(thread);
+  const chapter = Number.isInteger(c) ? chaptersOf(direction.chapters_json)[c] : undefined;
+  return { direction, thread, chapter };
+}
+
+/**
+ * Adds one beat of a direction to a thread's guide as a new last line and marks it with that thread. The posted guide
+ * (text typed since the last autosave) wins over the saved one. One transaction.
+ * @param db open database
+ * @param directionId direction id
+ * @param c chapter index in the direction
+ * @param b beat index in that chapter
+ * @param threadId the thread whose guide takes the beat
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @returns the guide after the addition
+ * @throws UserError 404 (direction or thread gone, c or b not there), 409 (a rework, an accepted thread, or the beat already has a mark)
+ */
+export function addBeatToGuide(db: Database, directionId: number, c: number, b: number, threadId: number, currentGuide?: string): { guide: string } {
+  return db.transaction(() => {
+    const { thread, chapter } = guideContext(db, directionId, c, threadId);
+    const beat = chapter && Number.isInteger(b) ? chapter.beats[b] : undefined;
+    if (!chapter || beat === undefined) throw new UserError('That beat is no longer there.', 404);
+    const taken = marksOn(db, directionId).find((m) => m.c === c && (m.b === b || m.b === null));
+    if (taken) throw new UserError(taken.thread !== undefined ? GUIDE_TAKEN_TEXT : 'That beat is already in the plan. Remove it first to add it somewhere else.', 409);
+    const guide = appendBeat(currentGuide ?? thread.guide, beat);
+    drafts.setGuide(db, thread.id, guide);
+    mark(db, directionId, { c, b, thread: thread.id });
+    return { guide };
+  })();
+}
+
+/**
+ * Adds every unused beat of one chapter of a direction to a thread's guide, each as its own line with its own thread
+ * mark (never a whole-chapter mark). On a blank guide the chapter's title is the first line. One transaction.
+ * @param db open database
+ * @param directionId direction id
+ * @param c chapter index in the direction
+ * @param threadId the thread whose guide takes the beats
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @returns the guide after the addition and how many beats went in
+ * @throws UserError 404 (direction or thread gone, c not there), 409 (a rework, an accepted thread, or every beat already used)
+ */
+export function addChapterToGuide(db: Database, directionId: number, c: number, threadId: number, currentGuide?: string): { guide: string; added: number } {
+  return db.transaction(() => {
+    const { thread, chapter } = guideContext(db, directionId, c, threadId);
+    if (!chapter) throw new UserError('That beat is no longer there.', 404);
+    const marks = marksOn(db, directionId);
+    const free = chapter.beats.map((text, b) => ({ text, b })).filter(({ b }) => !marks.some((m) => m.c === c && (m.b === b || m.b === null)));
+    if (free.length === 0) throw new UserError('Every beat of that chapter is already used.', 409);
+    let guide = currentGuide ?? thread.guide;
+    if (guide.trim() === '') guide = chapter.title.trim();
+    for (const { text, b } of free) {
+      guide = appendBeat(guide, text);
+      mark(db, directionId, { c, b, thread: thread.id });
+    }
+    drafts.setGuide(db, thread.id, guide);
+    return { guide, added: free.length };
+  })();
+}
+
+/**
+ * Takes one beat back out of a thread's guide: the last line that reads as the beat goes (an edited line is left
+ * alone) and the mark is cleared either way. Only the thread that took the beat may take it back.
+ * @param db open database
+ * @param directionId direction id
+ * @param c chapter index in the direction
+ * @param b beat index in that chapter
+ * @param threadId the thread whose guide holds the beat
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @returns the guide after the removal and whether a line went
+ * @throws UserError 404 (direction or thread gone, c or b not there, or the beat has no mark of its own with a thread), 409 (a rework, an accepted thread, or the beat went into another thread's guide)
+ */
+export function removeBeatFromGuide(db: Database, directionId: number, c: number, b: number, threadId: number, currentGuide?: string): { guide: string; removed: boolean } {
+  return db.transaction(() => {
+    const { thread, chapter } = guideContext(db, directionId, c, threadId);
+    const beat = chapter && Number.isInteger(b) ? chapter.beats[b] : undefined;
+    const own = marksOn(db, directionId).find((m) => m.c === c && m.b === b);
+    if (!chapter || beat === undefined || !own || own.thread === undefined) throw new UserError('That beat is no longer there.', 404);
+    if (own.thread !== thread.id) throw new UserError('That beat belongs to an earlier chapter.', 409);
+    const current = currentGuide ?? thread.guide;
+    const next = dropBeat(current, beat);
+    const guide = next ?? current;
+    drafts.setGuide(db, thread.id, guide);
+    unmark(db, directionId, c, b);
+    return { guide, removed: next !== null };
+  })();
+}
+
+/**
+ * A direction's chapters with their used flags: a beat is used by its own mark or its chapter's whole mark, added
+ * when the mark is its own and went to a card (so its add can be undone on its own), and guideThread names the thread
+ * whose guide took it.
  */
 function viewChapters(chaptersJson: string, usedJson: string): DirectionView['chapters'] {
   const marks = marksOf(usedJson);
   return chaptersOf(chaptersJson).map((chapter, c) => {
     const whole = marks.some((m) => m.c === c && m.b === null);
     return { title: chapter.title, used: whole, beats: chapter.beats.map((text, b) => {
-        const added = marks.some((m) => m.c === c && m.b === b);
-        return { text, used: whole || added, added };
+        const own = marks.find((m) => m.c === c && m.b === b);
+        return { text, used: whole || !!own, added: !!own && own.thread === undefined, guideThread: own?.thread ?? null };
       }),
     };
   });

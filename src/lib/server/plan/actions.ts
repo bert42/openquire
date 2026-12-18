@@ -20,6 +20,9 @@ export type PlanState = {
   asks: AskRunView[];
 };
 
+/** What the Story page's ideas panel shows: the ask bar and the next-chapter asks (not the endings). */
+export type IdeasState = { ask: AskState; runs: AskRunView[] };
+
 /** The story, when it belongs to this owner. */
 function ownedStory(db: Database, ownerId: number, storyId: number) {
   const story = stories.get(db, ownerId, storyId);
@@ -279,6 +282,80 @@ export function stopAsk(db: Database, ownerId: number, storyId: number): void {
   runs.stopAsk(db, storyId);
 }
 
+
+/**
+ * The ideas panel's state: the ask bar and the asks of kind next, or null when the story is not the owner's.
+ * @param db open database
+ * @param env environment variables
+ * @param ownerId owning user
+ * @param storyId story id
+ */
+export function ideas(db: Database, env: Record<string, string | undefined>, ownerId: number, storyId: number): IdeasState | null {
+  void env;
+  if (!stories.get(db, ownerId, storyId)) return null;
+  runs.rereadUnreadable(db, storyId);
+  return { ask: runs.askState(db, storyId), runs: runs.askRuns(db, storyId).filter((r) => r.kind === 'next') };
+}
+
+/**
+ * Resolves what a guide write needs: the story's active thread, once the direction is known to belong to that story.
+ * @param db open database
+ * @param ownerId owning user
+ * @param storyId story id
+ * @param id direction id
+ * @throws UserError 404 for another owner's story or direction, or a direction of another story
+ */
+function guideTarget(db: Database, ownerId: number, storyId: number, id: number): number {
+  ownedStory(db, ownerId, storyId);
+  if (ownedDirection(db, ownerId, id) !== storyId) throw new UserError('Direction not found', 404);
+  const thread = threadRepo.active(db, storyId);
+  if (!thread) throw new UserError('Story not found', 404);
+  return thread.id;
+}
+
+/**
+ * Adds one beat of a direction to the story's active thread guide (see runs.addBeatToGuide).
+ * @param db open database
+ * @param ownerId owning user
+ * @param storyId story id
+ * @param id direction id
+ * @param c chapter index in the direction
+ * @param b beat index
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @throws UserError 404 for another owner's story or direction or a beat that is gone, 409 for a rework, or a beat already used
+ */
+export function guideAddBeat(db: Database, ownerId: number, storyId: number, id: number, c: number, b: number, currentGuide?: string): { guide: string } {
+  return runs.addBeatToGuide(db, id, c, b, guideTarget(db, ownerId, storyId, id), currentGuide);
+}
+
+/**
+ * Adds the unused beats of one chapter of a direction to the story's active thread guide (see runs.addChapterToGuide).
+ * @param db open database
+ * @param ownerId owning user
+ * @param storyId story id
+ * @param id direction id
+ * @param c chapter index in the direction
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @throws UserError 404 for another owner's story or direction or a chapter that is gone, 409 for a rework, or every beat used
+ */
+export function guideAddChapter(db: Database, ownerId: number, storyId: number, id: number, c: number, currentGuide?: string): { guide: string; added: number } {
+  return runs.addChapterToGuide(db, id, c, guideTarget(db, ownerId, storyId, id), currentGuide);
+}
+
+/**
+ * Takes one beat back out of the story's active thread guide (see runs.removeBeatFromGuide).
+ * @param db open database
+ * @param ownerId owning user
+ * @param storyId story id
+ * @param id direction id
+ * @param c chapter index in the direction
+ * @param b beat index
+ * @param currentGuide the guide box's current text; undefined uses the saved guide
+ * @throws UserError 404 for another owner's story or direction or a beat not in a guide, 409 for an earlier chapter's beat
+ */
+export function guideRemoveBeat(db: Database, ownerId: number, storyId: number, id: number, c: number, b: number, currentGuide?: string): { guide: string; removed: boolean } {
+  return runs.removeBeatFromGuide(db, id, c, b, guideTarget(db, ownerId, storyId, id), currentGuide);
+}
 
 /**
  * Use in guide: adds a planned card's title and beats to the story's active thread guide and marks that thread as

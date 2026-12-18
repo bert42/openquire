@@ -75,12 +75,12 @@ function draftOf(db: Database, draftId: number): DraftRow {
 }
 
 /** Refuses with a 409 when the thread is a rework: it has no brainstorm, guide or draft versions to choose. */
-function refuseRework(thread: ThreadRow): void {
+export function refuseRework(thread: ThreadRow): void {
   if (thread.kind === 'rework') throw new UserError(REWORK_THREAD_TEXT, 409);
 }
 
 /** Refuses with a 409 when the thread's draft was already accepted. */
-function assertOpen(thread: ThreadRow): void {
+export function assertOpen(thread: ThreadRow): void {
   if (thread.archived_at !== null) throw new UserError(ACCEPTED_TEXT, 409);
 }
 

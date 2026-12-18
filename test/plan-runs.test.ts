@@ -91,8 +91,8 @@ test('an ask sends premise, planned chapters and the lean, then stores its direc
   expect(asks).toHaveLength(1);
   expect(asks[0]!.directions.map((d) => d.title)).toEqual(['The device', 'A false kindness']);
   expect(asks[0]!.directions[0]!.chapters).toEqual([
-    { title: 'Shown it', used: false, beats: [{ text: 'he lifts the cloth', used: false, added: false }, { text: 'it hums', used: false, added: false }] },
-    { title: 'It answers', used: false, beats: [{ text: 'she speaks to it', used: false, added: false }] },
+    { title: 'Shown it', used: false, beats: [{ text: 'he lifts the cloth', used: false, added: false, guideThread: null }, { text: 'it hums', used: false, added: false, guideThread: null }] },
+    { title: 'It answers', used: false, beats: [{ text: 'she speaks to it', used: false, added: false, guideThread: null }] },
   ]);
 });
 
