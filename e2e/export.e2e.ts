@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CHAPTER_TITLES } from './fixtures';
+import { CHAPTER_TITLES, openChapters } from './fixtures';
 
 const toastOf = (page: Page, text: string) => page.locator('#toaster li', { hasText: text });
 
@@ -52,6 +52,7 @@ test('an unknown story has no export', async ({ request }) => {
 
 test('preview export opens from the storyline and its back link returns to the story', async ({ page }) => {
   const id = await openStory(page);
+  await openChapters(page);
   await page.locator('#storyline').getByRole('link', { name: 'preview export' }).click();
   await expect(page).toHaveURL(new RegExp(`/stories/${id}/export\\.html\\?preview=1$`));
   // the chapter's own number is set as a label over its title
@@ -66,6 +67,7 @@ test('preview export opens from the storyline and its back link returns to the s
 
 test('Export HTML downloads the file and says so', async ({ page }) => {
   await openStory(page);
+  await openChapters(page);
   const download = page.waitForEvent('download');
   await page.locator('#storyline').getByRole('link', { name: 'Export HTML' }).click();
   expect((await download).suggestedFilename()).toBe('the-lighthouse-ledger.html');

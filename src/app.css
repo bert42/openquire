@@ -199,6 +199,16 @@ textarea.story-text {
   .col-rail {
     height: calc(100vh - var(--topbar-h) - 2rem);
   }
+  /* The story page's right panel is one surface from under the top bar to the bottom, with its own scroll. */
+  .shell-columns.wide-right .col-right {
+    top: var(--topbar-h);
+    height: calc(100vh - var(--topbar-h));
+    max-height: none;
+    margin: -1rem -1rem -1rem 0;
+    overflow: hidden;
+    border-left: 1px solid var(--border);
+    background: var(--card);
+  }
   .col-rail,
   .col-left,
   .col-right {

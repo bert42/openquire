@@ -64,7 +64,7 @@ test.describe('the plan page', () => {
 
   test('the story rail opens the Plan page, which starts empty', async ({ page }) => {
     await open(page, `/stories/${ids.storyId}`);
-    await expect(page.locator('#planned-line')).toContainText('Nothing planned');
+    await expect(page.locator('#planned-line')).toHaveCount(0);
     await page.locator('[data-rail]').getByRole('link', { name: 'Plan', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${ids.storyId}/plan$`));
     await expect(page.locator('#plan-page h1')).toHaveText('Plan');

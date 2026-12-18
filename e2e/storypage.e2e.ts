@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CHAPTER_TITLES, IDEA_PAD, seedIds, STORY_NOTES } from './fixtures';
+import { CHAPTER_TITLES, IDEA_PAD, openChapters, seedIds, STORY_NOTES } from './fixtures';
 
 const fieldOf = (page: Page, id: string) => page.locator('[data-autosave]', { has: page.locator(`#${id}`) });
 const rows = (page: Page) => page.locator('#storyline .chapter-list > li');
@@ -135,6 +135,7 @@ test('twelve headings stay on one row of seven chips and +N; a deleted heading l
 
 test('the storyline lists the chapters and highlights the latest accepted one', async ({ page }) => {
   await openStory(page);
+  await openChapters(page);
   await expect(page.locator('#storyline')).toContainText('Storyline');
   await expect(rows(page).locator('a')).toHaveText(CHAPTER_TITLES);
   await expect(page.locator('#storyline li[aria-current="true"]')).toHaveText(new RegExp(CHAPTER_TITLES[2]!));
@@ -143,6 +144,7 @@ test('the storyline lists the chapters and highlights the latest accepted one', 
 
 test('chapter actions show on hover', async ({ page }) => {
   await openStory(page);
+  await openChapters(page);
   const actions = rows(page).nth(1).locator('.chapter-actions');
   await expect(actions).toHaveCSS('opacity', '0');
   await rows(page).nth(1).hover();
@@ -154,6 +156,7 @@ test('chapter actions show on hover', async ({ page }) => {
 
 test('moving a chapter down and back up restores the order', async ({ page }) => {
   await openStory(page);
+  await openChapters(page);
   await rows(page).first().hover();
   await page.getByRole('button', { name: `Move "${CHAPTER_TITLES[0]}" down` }).click();
   await expect(rows(page).locator('a')).toHaveText([CHAPTER_TITLES[1]!, CHAPTER_TITLES[0]!, CHAPTER_TITLES[2]!]);
@@ -166,6 +169,7 @@ test('moving a chapter down and back up restores the order', async ({ page }) =>
 
 test('a deleted chapter goes to the trash after a confirm, and Restore brings it back', async ({ page }) => {
   await openStory(page);
+  await openChapters(page);
   const dialog = page.locator('#confirm-dialog');
   await rows(page).last().hover();
   await page.getByRole('button', { name: `Delete "${CHAPTER_TITLES[2]}"` }).click();
@@ -198,7 +202,7 @@ test('a deleted chapter goes to the trash after a confirm, and Restore brings it
 test('the idea pad autosaves', async ({ page }) => {
   await openStory(page);
   const pad = page.locator('#idea-pad');
-  await expect(page.locator('#right')).toContainText('Idea pad');
+  await expect(page.locator('#right')).toContainText('Loose ideas');
   await expect(page.locator('#right')).toContainText('private · never sent');
   await expect(pad).toHaveValue(IDEA_PAD);
   await pad.fill(`${IDEA_PAD}\n\nThe keeper kept a second ledger.`);
@@ -304,6 +308,7 @@ test('the cast chips open the cast page, and + add opens the picker on arrival',
 
 test('a story without a model limit shows a neutral token chip, and an empty storyline', async ({ page }) => {
   await openStory(page, 'The Empty Shelf');
+  await openChapters(page);
   await expect(page.locator('.meter-chip')).toHaveText(/^≈\d+ tok$/);
   await expect(page.locator('[role="meter"]')).toHaveCount(0);
   await expect(page.locator('#storyline')).toContainText('No chapters yet');

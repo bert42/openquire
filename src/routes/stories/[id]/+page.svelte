@@ -7,6 +7,7 @@
 	import ContextStrip from '#lib/components/workbench/ContextStrip.svelte';
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
 	import IdeaPad from '#lib/components/workbench/IdeaPad.svelte';
+	import WorkPanel from '#lib/components/workbench/WorkPanel.svelte';
 	import BrainstormBlock from '#lib/components/workbench/BrainstormBlock.svelte';
 	import GuideBlock from '#lib/components/workbench/GuideBlock.svelte';
 	import PlannedLine from '#lib/components/workbench/PlannedLine.svelte';
@@ -14,8 +15,8 @@
 	import type { PageProps } from './$types';
 
 	/**
-	 * The story workbench: sidebar on the left; the context strip, guide and draft, then brainstorm in the centre;
-	 * storyline (with export) and idea pad on the right.
+	 * The story workbench: rail on the left; the context strip, guide and draft, then brainstorm in the centre;
+	 * the right panel (Ideas and Chapters, the storyline with export) on the right.
 	 */
 	let { data }: PageProps = $props();
 
@@ -52,7 +53,7 @@
 
 <!-- another story: fresh fields, so autosaves go to the story they were typed for -->
 {#key wb.story.id}
-	<Shell section="stories" story={wb.story}>
+	<Shell section="stories" story={wb.story} wideRight>
 		{#snippet rail()}<StoryRail storyId={wb.story.id} current="write" />{/snippet}
 		{#snippet center()}
 			<div class="center-stack">
@@ -112,10 +113,15 @@
 			</div>
 		{/snippet}
 		{#snippet right()}
-			<div class="side-stack">
-				<Storyline storyId={wb.story.id} chapters={wb.chapters} currentId={latestId} />
-				<IdeaPad storyId={wb.story.id} pad={wb.story.idea_pad} onsaved={refresh} />
-			</div>
+			<WorkPanel>
+				{#snippet ideas()}
+					<p class="muted ideas-empty" data-ideas-empty>Ask where the story could go next, then add the beats you like to the guide.</p>
+					<IdeaPad bare storyId={wb.story.id} pad={wb.story.idea_pad} onsaved={refresh} />
+				{/snippet}
+				{#snippet chapters()}
+					<Storyline bare storyId={wb.story.id} chapters={wb.chapters} currentId={latestId} />
+				{/snippet}
+			</WorkPanel>
 		{/snippet}
 	</Shell>
 {/key}

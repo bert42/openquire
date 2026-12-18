@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openChapters } from './fixtures';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -166,6 +167,7 @@ test('an uploaded text far over 512 KB previews and imports', async ({ page }) =
   await expect(rows).toContainText('The Long Tide');
   await page.getByRole('button', { name: 'Import 1 checked chapters' }).click();
   await expect(toastOf(page, 'Imported 1 chapter')).toBeVisible();
+  await openChapters(page);
   await expect(titles(page).last()).toHaveText('The Long Tide');
   await titles(page).last().click();
   await expect(page.locator('.chapter-text p').last()).toHaveText(/Line 8999:/);

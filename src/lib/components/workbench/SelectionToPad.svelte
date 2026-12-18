@@ -4,6 +4,7 @@
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { selectionIn } from '#lib/client/markdown-copy';
 	import { toast } from '#lib/client/toast';
+	import { show } from '#lib/components/workbench/WorkPanel.svelte';
 
 	/**
 	 * "save selection to pad": appends the text selected in the answer (as Markdown) to the idea pad under a heading
@@ -13,8 +14,15 @@
 
 	let text = $state('');
 
-	/** Reports the result to the block, then applies it as usual. */
-	const save = submitting({ reset: true, onResult: (result) => onresult?.(result) });
+	/** Reports the result to the block (and, when saved, opens the Ideas tab), then applies it as usual. */
+	const save = submitting({
+		reset: true,
+		onResult: (result) => {
+			onresult?.(result);
+			// the pad lives in the right panel's Ideas tab: bring it into view
+			if (result.type === 'success') show('ideas');
+		},
+	});
 
 	/**
 	 * A click with nothing selected in the answer: say so, and keep the form from submitting (before the button
