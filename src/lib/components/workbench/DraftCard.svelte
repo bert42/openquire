@@ -23,6 +23,8 @@
 		savedGuide: string;
 		/** How Regenerate's result is applied (the guide block's: it follows the new draft's stream). */
 		regenerate: SubmitFunction;
+		/** Another guide change is out (an add from the Ideas tab, a Use in guide): Regenerate would post the old guide. */
+		waiting?: boolean;
 		/** Notes the result of the card's actions (refusals show under the draft). */
 		onresult: (result: ActionResult) => void;
 		onsaved?: () => void;
@@ -34,7 +36,7 @@
 	 * the autosaving edit box), and Revert to generated, what was sent, Check (opens the review screen), Edit/Done,
 	 * Regenerate and Accept as chapter.
 	 */
-	let { storyId, draft, threadId, guide, savedGuide, regenerate, onresult, onsaved }: Props = $props();
+	let { storyId, draft, threadId, guide, savedGuide, regenerate, waiting = false, onresult, onsaved }: Props = $props();
 
 	/** The edit box is open (instead of the read view). */
 	let editing = $state(false);
@@ -243,7 +245,7 @@
 			<input type="hidden" name="thread" value={threadId} />
 			<input type="hidden" name="guide" value={guide} />
 			<input type="hidden" name="from" value="draft" />
-			<ActionButton label="↻ Regenerate" busyLabel="Starting…" variant="outline" model />
+			<ActionButton label="↻ Regenerate" busyLabel="Starting…" variant="outline" disabled={waiting} model />
 		</form>
 		{#if !blank}
 		<form method="post" action="?/accept" use:enhance={acceptEnhance} class="contents">

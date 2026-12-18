@@ -13,6 +13,7 @@
 	import GuideBlock from '#lib/components/workbench/GuideBlock.svelte';
 	import PlannedLine from '#lib/components/workbench/PlannedLine.svelte';
 	import NextStep from '#lib/components/guide/NextStep.svelte';
+	import { createGuideGate } from '#lib/client/guide-gate.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -33,6 +34,11 @@
 		guide = wb.thread.guide;
 	});
 	let guideBlock = $state<GuideBlock | null>(null);
+	/**
+	 * The page's one gate for "a guide change is in flight": Generate, Use in guide, Use as guide and the Ideas tab's
+	 * "+", "−" and "+ all" each post the guide text the page holds, so while one is out the others wait.
+	 */
+	const guideGate = createGuideGate();
 	let context = $state<ContextStrip | null>(null);
 
 	/** Use as guide changed the guide: bring the guide box into view, ready to edit. */
@@ -97,6 +103,7 @@
 						next={wb.plan.next}
 						using={wb.plan.using}
 						{guide}
+						gate={guideGate}
 						flushGuide={() => guideBlock?.flushGuide() ?? Promise.resolve(true)}
 						onguide={revealGuide}
 					/>
@@ -110,6 +117,7 @@
 						draft={wb.draft}
 						pov={wb.thread.pov}
 						members={data.cast.members}
+						gate={guideGate}
 						flushNotes={() => context?.flushNotes() ?? Promise.resolve(true)}
 						onsaved={refresh}
 					/>
@@ -119,6 +127,7 @@
 						chapterNumber={wb.chapterNumber}
 						answer={wb.answer}
 						{guide}
+						gate={guideGate}
 						flushGuide={() => guideBlock?.flushGuide() ?? Promise.resolve(true)}
 						flushNotes={() => context?.flushNotes() ?? Promise.resolve(true)}
 						onguide={revealGuide}
@@ -136,6 +145,7 @@
 						threadId={wb.thread.id}
 						ideas={data.ideas}
 						{guide}
+						gate={guideGate}
 						lockGuide={() => guideBlock?.lock() ?? Promise.resolve(true)}
 						unlockGuide={() => guideBlock?.unlock()}
 						onguide={showGuideEnd}

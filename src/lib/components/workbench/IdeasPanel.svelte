@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import ActionButton from '#lib/components/ActionButton.svelte';
@@ -10,6 +10,7 @@
 	import { createRefusals, showNotice } from '#lib/client/results.svelte';
 	import type { IdeasState } from '#lib/server/data';
 	import type { WorkbenchScope } from '#lib/results/scopes';
+	import type { GuideGate } from '#lib/client/guide-gate.svelte';
 
 	type Props = {
 		storyId: number;
@@ -18,6 +19,8 @@
 		ideas: IdeasState;
 		/** The guide box's current text, posted with every add and removal. */
 		guide: string;
+		/** The page's gate for a guide change in flight: an add or a removal takes it, and waits while a Generate or a Use is out. */
+		gate: GuideGate;
 		/** Makes the guide box read-only and saves it; resolves false when it could not be saved (it is unlocked again). */
 		lockGuide: () => Promise<boolean>;
 		/** Lets the guide box be typed in again. */
@@ -32,7 +35,7 @@
 	 * line says what the tab is for. Asks, Stop and the failure sentences work as on the Plan page, which keeps the full
 	 * handling (endings, Take, a prose reply kept as a draft).
 	 */
-	let { storyId, threadId, ideas, guide, lockGuide, unlockGuide, onguide }: Props = $props();
+	let { storyId, threadId, ideas, guide, gate, lockGuide, unlockGuide, onguide }: Props = $props();
 
 	/** A live ask (just started, or found by a reload) is followed to its end; then the workbench is re-read, so the directions or the failure show. */
 	const asking = createFollower({
@@ -67,21 +70,37 @@
 	/** An ask, Stop or a dismiss: its refusal shows in the tab, and the page is re-read. */
 	const submit = refusals.submit();
 
-	/** Whether an add or a removal is on its way. */
-	let changing = false;
+	/** The tab's root, where the beats' controls are looked up to take the focus. */
+	let root = $state<HTMLElement | null>(null);
+
+	/** A Generate or a Use in guide / Use as guide is out: the beats' "+", "−" and "+ all" wait for it. */
+	const blocked = $derived(gate.holder === 'generate' || gate.holder === 'use');
 
 	/**
-	 * The submit function of an add ("+", "+ all") or a removal ("−"): a second one before the first has come back is
-	 * dropped; the guide box is locked and saves what is typed (a box that cannot save refuses the change); the guide's
-	 * text is posted; once the answer is in, the workbench is re-read, the box is unlocked and, after an add, its new
-	 * last line is shown.
+	 * The control that takes the focus once a change has landed: the beat's "−" after its add, its "+" after its removal,
+	 * the chapter's first "−" after "+ all"; null when it is not on the page.
+	 * @param kind an add or a removal
+	 * @param formData what the form posted (the direction, the chapter and, for one beat, the beat)
+	 */
+	function nextControl(kind: 'add' | 'remove', formData: FormData): HTMLElement | null {
+		const chapter = `${formData.get('id')}:${formData.get('c')}`;
+		const wanted = kind === 'add' ? '.minus' : '.plus';
+		if (!formData.has('b')) return root?.querySelector<HTMLElement>(`[data-idea-chapter="${chapter}"] ${wanted}`) ?? null;
+		return root?.querySelector<HTMLElement>(`[data-idea-beat="${chapter}:${formData.get('b')}"] ${wanted}`) ?? null;
+	}
+
+	/**
+	 * The submit function of an add ("+", "+ all") or a removal ("−"), run under the page's guide gate (so a second one,
+	 * or one while a Generate or a Use is out, is dropped): the guide box is locked and saves what is typed (a box that
+	 * cannot save refuses the change); the guide's text is posted; once the answer is in, the workbench is re-read (a
+	 * refusal too), the box is unlocked, the focus goes to the beat's new control when the clicked one had it and, after
+	 * an add, the guide's new last line is shown.
 	 * @param kind an add or a removal
 	 */
 	function guideChange(kind: 'add' | 'remove'): SubmitFunction {
-		return async ({ formData, cancel }) => {
-			// a second click before the first change has come back would add the beat twice
-			if (changing) return cancel();
-			changing = true;
+		return async ({ formData, cancel, submitter }) => {
+			// the clicked control goes away with the re-render: a keyboard user keeps a place to stand
+			const hadFocus = submitter instanceof HTMLElement && document.activeElement === submitter;
 			let locked = false;
 			try {
 				locked = await lockGuide();
@@ -90,7 +109,6 @@
 				unlockGuide();
 			}
 			if (!locked) {
-				changing = false;
 				cancel();
 				refusals.set({ error: 'The guide has text that could not be saved. Fix that first.', scope: 'ideas' });
 				return;
@@ -100,9 +118,15 @@
 				refusals.note(result);
 				try {
 					await update({ reset: false });
+					// a refusal is not re-read by update: re-read, so a direction dismissed elsewhere goes
+					if (result.type === 'failure' || result.type === 'error') await invalidate('openquire:workbench');
 				} finally {
 					unlockGuide();
-					changing = false;
+				}
+				if (hadFocus) {
+					await tick();
+					const next = result.type === 'success' ? nextControl(kind, formData) : null;
+					(next ?? (submitter instanceof HTMLElement && submitter.isConnected ? submitter : null))?.focus({ preventScroll: true });
 				}
 				if (result.type !== 'success') return;
 				showNotice(result.data);
@@ -110,8 +134,10 @@
 			};
 		};
 	}
-	const addEnhance = guideChange('add');
-	const removeEnhance = guideChange('remove');
+	const addChange = guideChange('add');
+	const removeChange = guideChange('remove');
+	const addEnhance: SubmitFunction = (input) => gate.guard('ideas', addChange)(input);
+	const removeEnhance: SubmitFunction = (input) => gate.guard('ideas', removeChange)(input);
 
 	/** The failed ask's sentence, as the Plan page words it. */
 	const failureText = $derived(askFailureText(ideas.ask));
@@ -120,7 +146,7 @@
 	const directions = $derived(ideas.runs.flatMap((run) => run.directions));
 </script>
 
-<section class="ideas" data-ideas>
+<section class="ideas" data-ideas bind:this={root}>
 	<div class="ask-row" id="ideas-ask" bind:this={askRow}>
 		<input class="lean" bind:value={lean} maxlength={500} placeholder="Lean toward…" aria-label="Lean toward" autocomplete="off" disabled={live} />
 		<div class="ask-actions">
@@ -151,7 +177,7 @@
 	{:else}
 		<div class="directions">
 			{#each directions as direction (direction.id)}
-				<IdeaDirection {direction} {threadId} add={addEnhance} remove={removeEnhance} dismiss={submit} {guide} />
+				<IdeaDirection {direction} {threadId} add={addEnhance} remove={removeEnhance} dismiss={submit} {blocked} />
 			{/each}
 		</div>
 	{/if}

@@ -15,8 +15,8 @@
 		remove: SubmitFunction;
 		/** The submit function of the dismiss. */
 		dismiss: SubmitFunction;
-		/** The guide box's current text, posted with every add and removal. */
-		guide: string;
+		/** A Generate or a Use in guide / Use as guide is out: the "+", "−" and "+ all" are disabled until it is back. */
+		blocked?: boolean;
 	};
 
 	/**
@@ -25,7 +25,15 @@
 	 * chapter's guide took also have a "−" (take it out again). A beat used anywhere else (a planned card, an earlier
 	 * chapter's guide) has no button. The small × dismisses the direction.
 	 */
-	let { direction, threadId, add, remove, dismiss, guide }: Props = $props();
+	let { direction, threadId, add, remove, dismiss, blocked = false }: Props = $props();
+
+	/**
+	 * The id of a beat's text, which describes its "+" or "−" (their names stay "Add to the guide" and "Remove from the
+	 * guide").
+	 * @param c the chapter's index
+	 * @param b the beat's index
+	 */
+	const textId = (c: number, b: number): string => `idea-beat-${direction.id}-${c}-${b}`;
 </script>
 
 <article class="idea-direction" data-idea-direction={direction.id}>
@@ -38,22 +46,21 @@
 	</header>
 	{#if direction.pitch.trim() !== ''}<p class="pitch">{direction.pitch}</p>{/if}
 	{#each direction.chapters as chapter, i (i)}
-		<section class="chapter" data-idea-chapter>
+		<section class="chapter" data-idea-chapter="{direction.id}:{i}">
 			<div class="chapter-head">
 				<h4 class="chapter-title">{chapter.title.trim() === '' ? 'A chapter' : chapter.title}</h4>
 				{#if chapter.beats.some((b) => !b.used)}
 					<form method="POST" action="?/addIdeaChapter" use:enhance={add}>
 						<input type="hidden" name="id" value={direction.id} />
 						<input type="hidden" name="c" value={i} />
-						<input type="hidden" name="guide" value={guide} />
-						<Button type="submit" variant="ghost" size="xs" class="add-all" aria-label="Add every beat to the guide">+ all</Button>
+						<Button type="submit" variant="ghost" size="xs" class="add-all" aria-label="Add every beat to the guide" disabled={blocked}>+ all</Button>
 					</form>
 				{/if}
 			</div>
 			{#if chapter.beats.length > 0}
 				<ul class="beats">
 					{#each chapter.beats as beat, j (j)}
-						<li class="beat" data-idea-beat data-used={beat.used ? '' : undefined}>
+						<li class="beat" data-idea-beat="{direction.id}:{i}:{j}" data-used={beat.used ? '' : undefined}>
 							<span class="mark">
 								{#if beat.used}
 									<Check class="check" aria-hidden="true" />
@@ -62,19 +69,17 @@
 										<input type="hidden" name="id" value={direction.id} />
 										<input type="hidden" name="c" value={i} />
 										<input type="hidden" name="b" value={j} />
-										<input type="hidden" name="guide" value={guide} />
-										<Button type="submit" variant="outline" size="icon-xs" class="plus" aria-label="Add to the guide" title="Add to the guide">+</Button>
+										<Button type="submit" variant="outline" size="icon-xs" class="plus" aria-label="Add to the guide" aria-describedby={textId(i, j)} title="Add to the guide" disabled={blocked}>+</Button>
 									</form>
 								{/if}
 							</span>
-							<span class="text">{#if beat.used}<span class="sr-only">added </span>{/if}{beat.text}</span>
+							<span class="text" id={textId(i, j)}>{#if beat.used}<span class="sr-only">added </span>{/if}{beat.text}</span>
 							{#if beat.used && beat.guideThread === threadId}
 								<form method="POST" action="?/removeIdeaBeat" use:enhance={remove}>
 									<input type="hidden" name="id" value={direction.id} />
 									<input type="hidden" name="c" value={i} />
 									<input type="hidden" name="b" value={j} />
-									<input type="hidden" name="guide" value={guide} />
-									<Button type="submit" variant="ghost" size="icon-xs" class="minus" aria-label="Remove from the guide" title="Remove from the guide">−</Button>
+									<Button type="submit" variant="ghost" size="icon-xs" class="minus" aria-label="Remove from the guide" aria-describedby={textId(i, j)} title="Remove from the guide" disabled={blocked}>−</Button>
 								</form>
 							{/if}
 						</li>

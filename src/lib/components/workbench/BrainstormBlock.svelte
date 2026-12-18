@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Button } from '#lib/components/ui/button/index';
@@ -17,6 +17,7 @@
 	import type { WorkbenchState } from '#lib/server/data';
 	import { createRefusals } from '#lib/client/results.svelte';
 	import type { WorkbenchScope } from '#lib/results/scopes';
+	import type { GuideGate } from '#lib/client/guide-gate.svelte';
 
 	type Props = {
 		threadId: number;
@@ -25,6 +26,8 @@
 		answer: WorkbenchState['answer'];
 		/** The guide box's current text, sent with Use as guide. */
 		guide: string;
+		/** The page's gate for a guide change in flight: Use as guide waits while another one is out. */
+		gate: GuideGate;
 		/** Saves the guide box now (before Use as guide, so its autosave cannot overwrite the result). */
 		flushGuide?: () => Promise<boolean>;
 		/** Saves the notes box now (before Ask, so its autosave cannot be missed). */
@@ -41,7 +44,7 @@
 	 * the block's error line, then the answer: streamed as plain text while it is written, then the stored answer rendered
 	 * from Markdown with its thinking and actions. Not a chat: each Ask sends only the current question.
 	 */
-	let { threadId, question: savedQuestion, chapterNumber, answer, guide, flushGuide, flushNotes, onguide, ondraft, onsaved }: Props = $props();
+	let { threadId, question: savedQuestion, chapterNumber, answer, guide, gate, flushGuide, flushNotes, onguide, ondraft, onsaved }: Props = $props();
 
 	const NO_ANSWER = 'Ask your co-author anything about the next chapter';
 
@@ -81,14 +84,18 @@
 	/** Ask: keeps the question box's text after a success (no form reset) and follows the new answer at once. */
 	const askEnhance = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
 
-	/** Use as guide: the guide box is saved first, then the answer is added to it and the guide box shows the result. */
-	const useAsGuide = refusals.submit({
+	/**
+	 * Use as guide: the guide box is saved first, then the answer is added to it and the guide box shows the result; the
+	 * page's gate is held until then, and the post is dropped while another guide change holds it.
+	 */
+	const useAsGuideSubmit = refusals.submit({
 		before: async () => void (await flushGuide?.()),
 		reset: true,
 		after: (result) => {
 			if (result.type === 'success') onguide?.();
 		},
 	});
+	const useAsGuide: SubmitFunction = (input) => gate.guard('use', useAsGuideSubmit)(input);
 
 	/** Use as draft: the guide box is saved first (the new version notes the guide of that moment), then the draft shows it. */
 	const useAsDraft = refusals.submit({
@@ -153,7 +160,7 @@
 						<form method="post" action="?/useAsGuide" use:enhance={useAsGuide} class="contents">
 							<input type="hidden" name="thread" value={threadId} />
 							<input type="hidden" name="guide" value={guide} />
-							<ActionButton label="Use as guide" busyLabel="Copying…" variant="ghost" size="xs" />
+							<ActionButton label="Use as guide" busyLabel="Copying…" variant="ghost" size="xs" disabled={gate.holder !== null} />
 						</form>
 						<form method="post" action="?/useAsDraft" use:enhance={useAsDraft} class="contents">
 							<input type="hidden" name="thread" value={threadId} />

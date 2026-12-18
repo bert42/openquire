@@ -28,6 +28,17 @@ notice) live in `#lib/results/scopes`, shared with the server; see its README fo
 
 Tests: `test/client/results.test.ts`.
 
+## The story page's guide gate
+
+`guide-gate.svelte.ts` (`createGuideGate`) is the story page's one gate for "a guide change is in flight". Generate (and
+Regenerate), Use in guide, Use as guide and the Ideas tab's "+", "−" and "+ all" each post the guide text the page
+holds, which stays the old text until the page is re-read after another of them; so only one may be out at a time.
+`guard(writer, submit)` wraps a form's SubmitFunction: it is cancelled while the gate is held, else the gate is held
+from the submit until the result is applied (or the post is cancelled or throws). `holder` names the writer whose post
+is out; the page's other writers are disabled while it is set (the Ideas tab only for a Generate or a Use; its own
+second click is dropped). Tests: `test/client/guide-gate.test.ts` (run with the whole `bun test`: the runes preload
+is not ready for a single file run alone).
+
 ## Following a generation
 
 A generation (one model run) streams over SSE at `/generations/<id>/stream`; the server replays everything streamed so

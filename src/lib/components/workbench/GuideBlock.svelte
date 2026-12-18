@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type SubmitFunction } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Badge } from '#lib/components/ui/badge/index';
@@ -16,6 +16,7 @@
 	import type { CastMember, WorkbenchState } from '#lib/server/data';
 	import { createRefusals } from '#lib/client/results.svelte';
 	import type { WorkbenchScope } from '#lib/results/scopes';
+	import type { GuideGate } from '#lib/client/guide-gate.svelte';
 
 	type Props = {
 		storyId: number;
@@ -29,6 +30,8 @@
 		/** The chapter's point of view and the cast the control offers (not shown without a cast). */
 		pov: WorkbenchState['thread']['pov'];
 		members: Pick<CastMember, 'characterId' | 'name'>[];
+		/** The page's gate for a guide change in flight: Generate and Regenerate wait while another one is out. */
+		gate: GuideGate;
 		/** Saves the notes box now (before a Generate, so its autosave cannot be missed). */
 		flushNotes?: () => Promise<boolean>;
 		onsaved?: () => void;
@@ -39,7 +42,7 @@
 	 * written), the guide's error line, then the selected draft: streamed as plain text while it is written, then the
 	 * stored version as a DraftCard, or an empty state; the draft's error line under it.
 	 */
-	let { storyId, threadId, chapterNumber, guide = $bindable(''), savedGuide, draft, pov, members, flushNotes, onsaved }: Props = $props();
+	let { storyId, threadId, chapterNumber, guide = $bindable(''), savedGuide, draft, pov, members, gate, flushNotes, onsaved }: Props = $props();
 
 	let generateForm = $state<HTMLFormElement | null>(null);
 	let generateButton = $state<ActionButton | null>(null);
@@ -93,13 +96,20 @@
 		locked = false;
 	}
 
-	/** ⌘/Ctrl+Enter in the guide box: Generate, unless a draft is being written. */
+	/** Another guide change is out (an add from the Ideas tab, a Use in guide): Generate would post the old guide. */
+	const waiting = $derived(gate.holder !== null);
+
+	/** ⌘/Ctrl+Enter in the guide box: Generate, unless a draft is being written or another guide change is out. */
 	function generateNow(): void {
-		if (!live) generateForm?.requestSubmit();
+		if (!live && !waiting) generateForm?.requestSubmit();
 	}
 
-	/** Generate and Regenerate: keep the guide box's text (no form reset) and follow the new draft at once. */
-	const generateEnhance = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
+	/**
+	 * Generate and Regenerate: keep the guide box's text (no form reset) and follow the new draft at once; the page's gate
+	 * is held until the result is applied, and the post is dropped while another guide change holds it.
+	 */
+	const generateSubmit = refusals.submit({ before: async () => void (await flushNotes?.()), follow: (id) => stream.follow(id) });
+	const generateEnhance: SubmitFunction = (input) => gate.guard('generate', generateSubmit)(input);
 </script>
 
 <section id="guide-draft" class="guide-draft">
@@ -134,7 +144,7 @@
 						<!-- Stop aborts the running draft; its stream then ends and the partial draft shows. -->
 						<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" onclick={stream.stop} />
 					{/if}
-					<ActionButton bind:this={generateButton} id="generate-btn" label="Generate" busyLabel="Generating…" busy={live} model />
+					<ActionButton bind:this={generateButton} id="generate-btn" label="Generate" busyLabel="Generating…" busy={live} disabled={waiting} model />
 				</div>
 			</form>
 			<ErrorSlot error={guideRefusal?.error} link={guideRefusal?.link} />
@@ -154,7 +164,7 @@
 				</article>
 			{:else if draft}
 				{#key draft.id}
-					<DraftCard {storyId} {draft} {threadId} {guide} {savedGuide} regenerate={generateEnhance} onresult={refusals.note} {onsaved} />
+					<DraftCard {storyId} {draft} {threadId} {guide} {savedGuide} regenerate={generateEnhance} {waiting} onresult={refusals.note} {onsaved} />
 				{/key}
 			{:else}
 				<EmptyState title="Write a guide, then Generate" hint="Or use the brainstorming box below to get inspiration." />

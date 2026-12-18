@@ -41,6 +41,20 @@ test.describe('the Ideas tab of the story page', () => {
   }
 
   /**
+   * Adds a beat of the current ask to a planned card on the Plan page, then opens the story page, which names it on its
+   * planned line (with Use in guide).
+   * @param page the page
+   */
+  async function planCard(page: Page): Promise<void> {
+    await page.goto(`/stories/${ids.storyId}/plan`);
+    await page.waitForLoadState('networkidle');
+    await page.locator('[data-beat]', { hasText: 'Mara refuses to sign' }).getByRole('button', { name: /^Add to / }).first().click();
+    await expect(page.locator('#toaster li', { hasText: /Added (to|as) Chapter \d+/ })).toBeVisible();
+    await open(page);
+    await expect(page.locator('#planned-line').getByRole('button', { name: 'Use in guide' })).toBeVisible();
+  }
+
+  /**
    * Presses Where next? in the panel with a lean.
    * @param page the page, on the story page
    * @param lean what to lean toward
@@ -110,8 +124,13 @@ test.describe('the Ideas tab of the story page', () => {
     }
   });
 
-  test.afterAll(() => {
-    server?.kill();
+  test.afterAll(async () => {
+    // the server must be gone before its database is: one still writing to a removed directory prints a disk I/O error
+    if (server && server.exitCode === null && server.signalCode === null) {
+      const exited = new Promise<void>((resolve) => server.once('exit', () => resolve()));
+      server.kill();
+      await exited;
+    }
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -219,6 +238,87 @@ test.describe('the Ideas tab of the story page', () => {
     await page.unroute('**?/addIdeaBeat');
   });
 
+  test('the focus moves to the beat\'s − after a + from the keyboard, and back to its + after the −', async ({ page }) => {
+    await fresh(page);
+    await setGuide(page, 'Focus.');
+    const row = beat(page, 'the village invites him to stay');
+    const plus = row.getByRole('button', { name: 'Add to the guide' });
+    await expect(plus).toHaveAccessibleDescription('the village invites him to stay');
+    await plus.focus();
+    await page.keyboard.press('Enter');
+    const minus = row.getByRole('button', { name: 'Remove from the guide' });
+    await expect(minus).toBeFocused();
+    await expect(minus).toHaveAccessibleDescription(/the village invites him to stay/);
+    await expect(guide(page)).toHaveValue('Focus.\nthe village invites him to stay');
+    await page.keyboard.press('Enter');
+    await expect(row.getByRole('button', { name: 'Add to the guide' })).toBeFocused();
+    await expect(guide(page)).toHaveValue('Focus.');
+  });
+
+  test('+ all from the keyboard leaves the focus on the chapter\'s first −', async ({ page }) => {
+    await fresh(page);
+    await setGuide(page, 'All.');
+    const chapter = direction(page, 'The device in the cellar').locator('[data-idea-chapter]', { hasText: 'Under the floor' });
+    await chapter.getByRole('button', { name: 'Add every beat to the guide' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(chapter.getByRole('button', { name: 'Remove from the guide' }).first()).toBeFocused();
+  });
+
+  test('Generate and Use in guide wait while an add is out, and the beat stays in the guide', async ({ page }) => {
+    await fresh(page);
+    await planCard(page);
+    await setGuide(page, 'Gated.');
+    const generate = page.locator('#generate-btn');
+    const use = page.locator('#planned-line').getByRole('button', { name: 'Use in guide' });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**?/addIdeaBeat', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await beat(page, 'a boat arrives before the storm').getByRole('button', { name: 'Add to the guide' }).click();
+    await expect(generate).toBeDisabled();
+    await expect(use).toBeDisabled();
+    release();
+    await expect(guide(page)).toHaveValue('Gated.\na boat arrives before the storm');
+    await expect(generate).toBeEnabled();
+    await expect(use).toBeEnabled();
+    await page.unroute('**?/addIdeaBeat');
+    // Use in guide now posts the guide with the beat in it, so the beat stays
+    await use.click();
+    await expect(page.locator('#planned-line')).toContainText('in the guide');
+    await expect(guide(page)).toHaveValue(/^Gated\.\na boat arrives before the storm\n/);
+    await page.reload();
+    await expect(guide(page)).toHaveValue(/^Gated\.\na boat arrives before the storm\n/);
+  });
+
+  test('a + waits while Use in guide is out, and what Use in guide wrote stays', async ({ page }) => {
+    await fresh(page);
+    await planCard(page);
+    await setGuide(page, 'Used.');
+    const plus = beat(page, 'she lies to it about the light').getByRole('button', { name: 'Add to the guide' });
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**?/usePlanned', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.locator('#planned-line').getByRole('button', { name: 'Use in guide' }).click();
+    await expect(plus).toBeDisabled();
+    await expect(page.locator('#generate-btn')).toBeDisabled();
+    release();
+    await expect(page.locator('#planned-line')).toContainText('in the guide');
+    await expect(plus).toBeEnabled();
+    await page.unroute('**?/usePlanned');
+    const withCard = await guide(page).inputValue();
+    expect(withCard.startsWith('Used.\n')).toBe(true);
+    expect(withCard.length).toBeGreaterThan('Used.\n'.length);
+    await plus.click();
+    // the beat goes on a new last line, in the guide's list style
+    const escaped = withCard.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await expect(guide(page)).toHaveValue(new RegExp(`^${escaped}\\n(- )?she lies to it about the light$`));
+  });
+
   test('a beat added here shows used on the Plan page with no −', async ({ page }) => {
     await fresh(page);
     await beat(page, "the device answers in her father's voice").getByRole('button', { name: 'Add to the guide' }).click();
@@ -289,6 +389,8 @@ test.describe('the Ideas tab of the story page', () => {
     const slot = panel(page).locator('.error-slot');
     await expect(slot).not.toBeEmpty();
     await expect(slot).toBeInViewport();
+    // the refusal re-reads the page too, so the direction dismissed in the other tab goes here as well
+    await expect(direction(page, title)).toHaveCount(0);
   });
 
   test('dismiss removes the direction', async ({ page }) => {
