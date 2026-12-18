@@ -62,10 +62,10 @@ test.describe('the plan page', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test('the story sidebar opens the Plan page, which starts empty', async ({ page }) => {
+  test('the story rail opens the Plan page, which starts empty', async ({ page }) => {
     await open(page, `/stories/${ids.storyId}`);
     await expect(page.locator('#planned-line')).toContainText('Nothing planned');
-    await page.locator('#left').getByRole('link', { name: 'Plan', exact: true }).click();
+    await page.locator('[data-rail]').getByRole('link', { name: 'Plan', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${ids.storyId}/plan$`));
     await expect(page.locator('#plan-page h1')).toHaveText('Plan');
     await expect(page.locator('#story-premise')).toBeVisible();

@@ -58,7 +58,7 @@ test.afterAll(() => {
 async function openImport(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('a.story-card', { hasText: 'Harbour Lights' }).click();
-  await page.getByRole('link', { name: 'Import chapters…' }).click();
+  await page.locator('[data-rail]').getByRole('link', { name: 'Import', exact: true }).click();
   await expect(page).toHaveURL(/\/import$/);
   await page.waitForLoadState('networkidle');
 }

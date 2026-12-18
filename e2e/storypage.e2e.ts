@@ -190,7 +190,7 @@ test('a deleted chapter goes to the trash after a confirm, and Restore brings it
   // the storyline on the trash page follows
   await expect(rows(page).locator('a')).toHaveText(CHAPTER_TITLES);
 
-  await page.getByRole('link', { name: '← The Lighthouse Ledger' }).click();
+  await page.locator('[data-rail]').getByRole('link', { name: 'Write', exact: true }).click();
   await expect(rows(page).locator('a')).toHaveText(CHAPTER_TITLES);
   await expect(page.locator('#storyline li[aria-current="true"]')).toHaveText(new RegExp(CHAPTER_TITLES[2]!));
 });

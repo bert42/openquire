@@ -2,8 +2,7 @@
 	import { tick, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
-	import { Button } from '#lib/components/ui/button/index';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import Storyline from '#lib/components/storyline/Storyline.svelte';
 	import ContextStrip from '#lib/components/workbench/ContextStrip.svelte';
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
@@ -54,7 +53,7 @@
 <!-- another story: fresh fields, so autosaves go to the story they were typed for -->
 {#key wb.story.id}
 	<Shell section="stories" story={wb.story}>
-		{#snippet left()}<StorySidebar story={data.story} cast={data.cast.members} />{/snippet}
+		{#snippet rail()}<StoryRail storyId={wb.story.id} current="write" />{/snippet}
 		{#snippet center()}
 			<div class="center-stack">
 				{#if data.offer}
@@ -63,7 +62,6 @@
 				<NextStep progress={data.guide} place={{ page: 'story', storyId: wb.story.id }} />
 				<div class="page-head">
 					<h1>{wb.story.title}</h1>
-					<Button variant="ghost" size="sm" href="/stories/{wb.story.id}/settings" title="Title, kicker, byline, lede, generate instruction">⚙ Story settings</Button>
 				</div>
 				<ContextStrip
 					bind:this={context}

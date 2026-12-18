@@ -167,7 +167,7 @@ textarea.story-text {
   font-size: 0.875rem;
 }
 
-/* Three-column page shell: one column on narrow screens, side columns sticky from 1000px. */
+/* Three-column page shell: one column on narrow screens (the story rail a row under the top bar), side columns sticky from 1000px. */
 .shell-columns {
   display: grid;
   grid-template-columns: 1fr;
@@ -187,6 +187,19 @@ textarea.story-text {
   .shell-columns.no-left.no-right {
     grid-template-columns: minmax(0, 1fr);
   }
+  .shell-columns.has-rail {
+    grid-template-columns: 64px minmax(0, 1fr) 300px;
+  }
+  .shell-columns.has-rail.no-right {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .shell-columns.has-rail.wide-right {
+    grid-template-columns: 64px minmax(0, 1fr) 400px;
+  }
+  .col-rail {
+    height: calc(100vh - var(--topbar-h) - 2rem);
+  }
+  .col-rail,
   .col-left,
   .col-right {
     position: sticky;

@@ -3,7 +3,7 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import Shell from '#lib/components/Shell.svelte';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import Callout from '#lib/components/Callout.svelte';
@@ -94,7 +94,7 @@
 <svelte:head><title>Story notes · suggestions · {story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={story} page="Story notes">
-	{#snippet left()}<StorySidebar story={data.story} cast={data.cast.members} />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="notes" />{/snippet}
 	{#snippet center()}
 		<div class="center-stack" id="notes-screen">
 			<div class="page-head">

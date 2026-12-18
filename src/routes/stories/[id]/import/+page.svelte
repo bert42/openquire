@@ -3,6 +3,7 @@
 	import { enhance } from '$app/forms';
 	import { afterNavigate, goto } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Button } from '#lib/components/ui/button/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
@@ -57,7 +58,7 @@
 <svelte:head><title>Import · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page={review ? 'Review import' : 'Import'}>
-	{#snippet left()}<Button variant="outline" size="sm" class="w-full" href="/stories/{data.story.id}">← {data.story.title}</Button>{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="import" />{/snippet}
 	{#snippet center()}
 		{#if review}
 			<div class="import mx-auto grid max-w-4xl gap-4">

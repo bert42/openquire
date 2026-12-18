@@ -103,8 +103,8 @@ test('a story shows the global values read-only, can override them, and can go b
   await expect(page.locator('#global-editor')).toContainText('mock-large');
 });
 
-test('the story sidebar links to the editor page', async ({ page }) => {
-  await page.goto(`/stories/${seedIds().storyId}`);
-  await page.getByRole('link', { name: 'Editor', exact: true }).click();
+test('the cast tabs link to the editor page', async ({ page }) => {
+  await page.goto(`/stories/${seedIds().storyId}/cast`);
+  await page.locator('[data-cast-tabs]').getByRole('link', { name: 'Editor', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/stories/${seedIds().storyId}/editor$`));
 });

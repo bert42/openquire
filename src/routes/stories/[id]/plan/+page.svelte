@@ -10,7 +10,7 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import MeterBar from '#lib/components/MeterBar.svelte';
 	import SentView from '#lib/components/workbench/SentView.svelte';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import DirectionCard from '#lib/components/plan/DirectionCard.svelte';
 	import PlannedCard from '#lib/components/plan/PlannedCard.svelte';
 	import WrittenRow from '#lib/components/plan/WrittenRow.svelte';
@@ -208,7 +208,7 @@
 <svelte:head><title>Plan · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Plan">
-	{#snippet left()}<StorySidebar story={data.story} cast={data.cast.members} />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="plan" />{/snippet}
 	{#snippet center()}
 		<section class="plan-page mx-auto grid max-w-2xl gap-4" id="plan-page">
 			<div class="page-head">
