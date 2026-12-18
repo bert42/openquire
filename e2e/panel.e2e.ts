@@ -95,6 +95,18 @@ test.describe('the right panel of the story page', () => {
     await expect(page.locator('#idea-pad')).toHaveValue(typed);
   });
 
+  test('the idea pad has its full height when Ideas is opened after a reload on Chapters', async ({ page }) => {
+    await open(page);
+    const expected = (await page.locator('#idea-pad').boundingBox())!.height;
+    expect(expected).toBeGreaterThan(100);
+    await tab(page, 'chapters').click();
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await tab(page, 'ideas').click();
+    const box = await page.locator('#idea-pad').boundingBox();
+    expect(Math.abs(box!.height - expected)).toBeLessThanOrEqual(1);
+  });
+
   test('the idea pad is at least 340px wide at 1440', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page);

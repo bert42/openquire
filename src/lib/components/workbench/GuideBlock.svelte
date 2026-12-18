@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import * as Card from '#lib/components/ui/card/index';
@@ -64,6 +65,29 @@
 		return guideField?.flush() ?? Promise.resolve(true);
 	}
 
+	/**
+	 * The guide box is read-only while something else changes the saved guide (an add from the Ideas tab), so it never
+	 * holds typing newer than that change (its next save would write the change away).
+	 */
+	let locked = $state(false);
+
+	/**
+	 * Makes the guide box read-only, then saves what is typed in it. Resolves true once the server holds its text; on a
+	 * failed save the box is unlocked again and it resolves false.
+	 */
+	export async function lock(): Promise<boolean> {
+		locked = true;
+		await tick();
+		const saved = await flushGuide();
+		if (!saved) locked = false;
+		return saved;
+	}
+
+	/** Lets the guide box be typed in again (once the page has been re-read after the change). */
+	export function unlock(): void {
+		locked = false;
+	}
+
 	/** ⌘/Ctrl+Enter in the guide box: Generate, unless a draft is being written. */
 	function generateNow(): void {
 		if (!live) generateForm?.requestSubmit();
@@ -96,6 +120,7 @@
 					rows={4}
 					placeholder="What should this chapter do? (⌘/Ctrl+Enter generates)"
 					aria-label="Guide: what should this chapter do?"
+					readonly={locked}
 					submitTarget={generateNow}
 					{onsaved}
 				/>

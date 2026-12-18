@@ -7,6 +7,7 @@
 	import ContextStrip from '#lib/components/workbench/ContextStrip.svelte';
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
 	import IdeaPad from '#lib/components/workbench/IdeaPad.svelte';
+	import IdeasPanel from '#lib/components/workbench/IdeasPanel.svelte';
 	import WorkPanel from '#lib/components/workbench/WorkPanel.svelte';
 	import BrainstormBlock from '#lib/components/workbench/BrainstormBlock.svelte';
 	import GuideBlock from '#lib/components/workbench/GuideBlock.svelte';
@@ -40,6 +41,21 @@
 		const box = document.getElementById('guide');
 		box?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 		box?.focus({ preventScroll: true });
+	}
+
+	/**
+	 * A beat from the Ideas tab landed in the guide: scroll the guide box to its last line, where the beat went, without
+	 * moving the page or taking the focus (the author is clicking in the panel).
+	 */
+	async function showGuideEnd(): Promise<void> {
+		await tick();
+		await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+		const box = document.getElementById('guide');
+		if (!(box instanceof HTMLTextAreaElement)) return;
+		const x = window.scrollX;
+		const y = window.scrollY;
+		box.scrollTop = box.scrollHeight;
+		if (window.scrollX !== x || window.scrollY !== y) window.scrollTo(x, y);
 	}
 
 	/** Use as draft added a version: bring the draft card into view. */
@@ -115,7 +131,15 @@
 		{#snippet right()}
 			<WorkPanel>
 				{#snippet ideas()}
-					<p class="muted ideas-empty" data-ideas-empty>Ask where the story could go next, then add the beats you like to the guide.</p>
+					<IdeasPanel
+						storyId={wb.story.id}
+						threadId={wb.thread.id}
+						ideas={data.ideas}
+						{guide}
+						lockGuide={() => guideBlock?.lock() ?? Promise.resolve(true)}
+						unlockGuide={() => guideBlock?.unlock()}
+						onguide={showGuideEnd}
+					/>
 					<IdeaPad bare storyId={wb.story.id} pad={wb.story.idea_pad} onsaved={refresh} />
 				{/snippet}
 				{#snippet chapters()}

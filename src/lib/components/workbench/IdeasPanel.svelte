@@ -1,0 +1,210 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidate } from '$app/navigation';
+	import ActionButton from '#lib/components/ActionButton.svelte';
+	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
+	import IdeaDirection from '#lib/components/workbench/IdeaDirection.svelte';
+	import { createFollower } from '#lib/client/follower.svelte';
+	import { createRefusals, showNotice } from '#lib/client/results.svelte';
+	import type { IdeasState } from '#lib/server/data';
+	import type { WorkbenchScope } from '#lib/results/scopes';
+
+	type Props = {
+		storyId: number;
+		/** The thread the guide box belongs to. */
+		threadId: number;
+		ideas: IdeasState;
+		/** The guide box's current text, posted with every add and removal. */
+		guide: string;
+		/** Makes the guide box read-only and saves it; resolves false when it could not be saved (it is unlocked again). */
+		lockGuide: () => Promise<boolean>;
+		/** Lets the guide box be typed in again. */
+		unlockGuide: () => void;
+		/** Called after an add has landed in the guide box. */
+		onguide: () => void;
+	};
+
+	/**
+	 * The Ideas tab's directions: the ask row (lean, how many chapters, Where next?; Stop while an ask runs), then the
+	 * directions of the story's "Where next?" asks, newest ask first, each beat one click from the guide. With none, one
+	 * line says what the tab is for. Asks, Stop and the failure sentences work as on the Plan page, which keeps the full
+	 * handling (endings, Take, a prose reply kept as a draft).
+	 */
+	let { storyId, threadId, ideas, guide, lockGuide, unlockGuide, onguide }: Props = $props();
+
+	/** A live ask (just started, or found by a reload) is followed to its end; then the workbench is re-read, so the directions or the failure show. */
+	const asking = createFollower({
+		stored: () => (ideas.ask.generationId === null ? null : { id: ideas.ask.generationId, live: ideas.ask.live }),
+		refresh: () => invalidate('openquire:workbench'),
+	});
+	const live = $derived(asking.live);
+
+	/** How far an ask looks, and what to lean toward; the lean is saved by an ask and comes back with the page. */
+	let count = $state(3);
+	let lean = $state(untrack(() => ideas.ask.lean));
+	let leanOf = untrack(() => `${storyId}:${ideas.ask.lean}`);
+	$effect.pre(() => {
+		const signature = `${storyId}:${ideas.ask.lean}`;
+		untrack(() => {
+			if (signature === leanOf) return;
+			leanOf = signature;
+			lean = ideas.ask.lean;
+		});
+	});
+
+	/** The refusal of the tab's last action (an ask, Stop, a dismiss, an add or a removal). */
+	const refusals = createRefusals<WorkbenchScope>();
+	const refusal = $derived(refusals.for('ideas'));
+	/** An ask, Stop or a dismiss: its refusal shows in the tab, and the page is re-read. */
+	const submit = refusals.submit();
+
+	/** Whether an add or a removal is on its way. */
+	let changing = false;
+
+	/**
+	 * The submit function of an add ("+", "+ all") or a removal ("−"): a second one before the first has come back is
+	 * dropped; the guide box is locked and saves what is typed (a box that cannot save refuses the change); the guide's
+	 * text is posted; once the answer is in, the workbench is re-read, the box is unlocked and, after an add, its new
+	 * last line is shown.
+	 * @param kind an add or a removal
+	 */
+	function guideChange(kind: 'add' | 'remove'): SubmitFunction {
+		return async ({ formData, cancel }) => {
+			// a second click before the first change has come back would add the beat twice
+			if (changing) return cancel();
+			changing = true;
+			if (!(await lockGuide())) {
+				changing = false;
+				cancel();
+				refusals.set({ error: 'The guide has text that could not be saved. Fix that first.', scope: 'ideas' });
+				return;
+			}
+			formData.set('guide', guide);
+			return async ({ result, update }) => {
+				refusals.note(result);
+				try {
+					await update({ reset: false });
+				} finally {
+					unlockGuide();
+					changing = false;
+				}
+				if (result.type !== 'success') return;
+				showNotice(result.data);
+				if (kind === 'add') onguide();
+			};
+		};
+	}
+	const addEnhance = guideChange('add');
+	const removeEnhance = guideChange('remove');
+
+	/** The failed ask's sentence, as the Plan page words it. */
+	const failureText = $derived(
+		ideas.ask.failure === 'unreadable'
+			? ideas.ask.prose
+				? 'The writer wrote text instead of directions. Ask again, or keep what it wrote as a draft.'
+				: "The writer's reply could not be read as directions. Ask again."
+			: ideas.ask.failure === 'cut'
+				? "The reply was cut off before it finished. Raise the writer's output limit, or ask for fewer chapters."
+				: ideas.ask.failure === 'error'
+					? (ideas.ask.error ?? 'The ask failed.')
+					: null,
+	);
+
+	/** Every direction, newest ask first. */
+	const directions = $derived(ideas.runs.flatMap((run) => run.directions));
+</script>
+
+<section class="ideas" data-ideas>
+	<div class="ask-row" id="ideas-ask">
+		<input class="lean" bind:value={lean} maxlength={500} placeholder="Lean toward…" aria-label="Lean toward" autocomplete="off" disabled={live} />
+		<div class="ask-actions">
+			<select class="count" bind:value={count} aria-label="How many chapters" disabled={live}>
+				{#each [2, 3, 4, 5, 6] as n (n)}<option value={n}>next {n} chapters</option>{/each}
+			</select>
+			{#if live}
+				<form method="POST" action="?/stopAskNext" use:enhance={submit} class="contents">
+					<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" size="sm" />
+				</form>
+			{:else}
+				<form method="POST" action="?/askNext" use:enhance={submit} class="contents">
+					<input type="hidden" name="count" value={count} />
+					<input type="hidden" name="lean" value={lean} />
+					<ActionButton model label="Where next?" busyLabel="Asking…" variant="outline" size="sm" />
+				</form>
+			{/if}
+		</div>
+		{#if live}<p class="status muted" data-ask-status="live" role="status">The writer is thinking about directions…</p>{/if}
+		<ErrorSlot error={refusal?.error} link={refusal?.link} />
+		{#if asking.error}<p class="ask-error" role="alert">{asking.error}</p>{/if}
+		{#if !live && failureText}
+			<p class="ask-error" data-ask-failure={ideas.ask.failure} role="alert">{failureText} <a href="/stories/{storyId}/plan">Open the plan</a></p>
+		{/if}
+	</div>
+	{#if directions.length === 0}
+		<p class="muted ideas-empty" data-ideas-empty>Ask where the story could go next, then add the beats you like to the guide.</p>
+	{:else}
+		<div class="directions">
+			{#each directions as direction (direction.id)}
+				<IdeaDirection {direction} {threadId} add={addEnhance} remove={removeEnhance} dismiss={submit} {guide} />
+			{/each}
+		</div>
+	{/if}
+</section>
+
+<style>
+	.ideas {
+		display: grid;
+		gap: 1rem;
+	}
+	.ask-row {
+		display: grid;
+		gap: 0.5rem;
+		padding-bottom: 0.9rem;
+		border-bottom: 1px solid var(--border);
+	}
+	.ask-actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+	.lean,
+	.count {
+		height: 2rem;
+		min-width: 0;
+		border: 1px solid var(--border);
+		border-radius: var(--radius);
+		background: var(--background);
+		color: var(--foreground);
+		font: inherit;
+		font-size: 0.85rem;
+	}
+	.lean {
+		width: 100%;
+		padding: 0 0.6rem;
+	}
+	.count {
+		padding: 0 0.4rem;
+	}
+	.status {
+		margin: 0;
+		font-size: 0.85rem;
+	}
+	.ask-error {
+		margin: 0;
+		color: var(--save-failed);
+		font-size: 0.85rem;
+	}
+	.ask-error a {
+		text-decoration: underline;
+	}
+	.ideas-empty {
+		font-size: 0.875rem;
+	}
+	.directions {
+		display: grid;
+		gap: 0.9rem;
+	}
+</style>
