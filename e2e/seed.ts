@@ -164,14 +164,15 @@ export function addLongStory(dbPath: string): LongStoryIds {
 }
 
 /** What seedStoriesPage made. */
-export type StoriesPageIds = { stripedId: number; plainTwinId: number };
+export type StoriesPageIds = { stripedId: number; plainTwinId: number; longId: number };
 
 /**
  * Fills a fresh database with the stories the Stories page layout tests read, all synthetic: "Two Faces" (two portraits),
  * "One Plain" (one character without a portrait), "Seven Hands" (a cast of seven, no portraits), "Nobody" (no cast),
- * and "Striped" and "Plain Twin" (the same cast of one with a portrait; the test gives Striped its picture).
+ * and "Striped" and "Plain Twin" (the same cast of one with a portrait; the test gives Striped its picture), and one with a
+ * very long title and long names, for the contrast tests.
  * @param dbPath path of the scratch database to create
- * @returns the ids of Striped and Plain Twin
+ * @returns the ids of Striped, Plain Twin and the long story
  */
 export function seedStoriesPage(dbPath: string): StoriesPageIds {
   const db = openDb(dbPath);
@@ -191,7 +192,9 @@ export function seedStoriesPage(dbPath: string): StoriesPageIds {
     stories.create(db, LOCAL_OWNER_ID, { title: 'Nobody' });
     const stripedId = stories.create(db, LOCAL_OWNER_ID, { title: 'Striped', cast: [ada] });
     const plainTwinId = stories.create(db, LOCAL_OWNER_ID, { title: 'Plain Twin', cast: [ada] });
-    return { stripedId, plainTwinId };
+    const longCast = ['Bartholomew Featherstonehaugh-Smythe', 'Wilhelmina Oglethorpe-Cavendish', 'Konstantinos Papadopoulos-Ngata'].map((n) => face(n, false));
+    const longId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Extraordinarily Long and Winding Chronicle of the Lighthouse Keeper and the Tide', cast: longCast });
+    return { stripedId, plainTwinId, longId };
   } finally {
     db.close();
   }

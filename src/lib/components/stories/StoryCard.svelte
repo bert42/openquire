@@ -29,7 +29,11 @@
 	}
 
 	/** "3 chapters · draft · worked on today", on one line. */
-	const metaLine = $derived(`${card.chapters} chapter${card.chapters === 1 ? '' : 's'}${card.draft ? ' · draft' : ''} · worked on ${workedWhen(card.workedAt)}`);
+	const metaLine = $derived(
+		[`${card.chapters} chapter${card.chapters === 1 ? '' : 's'}`, card.draft ? 'draft' : '', workedWhen(card.workedAt) ? `worked on ${workedWhen(card.workedAt)}` : '']
+			.filter(Boolean)
+			.join(' · '),
+	);
 	const faces = $derived(card.cast.slice(0, MAX_FACES));
 	const more = $derived(Math.max(0, card.cast.length - MAX_FACES));
 </script>
@@ -100,24 +104,30 @@
 		object-fit: cover;
 		opacity: 0.55;
 	}
-	/* The card colour, solid under the text and gone at about three quarters: what keeps the text readable over any picture. */
+	/* The card colour, solid under the text column (which is capped to the solid part) and gone at 85%: what keeps the text readable over any picture. */
 	.story-card-fade {
 		position: absolute;
 		inset: 0;
 		z-index: -1;
-		background: linear-gradient(90deg, var(--card) 0, var(--card) 38%, transparent 78%);
+		background: linear-gradient(90deg, var(--card) 0, var(--card) 52%, transparent 85%);
 	}
 	.story-card-text {
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
 		min-width: 0;
+		max-width: 48%;
 	}
 	.story-card-title {
 		font-size: 1.7rem;
 		font-weight: 600;
 		line-height: 1.2;
 		overflow-wrap: anywhere;
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
 	}
 	.story-card-line {
 		font-size: 0.9rem;
@@ -158,6 +168,10 @@
 		}
 		.story-card-text {
 			max-width: 100%;
+		}
+		/* Stacked: text on top, so the card colour is solid down past the text and fades toward the faces. */
+		.story-card-fade {
+			background: linear-gradient(180deg, var(--card) 0, var(--card) 78%, transparent 100%);
 		}
 		.story-card-faces {
 			max-width: 100%;

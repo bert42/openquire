@@ -348,13 +348,14 @@ test.describe('the Stories page layout', () => {
   let server: ChildProcess;
   let dir = '';
   let stripedId = 0;
+  let longId = 0;
 
   test.beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'openquire-e2e-stories-page-'));
     const db = join(dir, 'openquire.db');
     const seeded = spawnSync('bun', ['-e', "import { seedStoriesPage } from './e2e/seed.ts'; console.log(JSON.stringify(seedStoriesPage(process.argv.at(-1))))", db], { cwd: process.cwd(), encoding: 'utf8' });
     if (seeded.status !== 0) throw new Error(`seeding failed: ${seeded.stderr}`);
-    stripedId = (JSON.parse(seeded.stdout.trim().split('\n').at(-1)!) as { stripedId: number }).stripedId;
+    ({ stripedId, longId } = JSON.parse(seeded.stdout.trim().split('\n').at(-1)!) as { stripedId: number; longId: number });
     server = spawn('bun', ['./build'], {
       cwd: process.cwd(),
       stdio: 'inherit',
@@ -395,7 +396,7 @@ test.describe('the Stories page layout', () => {
   test('one card per row, each wide; New story and Characters share the last row', async ({ page }) => {
     await page.goto('/');
     const cards = page.locator('a.story-card[data-story-card]');
-    await expect(cards).toHaveCount(6);
+    await expect(cards).toHaveCount(7);
     const boxes = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
     for (const b of boxes) expect(b.w).toBeGreaterThanOrEqual(1000);
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.h);
@@ -456,11 +457,21 @@ test.describe('the Stories page layout', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
+  const LONG_TITLE = 'The Extraordinarily Long and Winding Chronicle of the Lighthouse Keeper and the Tide';
   for (const scheme of ['light', 'dark'] as const) {
-    test(`text over a harsh picture keeps 4.5:1 in ${scheme}`, async ({ page }) => {
+    for (const [width, title] of [
+      [1600, 'Striped'],
+      [1600, LONG_TITLE],
+      [500, 'Striped'],
+      [500, LONG_TITLE],
+    ] as const) {
+    test(`text over a harsh picture keeps 4.5:1 in ${scheme}, ${width}px wide, ${title === 'Striped' ? 'short' : 'long'} text`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 1400 });
       await page.emulateMedia({ colorScheme: scheme });
+      await givePicture(page, stripedId, stripedPng(), 20);
+      await givePicture(page, longId, stripedPng(), 20);
       await page.goto('/');
-      const card = cardOf(page, 'Striped');
+      const card = cardOf(page, title);
       const bg = card.locator('[data-story-bg]');
       await expect.poll(() => bg.evaluate((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0)).toBe(true);
       const items = await card.evaluate((el) => {
@@ -469,8 +480,14 @@ test.describe('the Stories page layout', () => {
           [...el.querySelectorAll(sel)].map((t) => {
             const range = document.createRange();
             range.selectNodeContents(t);
-            const r = range.getBoundingClientRect();
-            return { x: Math.floor(r.x - origin.x), y: Math.floor(r.y - origin.y), w: Math.ceil(r.width), h: Math.ceil(r.height), color: getComputedStyle(t).color };
+            const text = range.getBoundingClientRect();
+            // clipped lines (a clamped title, an ellipsis) are not drawn, so only the element's own box counts
+            const box = t.getBoundingClientRect();
+            const left = Math.max(text.left, box.left);
+            const top = Math.max(text.top, box.top);
+            const right = Math.min(text.right, box.right);
+            const bottom = Math.min(text.bottom, box.bottom);
+            return { x: Math.floor(left - origin.x), y: Math.floor(top - origin.y), w: Math.ceil(right - left), h: Math.ceil(bottom - top), color: getComputedStyle(t).color };
           }),
         );
       });
@@ -515,5 +532,6 @@ test.describe('the Stories page layout', () => {
       );
       for (const r of ratios) expect(r).toBeGreaterThanOrEqual(4.5);
     });
+    }
   }
 });
