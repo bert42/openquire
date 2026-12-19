@@ -8,7 +8,7 @@
 
 <div class="error-slot" role="alert" hidden={!error}>
 	{#if error}
-		<p class="error">{error}{#if link}{' '}(<a href={link.href}>{link.label}</a>).{/if}</p>
+		<p class="error">{error}{#if link}{' '}<a href={link.href}>{link.label.charAt(0).toUpperCase() + link.label.slice(1)}</a>.{/if}</p>
 	{/if}
 </div>
 

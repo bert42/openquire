@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { enhance } from '$app/forms';
 	import * as Card from '#lib/components/ui/card/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
@@ -31,6 +31,9 @@
 			newPicked = [...v.newCharacter];
 		}
 	});
+
+	// The page is this form: the title box takes the cursor, so a title can be typed at once.
+	onMount(() => document.getElementById('new-title')?.focus());
 
 	let adding = $state(false);
 	let newName = $state('');

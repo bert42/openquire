@@ -151,6 +151,16 @@
 				{#if generation?.status === 'error' && generation.error}<p class="error" role="alert">{generation.error}</p>{/if}
 				{#if stream.error}<p class="error" role="alert">{stream.error}</p>{/if}
 				{#if generation?.status === 'aborted'}<p class="muted">Stopped before the answer finished.</p>{/if}
+				{#if generation?.status === 'done' && answer.content.trim() === ''}
+					<p class="error" role="alert" data-empty-answer>
+						{#if answer.reasoning}
+							The co-author used its output limit on thinking and wrote no answer. Ask again; if it happens again, raise "Max output tokens" or lower the reasoning effort in the
+							writer settings.
+						{:else}
+							The co-author returned no text. Ask again.
+						{/if}
+					</p>
+				{/if}
 				<div class="answer-actions">
 					{#if generation}
 						<Button variant="ghost" size="xs" href="/generations/{generation.id}/request" onclick={(e: MouseEvent) => sentView?.open(e)}>what was sent</Button>

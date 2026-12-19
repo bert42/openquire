@@ -89,7 +89,7 @@
 
 <span class="model-activity" role="status" aria-live="polite" data-model-activity data-busy={busy ? '' : undefined}>
 	<span class="dot" aria-hidden="true"></span>
-	{#if newest}<a href={newest.href}>{text}</a>{:else}<span>{text}</span>{/if}
+	{#if newest}<a href={newest.href}>{text}</a>{:else}<span class="idle-text">{text}</span>{/if}
 </span>
 
 <style>

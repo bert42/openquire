@@ -3,7 +3,7 @@ import { characters } from '../characters/repo';
 import { DEFAULT_BRAINSTORM_TEMPLATE } from '../db';
 import { checkCount, checkRoom } from '../policy/limits';
 
-export const DEFAULT_GENERATE_TEMPLATE = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# Chapter {n} · <title>".\n\nGUIDE:\n{guide}';
+export const DEFAULT_GENERATE_TEMPLATE = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# <title>": the title only, without a chapter number.\n\nGUIDE:\n{guide}';
 
 export type StoryRow = {
   id: number;

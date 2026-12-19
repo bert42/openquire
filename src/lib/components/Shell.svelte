@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
+	import UserIcon from '@lucide/svelte/icons/user';
 	import { page as current } from '$app/state';
 	import GuideRing from './guide/GuideRing.svelte';
 	import Logo from './Logo.svelte';
@@ -37,14 +38,14 @@
 <GuideRing />
 <header class="topbar flex items-center justify-between gap-4 border-b border-border bg-card px-4 py-2">
 	<div class="flex min-w-0 items-center gap-3">
-		<a class="brand flex items-center gap-2 font-story text-lg font-semibold text-brand no-underline" href="/"><Logo />OpenQuire</a>
+		<a class="brand flex items-center gap-2 font-story text-lg font-semibold text-brand no-underline" href="/" aria-label="OpenQuire"><Logo /><span class="brand-name">OpenQuire</span></a>
 		<nav class="top-nav flex items-center gap-1 text-sm" aria-label="Main">
 			<a class="top-nav-link" href="/" aria-current={section === 'stories' ? 'page' : undefined}>Stories</a>
 			<a class="top-nav-link" href="/characters" aria-current={section === 'characters' ? 'page' : undefined}>Characters</a>
 			<a class="top-nav-link" href="/settings" aria-current={section === 'settings' ? 'page' : undefined}>Settings</a>
 		</nav>
 		{#if story || page}
-			<span class="text-sm text-muted-foreground" aria-hidden="true">›</span>
+			<span class="crumb-sep text-sm text-muted-foreground" aria-hidden="true">›</span>
 			<span class="crumb min-w-0 truncate text-sm text-muted-foreground" data-crumb>
 				{#if story}<a class="story-link" href="/stories/{story.id}">{story.title}</a>{/if}{#if story && page}{' › '}{/if}{#if page}{page}{/if}
 			</span>
@@ -53,7 +54,7 @@
 	<div class="flex items-center gap-3">
 		<ModelActivity />
 		{#if blog}<a class="top-nav-link inline-flex items-center gap-1.5 text-sm" href="/blog" data-blog-link><BookOpenIcon size={15} aria-hidden="true" />Blog</a>{/if}
-		{#if account}<a class="top-nav-link account-link truncate text-sm" href="/account" data-account>{account.email}</a>{/if}
+		{#if account}<a class="top-nav-link account-link text-sm" href="/account" data-account aria-label="Account: {account.email}" title={account.email}><UserIcon class="account-icon" size={17} aria-hidden="true" /><span class="account-email truncate">{account.email}</span></a>{/if}
 		<ThemeToggle />
 	</div>
 </header>
@@ -79,7 +80,37 @@
 		font-weight: 600;
 	}
 	.account-link {
+		display: inline-flex;
+		min-width: 0;
 		max-width: 16rem;
+	}
+	.account-link :global(.account-icon) {
+		display: none;
+	}
+	.topbar > div:last-child {
+		flex-shrink: 0;
+	}
+	/* A phone: the bar keeps the logo, the three sections and small marks; the trail, the brand's name, the address and
+	   the words "model idle" give way (a run at work still says what it does). */
+	@media (max-width: 640px) {
+		.topbar {
+			gap: 0.5rem;
+			padding-inline: 0.5rem;
+		}
+		.brand-name,
+		.crumb,
+		.crumb-sep,
+		.account-email,
+		.topbar :global(.model-activity .idle-text),
+		.topbar :global([data-blog-link]) {
+			display: none;
+		}
+		.account-link :global(.account-icon) {
+			display: block;
+		}
+		.top-nav-link {
+			padding-inline: 0.35rem;
+		}
 	}
 	.story-link {
 		color: inherit;
