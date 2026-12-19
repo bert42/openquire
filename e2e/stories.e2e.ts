@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { seedIds } from './fixtures';
+import { seedIds, stripedPng } from './fixtures';
 
 const FRESH_PORT = 4412;
 const FRESH = `http://127.0.0.1:${FRESH_PORT}`;
@@ -325,4 +325,195 @@ test('the rail holds only the story\'s own links and has Notes', async ({ page }
   await expect(rail.getByRole('link', { name: '+ New story' })).toHaveCount(0);
   await expect(rail.getByRole('link', { name: 'Notes', exact: true })).toHaveAttribute('href', `/stories/${storyId}/notes`);
   await expect(rail.getByRole('link', { name: 'Import', exact: true })).toHaveAttribute('href', `/stories/${storyId}/import`);
+});
+
+test('a card reads "3 chapters · draft · worked on today" in one line; a character without a portrait shows her initial', async ({ page }) => {
+  await page.goto('/');
+  const card = cardOf(page, 'The Signal Lamp');
+  await expect(card.locator('.story-card-line').filter({ hasText: 'worked on' })).toHaveText('3 chapters · draft · worked on today');
+  await expect(card.locator('.story-card-line')).toHaveCount(2);
+  const face = card.locator('[data-cast-faces] [data-face]');
+  await expect(face).toHaveCount(1);
+  await expect(face).toHaveText('E');
+  await expect(face.locator('img')).toHaveCount(0);
+});
+
+const LAYOUT_PORT = 4445;
+const LAYOUT = `http://127.0.0.1:${LAYOUT_PORT}`;
+
+test.describe('the Stories page layout', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.use({ baseURL: LAYOUT, viewport: { width: 1600, height: 1400 } });
+
+  let server: ChildProcess;
+  let dir = '';
+  let stripedId = 0;
+
+  test.beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'openquire-e2e-stories-page-'));
+    const db = join(dir, 'openquire.db');
+    const seeded = spawnSync('bun', ['-e', "import { seedStoriesPage } from './e2e/seed.ts'; console.log(JSON.stringify(seedStoriesPage(process.argv.at(-1))))", db], { cwd: process.cwd(), encoding: 'utf8' });
+    if (seeded.status !== 0) throw new Error(`seeding failed: ${seeded.stderr}`);
+    stripedId = (JSON.parse(seeded.stdout.trim().split('\n').at(-1)!) as { stripedId: number }).stripedId;
+    server = spawn('bun', ['./build'], {
+      cwd: process.cwd(),
+      stdio: 'inherit',
+      env: { ...process.env, OPENQUIRE_DB: db, HOST: '127.0.0.1', PORT: String(LAYOUT_PORT), OPENQUIRE_PORT: String(LAYOUT_PORT), ORIGIN: LAYOUT },
+    });
+    const deadline = Date.now() + 30_000;
+    for (;;) {
+      try {
+        if ((await fetch(LAYOUT)).status === 200) break;
+      } catch {
+        // not listening yet
+      }
+      if (Date.now() > deadline) throw new Error('the stories-page app did not start');
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  });
+
+  test.afterAll(() => {
+    server?.kill();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  /** Posts a PNG as a story's picture, at a position, through the real route. */
+  async function givePicture(page: Page, id: number, bytes: Uint8Array, position?: number): Promise<number> {
+    const res = await page.request.post(`/stories/${id}/picture`, {
+      headers: { origin: LAYOUT },
+      multipart: { picture: { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(bytes) }, ...(position === undefined ? {} : { position: String(position) }) },
+    });
+    expect(res.status()).toBe(200);
+    return ((await res.json()) as { version: number }).version;
+  }
+
+  test('posting a picture for a story that does not exist answers 404', async ({ page }) => {
+    const res = await page.request.post('/stories/99999/picture', { headers: { origin: LAYOUT }, multipart: { picture: { name: 'p.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(40, 40)) } } });
+    expect(res.status()).toBe(404);
+  });
+
+  test('one card per row, each wide; New story and Characters share the last row', async ({ page }) => {
+    await page.goto('/');
+    const cards = page.locator('a.story-card[data-story-card]');
+    await expect(cards).toHaveCount(6);
+    const boxes = await cards.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
+    for (const b of boxes) expect(b.w).toBeGreaterThanOrEqual(1000);
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.y).toBeGreaterThanOrEqual(boxes[i - 1]!.y + boxes[i - 1]!.h);
+    const add = await page.getByRole('link', { name: /New story/ }).boundingBox();
+    const people = await page.locator('a.characters-card').boundingBox();
+    expect(add && people).toBeTruthy();
+    expect(Math.abs(add!.y - people!.y)).toBeLessThan(2);
+    expect(add!.x + add!.width).toBeLessThanOrEqual(people!.x);
+    expect(add!.y).toBeGreaterThanOrEqual(boxes.at(-1)!.y + boxes.at(-1)!.h);
+  });
+
+  test('the cast shows as faces: names as alt, an initial, at most five and "+N", none for no cast', async ({ page }) => {
+    await page.goto('/');
+    const two = cardOf(page, 'Two Faces');
+    await expect(two.locator('[data-cast-faces] img')).toHaveCount(2);
+    await expect(two.locator('[data-cast-faces] img').nth(0)).toHaveAttribute('alt', 'Ada Vale');
+    await expect(two.locator('[data-cast-faces] img').nth(1)).toHaveAttribute('alt', 'Ben Rook');
+    await expect(two.locator('[data-more]')).toHaveCount(0);
+    const one = cardOf(page, 'One Plain');
+    await expect(one.locator('[data-cast-faces] [data-face]')).toHaveText(['P']);
+    const seven = cardOf(page, 'Seven Hands');
+    await expect(seven.locator('[data-cast-faces] [data-face]')).toHaveCount(5);
+    await expect(seven.locator('[data-more]')).toHaveText('+2');
+    await expect(cardOf(page, 'Nobody').locator('[data-cast-faces]')).toHaveCount(0);
+    await expect(cardOf(page, 'Nobody')).toContainText('no cast yet');
+    await expect(cardOf(page, 'Nobody').locator('.story-card-line').last()).toHaveText(/^0 chapters · worked on today$/);
+  });
+
+  test('a story picture sits behind the card at its position; a story without one has none; the height is the same', async ({ page }) => {
+    await givePicture(page, stripedId, stripedPng(), 20);
+    await page.goto('/');
+    const striped = cardOf(page, 'Striped');
+    const bg = striped.locator('[data-story-bg]');
+    await expect(bg).toHaveCount(1);
+    await expect(bg).toHaveAttribute('alt', '');
+    await expect(bg).toHaveAttribute('loading', 'lazy');
+    expect(await bg.evaluate((e) => getComputedStyle(e).objectPosition)).toBe('50% 20%');
+    expect(await bg.getAttribute('src')).toMatch(new RegExp(`^/stories/${stripedId}/picture\\?v=\\d+$`));
+    await expect(cardOf(page, 'Plain Twin').locator('[data-story-bg]')).toHaveCount(0);
+    const heights = await Promise.all(['Striped', 'Plain Twin'].map(async (t) => (await cardOf(page, t).boundingBox())!.height));
+    expect(heights[0]).toBe(heights[1]);
+    expect(heights[0]).toBeGreaterThan(150);
+    expect(heights[0]).toBeLessThan(190);
+  });
+
+  test('at 500px wide the faces sit under the text and nothing overlaps or scrolls sideways', async ({ page }) => {
+    await page.setViewportSize({ width: 500, height: 1200 });
+    await page.goto('/');
+    for (const title of ['Two Faces', 'Seven Hands', 'Striped']) {
+      const card = cardOf(page, title);
+      const text = (await card.locator('.story-card-text').boundingBox())!;
+      const faces = (await card.locator('[data-cast-faces]').boundingBox())!;
+      const box = (await card.boundingBox())!;
+      expect(faces.y).toBeGreaterThanOrEqual(text.y + text.height - 1);
+      expect(faces.x + faces.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(box.height).toBeGreaterThan(text.height + faces.height);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`text over a harsh picture keeps 4.5:1 in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.goto('/');
+      const card = cardOf(page, 'Striped');
+      const bg = card.locator('[data-story-bg]');
+      await expect.poll(() => bg.evaluate((e) => (e as HTMLImageElement).complete && (e as HTMLImageElement).naturalWidth > 0)).toBe(true);
+      const items = await card.evaluate((el) => {
+        const origin = el.getBoundingClientRect();
+        return ['.story-card-title', '.story-card-line'].flatMap((sel) =>
+          [...el.querySelectorAll(sel)].map((t) => {
+            const range = document.createRange();
+            range.selectNodeContents(t);
+            const r = range.getBoundingClientRect();
+            return { x: Math.floor(r.x - origin.x), y: Math.floor(r.y - origin.y), w: Math.ceil(r.width), h: Math.ceil(r.height), color: getComputedStyle(t).color };
+          }),
+        );
+      });
+      expect(items.length).toBe(3);
+      await page.addStyleTag({ content: '.story-card-title, .story-card-line { visibility: hidden !important; }' });
+      const shot = (await card.screenshot()).toString('base64');
+      const ratios = await page.evaluate(
+        async ({ shot, items }) => {
+          const img = new Image();
+          img.src = `data:image/png;base64,${shot}`;
+          await img.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+          ctx.drawImage(img, 0, 0);
+          const lum = (r: number, g: number, b: number) => {
+            const c = [r, g, b].map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+          };
+          return items.map((it) => {
+            ctx.fillStyle = '#000';
+            ctx.fillStyle = it.color;
+            ctx.clearRect(0, 0, 1, 1);
+            ctx.fillRect(0, 0, 1, 1);
+            const [tr, tg, tb] = ctx.getImageData(0, 0, 1, 1).data;
+            const text = lum(tr!, tg!, tb!);
+            ctx.drawImage(img, 0, 0);
+            const px = ctx.getImageData(Math.max(0, it.x), Math.max(0, it.y), it.w, it.h).data;
+            let lo = 1;
+            let hi = 0;
+            for (let i = 0; i < px.length; i += 4) {
+              const l = lum(px[i]!, px[i + 1]!, px[i + 2]!);
+              lo = Math.min(lo, l);
+              hi = Math.max(hi, l);
+            }
+            const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+            return Math.min(ratio(text, lo), ratio(text, hi));
+          });
+        },
+        { shot, items },
+      );
+      for (const r of ratios) expect(r).toBeGreaterThanOrEqual(4.5);
+    });
+  }
 });

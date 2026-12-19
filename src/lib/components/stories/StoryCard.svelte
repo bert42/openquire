@@ -2,8 +2,12 @@
 	import type { StoryCardRow } from '#lib/server/data';
 	import { parseStored, shortDate } from '#lib/time';
 	import { castLine } from '#lib/text/cast-line';
+	import Portrait from '#lib/components/characters/Portrait.svelte';
 
-	/** One story on the Stories page: the whole card links to its Workspace. */
+	/** The most faces a card shows; the rest are one "+N" circle. */
+	const MAX_FACES = 5;
+
+	/** One story on the Stories page: the whole card links to its Workspace, with the cast's faces on the right and the story picture, when it has one, faded behind. */
 	let { card }: { card: StoryCardRow } = $props();
 
 	/** The start of a local calendar day. */
@@ -24,23 +28,50 @@
 		return shortDate(d, now);
 	}
 
-	const chapterLine = $derived(`${card.chapters} chapter${card.chapters === 1 ? '' : 's'}${card.draft ? ' · draft' : ''}`);
+	/** "3 chapters · draft · worked on today", on one line. */
+	const metaLine = $derived(`${card.chapters} chapter${card.chapters === 1 ? '' : 's'}${card.draft ? ' · draft' : ''} · worked on ${workedWhen(card.workedAt)}`);
+	const faces = $derived(card.cast.slice(0, MAX_FACES));
+	const more = $derived(Math.max(0, card.cast.length - MAX_FACES));
 </script>
 
-<a class="story-card" href="/stories/{card.id}">
-	<span class="story-card-title font-story">{card.title}</span>
-	<span class="story-card-line muted">{castLine(card.cast.map((c) => c.name))}</span>
-	<span class="story-card-line muted">{chapterLine}</span>
-	<span class="story-card-line muted">worked on {workedWhen(card.workedAt)}</span>
+<a class="story-card" class:has-picture={card.pictureVersion > 0} href="/stories/{card.id}" data-story-card>
+	{#if card.pictureVersion > 0}
+		<img
+			class="story-card-bg"
+			data-story-bg
+			src="/stories/{card.id}/picture?v={card.pictureVersion}"
+			alt=""
+			loading="lazy"
+			style:object-position="50% {card.picturePosition}%"
+		/>
+		<span class="story-card-fade" aria-hidden="true"></span>
+	{/if}
+	<span class="story-card-text">
+		<span class="story-card-title font-story">{card.title}</span>
+		<span class="story-card-line">{castLine(card.cast.map((c) => c.name))}</span>
+		<span class="story-card-line">{metaLine}</span>
+	</span>
+	{#if card.cast.length > 0}
+		<span class="story-card-faces" data-cast-faces>
+			{#each faces as c (c.id)}
+				<span class="face" data-face title={c.name}><Portrait id={c.id} name={c.name} version={c.pictureVersion} size="xl" /></span>
+			{/each}
+			{#if more > 0}<span class="face face-more" data-more title="{more} more">+{more}</span>{/if}
+		</span>
+	{/if}
 </a>
 
 <style>
 	.story-card {
+		position: relative;
+		isolation: isolate;
+		overflow: hidden;
 		display: flex;
-		flex-direction: column;
-		gap: 0.35rem;
-		min-height: 9.5rem;
-		padding: 1.25rem;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1.5rem;
+		height: 10.6rem;
+		padding: 0 2rem;
 		border: 1px solid var(--border);
 		border-radius: calc(var(--radius) + 2px);
 		background: var(--card);
@@ -60,12 +91,76 @@
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}
+	.story-card-bg {
+		position: absolute;
+		inset: 0;
+		z-index: -2;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		opacity: 0.55;
+	}
+	/* The card colour, solid under the text and gone at about three quarters: what keeps the text readable over any picture. */
+	.story-card-fade {
+		position: absolute;
+		inset: 0;
+		z-index: -1;
+		background: linear-gradient(90deg, var(--card) 0, var(--card) 38%, transparent 78%);
+	}
+	.story-card-text {
+		display: flex;
+		flex-direction: column;
+		gap: 0.35rem;
+		min-width: 0;
+	}
 	.story-card-title {
-		font-size: 1.15rem;
+		font-size: 1.7rem;
 		font-weight: 600;
-		line-height: 1.3;
+		line-height: 1.2;
+		overflow-wrap: anywhere;
 	}
 	.story-card-line {
 		font-size: 0.9rem;
+		color: color-mix(in srgb, var(--foreground) 80%, var(--card));
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.story-card-faces {
+		display: flex;
+		flex: 0 0 auto;
+		padding-left: 1.2rem;
+	}
+	.face {
+		display: grid;
+		margin-left: -1.2rem;
+		border-radius: 50%;
+		box-shadow: 0 0 0 3px var(--card);
+	}
+	.face-more {
+		place-items: center;
+		width: 4.75rem;
+		height: 4.75rem;
+		background: var(--muted);
+		color: var(--muted-foreground);
+		font-size: 1.1rem;
+		font-weight: 600;
+	}
+	@media (max-width: 42rem) {
+		.story-card {
+			flex-direction: column;
+			align-items: flex-start;
+			justify-content: flex-start;
+			gap: 1rem;
+			height: auto;
+			min-height: 10.6rem;
+			padding: 1.25rem;
+		}
+		.story-card-text {
+			max-width: 100%;
+		}
+		.story-card-faces {
+			max-width: 100%;
+		}
 	}
 </style>

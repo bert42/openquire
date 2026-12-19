@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { cast } from '#lib/server/cast/repo';
 import { characters } from '#lib/server/characters/repo';
+import { setPicture } from '#lib/server/characters/service';
 import { connections } from '#lib/server/connections/repo';
 import { editorSettings, writerSettings } from '#lib/server/models/settings';
 import { LOCAL_OWNER_ID, openDb } from '#lib/server/db';
@@ -10,7 +11,7 @@ import { chapters } from '#lib/server/storyline/repo';
 import { accept } from '#lib/server/workbench/actions';
 import { drafts } from '#lib/server/workbench/drafts';
 import { threads } from '#lib/server/workbench/threads';
-import { IDEA_PAD, NOTES_SHAPE, NOTES_STORY_TITLE, REVIEW_DRAFT, REVIEW_STORY_TITLE, SEEDED_EDITOR, SEEDED_REQUEST, STORY_NOTES, type SeedIdsShape } from './fixtures';
+import { IDEA_PAD, stripedPng, NOTES_SHAPE, NOTES_STORY_TITLE, REVIEW_DRAFT, REVIEW_STORY_TITLE, SEEDED_EDITOR, SEEDED_REQUEST, STORY_NOTES, type SeedIdsShape } from './fixtures';
 import { MOCK_PORT } from './mock';
 
 const CHAPTERS = [
@@ -157,6 +158,40 @@ export function addLongStory(dbPath: string): LongStoryIds {
     for (let i = 1; opening.length + paragraphs.join('\n\n').length < 20_500; i++) paragraphs.push(`Watch ${i}: ${LONG_PARAGRAPH}`);
     const longChapterId = chapters.add(db, longStoryId, opening + paragraphs.join('\n\n'), 'imported').id;
     return { longStoryId, longChapterId };
+  } finally {
+    db.close();
+  }
+}
+
+/** What seedStoriesPage made. */
+export type StoriesPageIds = { stripedId: number; plainTwinId: number };
+
+/**
+ * Fills a fresh database with the stories the Stories page layout tests read, all synthetic: "Two Faces" (two portraits),
+ * "One Plain" (one character without a portrait), "Seven Hands" (a cast of seven, no portraits), "Nobody" (no cast),
+ * and "Striped" and "Plain Twin" (the same cast of one with a portrait; the test gives Striped its picture).
+ * @param dbPath path of the scratch database to create
+ * @returns the ids of Striped and Plain Twin
+ */
+export function seedStoriesPage(dbPath: string): StoriesPageIds {
+  const db = openDb(dbPath);
+  try {
+    const face = (name: string, portrait: boolean): number => {
+      const id = characters.create(db, LOCAL_OWNER_ID, { name });
+      if (portrait) setPicture(db, LOCAL_OWNER_ID, id, { mime: 'image/png', bytes: stripedPng(40, 40, 4) });
+      return id;
+    };
+    const ada = face('Ada Vale', true);
+    const ben = face('Ben Rook', true);
+    const petra = face('Petra Moon', false);
+    const seven = ['Iris Cole', 'Jon Pike', 'Kara Dunn', 'Leo March', 'Mina Frost', 'Nils Hart', 'Orla Beck'].map((n) => face(n, false));
+    stories.create(db, LOCAL_OWNER_ID, { title: 'Two Faces', cast: [ada, ben] });
+    stories.create(db, LOCAL_OWNER_ID, { title: 'One Plain', cast: [petra] });
+    stories.create(db, LOCAL_OWNER_ID, { title: 'Seven Hands', cast: seven });
+    stories.create(db, LOCAL_OWNER_ID, { title: 'Nobody' });
+    const stripedId = stories.create(db, LOCAL_OWNER_ID, { title: 'Striped', cast: [ada] });
+    const plainTwinId = stories.create(db, LOCAL_OWNER_ID, { title: 'Plain Twin', cast: [ada] });
+    return { stripedId, plainTwinId };
   } finally {
     db.close();
   }
