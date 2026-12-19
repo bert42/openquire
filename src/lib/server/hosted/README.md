@@ -235,7 +235,7 @@ The checks sit in the one function that adds each kind of row, so every route is
 `stories.create` (stories; and the size), `chapters.add` (chapters; also what an import, Accept and Use as draft call, and
 the size) and `chapters.restore` (chapters), `characters.create` (characters, and so a card import, a starter, and the
 New story form's new characters; and the size), `setPicture` (picture size and room, also for a card's picture and a
-starter's portrait), the picture run (a candidate over the picture limit, or arriving in a full account, is not kept; the
+starter's portrait) and a story's `storyPicture.set` (the same two checks), the picture run (a candidate over the picture limit, or arriving in a full account, is not kept; the
 run ends in error with the sentence; a picture fetched from a link is capped at the picture limit while downloading) and
 `startGeneration`/`startPictureGeneration` (runs: the live-run map of the database, pictures included). Trashed chapters do
 not count towards the chapter limit, so a restore is refused when the story is full. The user's directory size

@@ -3,6 +3,7 @@ import { cast } from '../cast/repo';
 import { UserError } from '../errors';
 import { parseStCard } from '../import/st-card';
 import { pictureType } from '../media/bytes';
+import { nextPictureVersion } from '../media/version';
 import { checkPicture, checkRoom } from '../policy/limits';
 import { CONNECTIONS_LINK, trialOf } from '../policy/trial';
 import { stories } from '../stories/repo';
@@ -176,9 +177,6 @@ export function allTags(db: Database, ownerId: number): string[] {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-/** The newest picture version this process has given out (see setPicture). */
-let lastPictureVersion = 0;
-
 /**
  * Stores or removes a character's picture. The type comes from the bytes, never the claimed type. Setting raises
  * picture_version to the current Unix second, or by one when that is not higher; removing sets it to 0 ("no picture").
@@ -206,9 +204,7 @@ export function setPicture(db: Database, ownerId: number, id: number, file: { mi
   checkPicture(db, file.bytes.byteLength);
   checkRoom(db);
   if (file.bytes.byteLength > PICTURE_MAX_BYTES) throw new UserError('A picture can be 5 MB at most.', 400);
-  // the millisecond clock, never below the last version this process gave out: unique even for two uploads in one tick
-  const version = Math.max(row.picture_version + 1, Date.now(), lastPictureVersion + 1);
-  lastPictureVersion = version;
+  const version = nextPictureVersion(row.picture_version);
   db.transaction(() => {
     db.query('INSERT INTO character_pictures (character_id, mime, bytes) VALUES (?, ?, ?) ON CONFLICT(character_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes').run(id, mime, file.bytes);
     characters.update(db, id, { picture_version: version });

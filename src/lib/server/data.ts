@@ -12,6 +12,7 @@ import { everything } from './export/everything';
 import type { CastView } from './cast/service';
 import type { CastMember } from './cast/repo';
 import { stories as storiesRepo, type StoryCardRow, type StoryRow } from './stories/repo';
+import { storyPicture } from './stories/picture';
 import { editorSettings, writerSettings, type ModelSettingsRow } from './models/settings';
 import { chapters as chaptersRepo, type ChapterRow, type RevisionRow } from './storyline/repo';
 import * as review from './review/actions';
@@ -88,6 +89,16 @@ export interface Data {
     create(ownerId: number, form: FormFields): Promise<number>;
     saveField(ownerId: number, storyId: number, field: string, value: string): Promise<void>;
     appendToPad(ownerId: number, storyId: number, text: string, chapter: string): Promise<string>;
+    /** The kept story picture's type and bytes, or null (none kept, or not the user's story). */
+    picture(ownerId: number, storyId: number): Promise<{ mime: string; bytes: Uint8Array } | null>;
+    /** The kept story picture's version and position (no bytes), or null when none is kept. */
+    pictureInfo(ownerId: number, storyId: number): Promise<{ version: number; position: number } | null>;
+    /** Keeps (or replaces) the story's picture; the type comes from the bytes. Returns the new version. */
+    setPicture(ownerId: number, storyId: number, input: { mime: string; bytes: Uint8Array; position?: number }): Promise<number>;
+    /** Moves the kept picture behind the card, 0 (top) to 100 (bottom). */
+    setPicturePosition(ownerId: number, storyId: number, position: number): Promise<void>;
+    /** Drops the kept picture. */
+    removePicture(ownerId: number, storyId: number): Promise<void>;
   };
   characters: {
     /** The user's characters as cards (tags, picture version, stories), by name. */
@@ -357,6 +368,11 @@ export function createData(db: Database, env: Env): Data {
       create: (ownerId, form) => run(() => services.createStory(db, ownerId, form)),
       saveField: (ownerId, storyId, field, value) => run(() => services.saveStoryField(db, ownerId, storyId, field, value)),
       appendToPad: (ownerId, storyId, text, chapter) => run(() => services.appendToPad(db, ownerId, storyId, text, chapter)),
+      picture: (ownerId, storyId) => run(() => storyPicture.get(db, ownerId, storyId)),
+      pictureInfo: (ownerId, storyId) => run(() => storyPicture.info(db, ownerId, storyId)),
+      setPicture: (ownerId, storyId, input) => run(() => storyPicture.set(db, ownerId, storyId, input)),
+      setPicturePosition: (ownerId, storyId, position) => run(() => storyPicture.setPosition(db, ownerId, storyId, position)),
+      removePicture: (ownerId, storyId) => run(() => storyPicture.remove(db, ownerId, storyId)),
     },
     characters: {
       list: (ownerId) => run(() => characterService.list(db, ownerId)),

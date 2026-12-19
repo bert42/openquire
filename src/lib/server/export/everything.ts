@@ -24,10 +24,10 @@ function utf8(text: string): Uint8Array {
 }
 
 /**
- * Every file of an owner's download: stories/<n>-<slug>.html and .json, characters.json, characters/<id>-<slug>.<ext>.
+ * Every file of an owner's download: stories/<n>-<slug>.html and .json (and .png/.jpg/.webp, the story's kept picture), characters.json, characters/<id>-<slug>.<ext>.
  * `<n>` is a story's 1-based place in creation order, so every name is distinct and made only of a-z, 0-9, `-` and
  * `.` whatever the title holds. A story's JSON holds its title, premise, notes, chapters (title and body, in order,
- * trashed ones left out) and planned chapters (title and beats); characters.json holds each character's own fields by
+ * trashed ones left out), planned chapters (title and beats) and the file name of its kept picture, or null; characters.json holds each character's own fields by
  * name (id, name, personality, voice, looks, tags, created_at, updated_at; no owner or internal columns, no picture
  * bytes) with the name of its picture file, or null, and a character with a portrait gets that file.
  * @param db the owner's open database
@@ -41,12 +41,19 @@ export function everything(db: Database, ownerId: number): ZipFile[] {
     const live = chapters.list(db, story.id);
     const planned = db.query('SELECT title, beats FROM plan_chapters WHERE story_id = ? ORDER BY position, id').all(story.id) as { title: string; beats: string }[];
     files.push({ name: `${base}.html`, data: utf8(renderStoryHtml(story, live)) });
+    let picture: string | null = null;
+    const kept = db.query('SELECT mime, bytes FROM story_pictures WHERE story_id = ?').get(story.id) as { mime: string; bytes: Uint8Array } | null;
+    if (kept) {
+      picture = `${base}.${EXTENSION[kept.mime] ?? 'bin'}`;
+      files.push({ name: picture, data: new Uint8Array(kept.bytes) });
+    }
     const json = {
       title: story.title,
       premise: story.premise,
       notes: story.notes,
       chapters: live.map((c) => ({ title: c.title, body: c.body })),
       plannedChapters: planned.map((p) => ({ title: p.title, beats: p.beats })),
+      picture,
     };
     files.push({ name: `${base}.json`, data: utf8(JSON.stringify(json, null, 2)) });
   });

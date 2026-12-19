@@ -12,6 +12,14 @@ candidate the author keeps or discards; the character's picture changes only on 
 - `picture_drafts` (migration 14) holds at most one candidate per character (`UNIQUE character_id`, deleted with the
   character): the prompt sent, and the bytes and type once the model has answered.
 
+A story's kept picture is separate from all of this (the candidate and its maker come later): `story_pictures`
+(migration 18; story id as key, deleted with the story) holds one picture per story with its type, bytes, version and
+position (0 top to 100 bottom, 50 by default). `stories/picture.ts` (`storyPicture`) sets it with the same rules as a
+character's picture (type from the bytes, 5 MB, the hosted picture limit and room, a version from the shared
+`media/version.ts` clock that never repeats) and refuses a position that is not an integer from 0 to 100. It is
+reached through `data.stories` (`picture`, `pictureInfo`, `setPicture`, `setPicturePosition`, `removePicture`) and
+served at `/stories/<id>/picture` (and `/position` for the slider); every call answers 404 for another owner's story.
+
 The picture settings are global; there is no per-story override. The facade group `data.pictures` exposes
 `settings()`, `defaultStyle()` and `saveSettings(form)`; the tab at `/settings/pictures` is the only writer.
 

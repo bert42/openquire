@@ -31,8 +31,12 @@ export type StoryRow = {
 export type StoryCardRow = {
   id: number;
   title: string;
-  /** The cast's names, in cast order (empty: no cast yet). */
-  cast: string[];
+  /** The cast, in cast order (empty: no cast yet): id, name and the portrait's version (0: none). Never bytes. */
+  cast: { id: number; name: string; pictureVersion: number }[];
+  /** The kept story picture's version (0: none kept). Its bytes are served at /stories/<id>/picture. */
+  pictureVersion: number;
+  /** Where the story picture sits behind the card, 0 (top) to 100 (bottom); 50 when none is kept. */
+  picturePosition: number;
   /** Chapters not in the trash. */
   chapters: number;
   /** The open next-chapter thread has a selected draft. */
@@ -104,9 +108,10 @@ export const stories = {
   },
 
   /**
-   * The Stories page's cards: one row per story with its cast's names in cast order, its chapter count (trash
-   * excluded), whether a draft is in progress and the newest work anywhere on the story. Two queries (the cards, then
-   * every cast name of the owner's stories); newest work first.
+   * The Stories page's cards: one row per story with its cast (id, name, portrait version) in cast order, its story
+   * picture's version and position, its chapter count (trash excluded), whether a draft is in progress and the newest
+   * work anywhere on the story. Two queries (the cards, then every cast member of the owner's stories); newest work
+   * first. No picture bytes are selected.
    * @param db open database
    * @param ownerId owning user
    */
@@ -114,6 +119,7 @@ export const stories = {
     const rows = db
       .query(
         `SELECT s.id AS id, s.title AS title,
+           coalesce(sp.version, 0) AS pictureVersion, coalesce(sp.position, 50) AS picturePosition,
            (SELECT COUNT(*) FROM chapters ch WHERE ch.story_id = s.id AND ch.deleted_at IS NULL) AS chapters,
            CASE WHEN EXISTS (
              SELECT 1 FROM threads t
@@ -126,16 +132,16 @@ export const stories = {
              coalesce((SELECT max(g.created_at) FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE t.story_id = s.id OR g.story_id = s.id), ''),
              coalesce((SELECT max(ds.created_at) FROM draft_steps ds JOIN drafts d ON d.id = ds.draft_id JOIN threads t ON t.id = d.thread_id WHERE t.story_id = s.id), '')
            ) AS workedAt
-         FROM stories s
+         FROM stories s LEFT JOIN story_pictures sp ON sp.story_id = s.id
          WHERE s.owner_id = ?
          ORDER BY workedAt DESC, s.id DESC`,
       )
       .all(ownerId) as (Omit<StoryCardRow, 'draft' | 'cast'> & { draft: number })[];
     const names = db
-      .query('SELECT sc.story_id, c.name FROM story_characters sc JOIN characters c ON c.id = sc.character_id JOIN stories s ON s.id = sc.story_id WHERE s.owner_id = ? ORDER BY sc.story_id, sc.position')
-      .all(ownerId) as { story_id: number; name: string }[];
-    const castOf = new Map<number, string[]>();
-    for (const n of names) castOf.set(n.story_id, [...(castOf.get(n.story_id) ?? []), n.name]);
+      .query('SELECT sc.story_id, c.id, c.name, c.picture_version FROM story_characters sc JOIN characters c ON c.id = sc.character_id JOIN stories s ON s.id = sc.story_id WHERE s.owner_id = ? ORDER BY sc.story_id, sc.position')
+      .all(ownerId) as { story_id: number; id: number; name: string; picture_version: number }[];
+    const castOf = new Map<number, StoryCardRow['cast']>();
+    for (const n of names) castOf.set(n.story_id, [...(castOf.get(n.story_id) ?? []), { id: n.id, name: n.name, pictureVersion: n.picture_version }]);
     return rows.map((r) => ({ ...r, cast: castOf.get(r.id) ?? [], draft: r.draft === 1 }));
   },
 

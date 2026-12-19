@@ -29,7 +29,7 @@
 
 <a class="story-card" href="/stories/{card.id}">
 	<span class="story-card-title font-story">{card.title}</span>
-	<span class="story-card-line muted">{castLine(card.cast)}</span>
+	<span class="story-card-line muted">{castLine(card.cast.map((c) => c.name))}</span>
 	<span class="story-card-line muted">{chapterLine}</span>
 	<span class="story-card-line muted">worked on {workedWhen(card.workedAt)}</span>
 </a>

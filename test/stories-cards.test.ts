@@ -29,11 +29,11 @@ test('cards count the chapters outside the trash and name the cast in cast order
   const gone = chapters.add(db, id, '# Three\n\nC', 'imported');
   db.query("UPDATE chapters SET deleted_at = datetime('now') WHERE id = ?").run(gone.id);
   const [card] = stories.cards(db, OWNER);
-  expect(card).toMatchObject({ id, title: 'Ledger', cast: ['Mara Quill'], chapters: 2, draft: false });
+  expect(card).toMatchObject({ id, title: 'Ledger', cast: [expect.objectContaining({ name: 'Mara Quill' })], chapters: 2, draft: false });
   expect(card!.workedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
   const ewan = characters.create(db, OWNER, { name: 'Ewan Hale' });
   cast.add(db, id, ewan);
-  expect(stories.cards(db, OWNER)[0]!.cast).toEqual(['Mara Quill', 'Ewan Hale']);
+  expect(stories.cards(db, OWNER)[0]!.cast.map((c) => c.name)).toEqual(['Mara Quill', 'Ewan Hale']);
   // a story whose cast is empty still has its card
   cast.remove(db, id, cast.list(db, id)[0]!.characterId);
   cast.remove(db, id, ewan);

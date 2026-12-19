@@ -395,6 +395,14 @@ DROP TABLE generations;
 ALTER TABLE generations_v16 RENAME TO generations;
 `},
   "ALTER TABLE plan_directions ADD COLUMN used_json TEXT NOT NULL DEFAULT '[]';",
+  `
+CREATE TABLE story_pictures (
+  story_id INTEGER PRIMARY KEY REFERENCES stories(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp')),
+  bytes BLOB NOT NULL,
+  version INTEGER NOT NULL,
+  position INTEGER NOT NULL DEFAULT 50 CHECK (position BETWEEN 0 AND 100));
+`,
 ];
 
 /**

@@ -10,7 +10,7 @@ test('migrate is idempotent and creates all tables', () => {
   const names = db.query("SELECT name FROM sqlite_master WHERE type='table'").all().map((r: any) => r.name);
   for (const t of ['connections', 'characters', 'stories', 'chapters', 'chapter_revisions', 'threads', 'messages', 'drafts', 'generations'])
     expect(names).toContain(t);
-  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(17);
+  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(18);
 });
 
 test('migration 2 gives existing stories the brainstorm instruction and user name defaults', () => {
@@ -27,7 +27,7 @@ test('migration 2 gives existing stories the brainstorm instruction and user nam
   migrate(db);
   expect(s.user_name).toBe('the author');
   expect((db.query('SELECT owner_id FROM stories').get() as any).owner_id).toBe(1);
-  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(17);
+  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(18);
 });
 
 test('migration 3 gives existing threads an empty question and keeps their messages', () => {
@@ -42,7 +42,7 @@ test('migration 3 gives existing threads an empty question and keeps their messa
   migrate(db);
   expect(db.query('SELECT guide, question FROM threads').get()).toEqual({ guide: 'g', question: '' });
   expect(db.query('SELECT content FROM messages ORDER BY id').all()).toEqual([{ content: 'old question' }, { content: 'old answer' }]);
-  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(17);
+  expect((db.query('PRAGMA user_version').get() as any).user_version).toBe(18);
 });
 
 test('threads.active ignores an unarchived rework thread', () => {
