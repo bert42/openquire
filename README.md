@@ -22,10 +22,10 @@ OpenQuire is a writing workbench that runs on your own machine. You plan a story
 
 | | |
 |---|---|
-| ![The character library](docs/screenshots/characters.png) | ![The editor's finding beside the paragraph, with its patch](docs/screenshots/review.png) |
-| The character library | The editor's finding, with a patch |
-| ![Directions from the writer, with one beat already added to the plan](docs/screenshots/plan.png) | ![The Getting started card](docs/screenshots/getting-started.png) |
-| Mixing a plan from the writer's directions | Getting started |
+| ![The Stories page: a card per story with its cast and a painted scene](docs/screenshots/stories.png) | ![The character library](docs/screenshots/characters.png) |
+| Your stories, each with its cast and its own picture | The character library |
+| ![The editor's finding beside the paragraph, with its patch](docs/screenshots/review.png) | ![Directions from the writer, with one beat already added to the plan](docs/screenshots/plan.png) |
+| The editor's finding, with a patch | Mixing a plan from the writer's directions |
 
 ## Quick start
 
@@ -39,6 +39,8 @@ bun run start
 ```
 
 Open <http://127.0.0.1:4317>. The **Getting started** card on the first page walks you through the rest: add a connection, choose the writer and editor models, pick a character, create a story, generate a chapter, edit it, save it.
+
+![The Getting started card](docs/screenshots/getting-started.png)
 
 Tested on macOS and Linux. Windows has not been tried yet.
 
