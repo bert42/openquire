@@ -85,6 +85,18 @@
 		return auto.discard();
 	}
 
+	/**
+	 * Replaces the box's text as if it had been typed, so it is saved like typing (the chapter's Title box rewriting
+	 * the heading line).
+	 * @param text the new text of the box
+	 */
+	export function set(text: string): void {
+		typed = text;
+		value = text;
+		auto.input(text);
+		if (autogrow) void tick().then(() => box instanceof HTMLTextAreaElement && fit(box));
+	}
+
 	onMount(() => {
 		const off = auto.subscribe(() => {
 			if (auto.state === 'saved' && saveState !== 'saved') onsaved?.();

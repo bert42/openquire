@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { checkCount, checkRoom } from '../policy/limits';
-import { extractTitle } from '../titles';
+import { extractTitle } from '#lib/text/titles';
 
 export type ChapterRow = {
   id: number;

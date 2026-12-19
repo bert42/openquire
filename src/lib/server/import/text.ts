@@ -1,6 +1,6 @@
 export type Candidate = { title: string; body: string; include: boolean };
 
-import { extractTitle } from '../titles';
+import { extractTitle } from '#lib/text/titles';
 
 const H1 = /^#\s+\S/;
 

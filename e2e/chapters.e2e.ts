@@ -87,6 +87,32 @@ test('a heading change renames the chapter in the storyline once saved', async (
   await expect(page.locator('#storyline').getByRole('link', { name: CHAPTER_TITLES[0] })).toBeVisible();
 });
 
+test('the Title box rewrites the heading line, and an empty title gives the chapter its number back', async ({ page }) => {
+  await openFirstChapter(page);
+  await page.getByRole('link', { name: 'Edit' }).click();
+  const box = page.getByLabel('Chapter text (Markdown)');
+  const title = page.getByLabel('Title', { exact: true });
+  const original = await box.inputValue();
+  await expect(title).toHaveValue(CHAPTER_TITLES[0]!);
+
+  await title.fill('Low Tide');
+  await expect(box).toHaveValue(/^# Low Tide\n\nThe lamp room smelled/);
+  await expect(fieldOf(page, 'chapter-body')).toHaveAttribute('data-state', 'saved', { timeout: 3000 });
+  await expect(page.locator('#storyline').getByRole('link', { name: 'Low Tide', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Low Tide', level: 1 })).toBeVisible();
+
+  await title.fill('');
+  await expect(box).toHaveValue(/^The lamp room smelled/);
+  await expect(page.locator('#storyline').getByRole('link', { name: 'Chapter 1', exact: true })).toBeVisible();
+  await expect(title).toHaveAttribute('placeholder', 'Chapter 1');
+
+  // a heading typed in the text shows in the Title box
+  await box.fill(original);
+  await expect(title).toHaveValue(CHAPTER_TITLES[0]!);
+  await expect(fieldOf(page, 'chapter-body')).toHaveAttribute('data-state', 'saved', { timeout: 3000 });
+  await expect(page.locator('#storyline').getByRole('link', { name: CHAPTER_TITLES[0] })).toBeVisible();
+});
+
 test('Done editing with a failed save stays in the editor, keeps the text and shows the reason', async ({ page }) => {
   await openFirstChapter(page);
   await page.getByRole('link', { name: 'Edit' }).click();

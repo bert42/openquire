@@ -10,3 +10,6 @@ Pure text rules with no dependencies, shared by the server and the browser so bo
 - `headings.ts`: the notes' heading rule, shared by the suggestions engine and the Workbench's strip.
 - `cast-line.ts`: the cast line of a story card.
 - `same-name.ts`: when two names count as the same.
+- `titles.ts`: the chapter title rule. `extractTitle` finds the first heading (levels 1 to 3) among the first five
+  non-empty lines, `stripLeadingHeading` removes it, and `setTitle` writes a title back as that heading (the chapter
+  page's Title box).

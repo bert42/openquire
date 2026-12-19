@@ -1,7 +1,7 @@
 import { escapeHtml, renderMarkdown } from '../markdown';
 import type { StoryRow } from '../stories/repo';
 import type { ChapterRow } from '../storyline/repo';
-import { stripLeadingHeading } from '../titles';
+import { stripLeadingHeading } from '#lib/text/titles';
 
 const STYLE = `
   :root { --bg: #f7f1e8; --glow: #fffaf1; --ink: #241f1a; --dim: #776b5f; --accent: #a4472b; --accent-soft: #8a3d27; --rule: #e2d8ca; }
