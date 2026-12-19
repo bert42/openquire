@@ -124,7 +124,12 @@ export function replyFor(body: any): MockReply {
   const text = `${lastUserText(body)} ${typeof body?.model === 'string' ? body.model : ''}`;
   if (text.includes('FAIL')) return { status: 500, json: { error: { message: 'mock exploded' } } };
   // a story picture's scene request (its user message ends with the scene instruction)
-  if (lastUserText(body).includes(SCENE_INSTRUCTION)) return streamed(SCENE_REPLY);
+  if (lastUserText(body).includes(SCENE_INSTRUCTION)) {
+    const asked = lastUserText(body);
+    // [slow] holds the scene 4 s; [slowpic] and [failpic] ride along in the scene, so the picture prompt carries the image mock's own markers
+    const scene = SCENE_REPLY + (asked.includes('[slowpic]') ? ' [slow]' : '') + (asked.includes('[failpic]') ? ' [fail]' : '');
+    return streamed(scene, asked.includes('[slow]') ? 4000 : 0);
+  }
   if (systemText(body).startsWith(BUILDER_INSTRUCTION)) {
     if (lastUserText(body).includes('[unreadable]')) return streamed('I could not turn that into a sheet.');
     if (lastUserText(body).includes('[slow]')) return streamed(BUILDER_SHEET_JSON, 6000);

@@ -12,7 +12,7 @@
 	import { submitting } from '#lib/client/results.svelte';
 	import type { PageProps } from './$types';
 
-	/** The pictures tab: the connection, model, size and style that make a character's portraits. */
+	/** The pictures tab: the connection, model, size and style that make a character's portraits, and the style of story pictures. */
 	let { data, form }: PageProps = $props();
 
 	const SIZES = ['1024x1024', '1024x1536', '1536x1024'];
@@ -107,6 +107,10 @@
 				{#if errors.size}<p class="field-error" id="pictures-size-error" role="alert">{errors.size}</p>{/if}
 			</div>
 			<FormField id="pictures-style" name="style" label="Style" bind:value={draft.style} multiline rows={7} help="Added after the character's Looks for every picture." error={errors.style ?? null} />
+			<div class="grid gap-2">
+				<FormField id="pictures-scene-style" name="sceneStyle" label="Style for story pictures" bind:value={draft.sceneStyle} multiline rows={7} help="Added after the scene the co-author writes for a story picture. Story pictures are always wide (1536x1024); the size above is for portraits." error={errors.sceneStyle ?? null} />
+				<div><Button variant="ghost" size="sm" type="button" onclick={() => (draft.sceneStyle = data.defaultSceneStyle)}>Reset to default</Button></div>
+			</div>
 			<div class="flex flex-wrap items-center gap-3">
 				<ActionButton label="Save pictures" busyLabel="Saving…" />
 				<Button variant="outline" type="button" onclick={() => (draft.style = data.defaultStyle)}>Reset to the default</Button>

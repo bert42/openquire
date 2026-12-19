@@ -1,11 +1,13 @@
 /**
- * Shrinks a picture to at most 768 px on its long side and re-encodes it (WebP at 0.9 quality, JPEG when WebP is not
- * available), never enlarging it. Used before uploading a character picture or a card's portrait.
+ * Shrinks a picture to at most `maxSide` px on its long side and re-encodes it (WebP at 0.9 quality, JPEG when WebP is
+ * not available), never enlarging it. Used before uploading a character picture or a card's portrait (768 px) and
+ * before keeping a story picture (1600 px).
  * @param file the chosen image
+ * @param maxSide the longest side allowed, in pixels (default 768)
  */
-export async function shrinkImage(file: Blob): Promise<Blob> {
+export async function shrinkImage(file: Blob, maxSide = 768): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 768 / Math.max(bitmap.width, bitmap.height));
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement('canvas');

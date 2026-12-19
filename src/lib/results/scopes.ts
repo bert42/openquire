@@ -79,6 +79,9 @@ export type NewCharacterScope = 'draft' | 'again' | 'create' | 'discard' | 'stop
 /** A character's sheet (/characters/[id]): the expansion's actions and the picture. */
 export type CharacterScope = 'expand' | 'applyExpansion' | 'discardExpansion' | 'stopExpansion' | 'picture';
 
+/** A story's settings page (/stories/[id]/settings): the story picture's make, stop and discard. */
+export type StorySettingsScope = 'picture';
+
 /**
  * A connection card's edit form on the Connections tab.
  * @param id the connection
@@ -98,7 +101,7 @@ export const testScope = (id: number) => `test-${id}` as const;
 export type SettingsScope = 'new' | 'delete' | ReturnType<typeof connectionScope> | ReturnType<typeof testScope> | 'writer' | 'editor' | 'pictures';
 
 /** Every scope of every page. */
-export type Scope = WorkbenchScope | ReviewScope | NotesScope | PlanScope | ChapterScope | CastScope | ImportScope | TrashScope | NewCharacterScope | CharacterScope | SettingsScope;
+export type Scope = WorkbenchScope | ReviewScope | NotesScope | PlanScope | ChapterScope | CastScope | ImportScope | TrashScope | NewCharacterScope | CharacterScope | StorySettingsScope | SettingsScope;
 
 /**
  * The refusal in an applied form result (page.form, or a page's form prop) when it belongs to the given scope, else

@@ -48,7 +48,7 @@ one.
   when the draft still exists: a draft that went with its deleted character leaves the bytes dropped, with no crash and
   no activity entry.
 - Keep is done by the browser (`PictureMaker.svelte`): it fetches the candidate, shrinks it with `shrinkImage` exactly
-  as an upload is shrunk (768 px, WebP), posts it to the ordinary picture route (so the 5 MB and PNG/JPEG/WebP rules
+  as an upload is shrunk (`shrinkImage`, 768 px by default, WebP), posts it to the ordinary picture route (so the 5 MB and PNG/JPEG/WebP rules
   hold and cards stay light), then discards the candidate. A failure at any point leaves the candidate and the saved
   picture as they were. There is no server-side keep. `discard` aborts a live run and deletes the draft and its runs;
   `stop` aborts the run only, leaving the prompt for another try. Status, stop and discard go through `workbench/runs.ts`
@@ -98,3 +98,18 @@ paints it. There is no server-side keep: as for a portrait, the browser fetches 
   on" time (`stories.cards` leaves the two kinds out), so making a picture never moves a story up the Stories page.
 - The raw candidate is not held to the hosted picture limit (a 1536x1024 PNG is often larger): only to the 20 MB
   download ceiling and the account's room. The kept picture, after the browser's shrink, meets the limit.
+
+### The story picture in the browser
+
+- `components/stories/StoryPictureMaker.svelte` is the Story picture card, the first card of `/stories/<id>/settings`
+  (its load reads `data.storyPictures.state` and the story's Stories-page card; the actions `makePicture`,
+  `stopPicture` and `discardPicture` call `start`, `stop` and `discard`, a refusal is scoped `picture`). It follows the
+  newest run with `createFollower`, as the character's maker does, so leaving the page and coming back finds the run
+  still followed. `data-story-picture-status` is `none|writing|painting|ready|failed|stopped`.
+- The kept picture shows with **Remove** (the confirm dialog) and a preview of the Stories card; its **Position** slider
+  saves when let go (`POST /stories/<id>/picture/position`). A candidate shows its scene ("What the co-author pictured"),
+  the same preview and a slider that is sent with **Keep**. The preview is `StoryCard` with its `preview` prop (a box, not
+  a link), so it is the card as the Stories page draws it. **Keep** shrinks with `shrinkImage(blob, 1600)` (WebP).
+- The trial line, the disabled button with the link to Settings → Pictures, and the "nothing to read" sentence come from
+  `state` and `start` as described above. Settings → Pictures edits the scene style beside the portrait style
+  (`sceneStyle`, with Reset to default).

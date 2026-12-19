@@ -7,8 +7,13 @@
 	/** The most faces a card shows; the rest are one "+N" circle. */
 	const MAX_FACES = 5;
 
-	/** One story on the Stories page: the whole card links to its Workspace, with the cast's faces on the right and the story picture, when it has one, faded behind. */
-	let { card }: { card: StoryCardRow } = $props();
+	/**
+	 * One story on the Stories page: the whole card links to its Workspace, with the cast's faces on the right and the story picture, when it has one, faded behind.
+	 * With `preview` it is the same card as a plain box (no link) showing the given picture at the given position, for the
+	 * Story picture card on the story's settings: what the Stories page will show.
+	 */
+	let { card, preview = null }: { card: StoryCardRow; preview?: { src: string; position: number } | null } = $props();
+	const hasPicture = $derived(preview !== null || card.pictureVersion > 0);
 
 	/** The start of a local calendar day. */
 	const dayStart = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -38,15 +43,23 @@
 	const more = $derived(Math.max(0, card.cast.length - MAX_FACES));
 </script>
 
-<a class="story-card" class:has-picture={card.pictureVersion > 0} href="/stories/{card.id}" data-story-card>
-	{#if card.pictureVersion > 0}
+<svelte:element
+	this={preview ? 'div' : 'a'}
+	class="story-card"
+	class:has-picture={hasPicture}
+	class:is-preview={preview !== null}
+	href={preview ? undefined : `/stories/${card.id}`}
+	data-story-card={preview ? undefined : ''}
+	data-card-preview={preview ? '' : undefined}
+>
+	{#if hasPicture}
 		<img
 			class="story-card-bg"
 			data-story-bg
-			src="/stories/{card.id}/picture?v={card.pictureVersion}"
+			src={preview ? preview.src : `/stories/${card.id}/picture?v=${card.pictureVersion}`}
 			alt=""
-			loading="lazy"
-			style:object-position="50% {card.picturePosition}%"
+			loading={preview ? undefined : 'lazy'}
+			style:object-position="50% {preview ? preview.position : card.picturePosition}%"
 		/>
 		<span class="story-card-fade" aria-hidden="true"></span>
 	{/if}
@@ -63,7 +76,7 @@
 			{#if more > 0}<span class="face face-more" data-more title="{more} more">+{more}</span>{/if}
 		</span>
 	{/if}
-</a>
+</svelte:element>
 
 <style>
 	.story-card {
@@ -86,7 +99,7 @@
 			transform 120ms ease,
 			box-shadow 120ms ease;
 	}
-	.story-card:hover,
+	.story-card:not(.is-preview):hover,
 	.story-card:focus-visible {
 		transform: translateY(-2px);
 		box-shadow: 0 8px 20px rgb(0 0 0 / 0.12);
