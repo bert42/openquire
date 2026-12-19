@@ -73,4 +73,14 @@ export const actions: Actions = {
     }
     throw redirect(303, `/stories/${params.id}/settings`);
   },
+
+  /** Delete story: removes the story and everything in it for good, then goes to the Stories page. */
+  deleteStory: async ({ params, locals }) => {
+    try {
+      await runtime().data.stories.remove(locals.ownerId, Number(params.id));
+    } catch (e) {
+      return refuse(e, 'delete');
+    }
+    throw redirect(303, '/');
+  },
 };

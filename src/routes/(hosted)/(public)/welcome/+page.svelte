@@ -9,13 +9,13 @@
 
 	/**
 	 * The landing page (hosted): what OpenQuire is, the two ways in (try it here, or install it), five pictures of the
-	 * app, what to know before signing up and, when the site has a blog, its three newest posts. Calm and bookish like the app: the story font for the words that matter,
+	 * app, a word to people coming from SillyTavern, what to know before signing up and, when the site has a blog, its three newest posts. Calm and bookish like the app: the story font for the words that matter,
 	 * the app's own colours, no marketing furniture.
 	 */
 	let { data }: PageProps = $props();
 
-	const TITLE = 'OpenQuire: write long fiction with a model';
-	const SUMMARY = 'OpenQuire keeps your characters, notes and plan in front of the model, so chapter thirty still remembers chapter one.';
+	const TITLE = 'OpenQuire: write long fiction with a model, chapter by chapter';
+	const SUMMARY = 'A writing workbench for long stories with an LLM. Imports SillyTavern cards and chats. Open source, runs locally or hosted.';
 
 	/** The five pictures: the file in /landing, its heading, its sentence and what it shows (for the alt text). */
 	const SHOTS = [
@@ -48,9 +48,9 @@
 
 	<main>
 		<section class="hero mx-auto max-w-3xl px-4 pt-10 pb-14 text-center sm:pt-16 sm:pb-20">
-			<h1 class="font-story text-[2.1rem] leading-[1.12] font-semibold tracking-tight text-balance sm:text-5xl">Write long fiction with a model, chapter by chapter.</h1>
+			<h1 class="font-story text-[2.1rem] leading-[1.12] font-semibold tracking-tight text-balance sm:text-5xl">Chapter thirty should remember chapter one.</h1>
 			<p class="lede mx-auto mt-6 max-w-2xl font-story text-lg leading-relaxed text-pretty sm:text-xl">
-				OpenQuire keeps your characters, notes and plan in front of the model, so chapter thirty still remembers chapter one. You brainstorm, guide, generate, edit and review each chapter; an editor model checks it against what the story has established.
+				OpenQuire is a writing desk for long fiction with a model. Your characters, notes and plan go into every request, a second model reads each chapter against everything written so far, and nothing changes without your click.
 			</p>
 			<div class="ways mt-10 grid gap-8 sm:grid-cols-2 sm:gap-10">
 				<div class="way flex flex-col items-center gap-3">
@@ -78,6 +78,13 @@
 					</a>
 				</figure>
 			{/each}
+		</section>
+
+		<section class="mx-auto max-w-4xl px-4 pb-20" aria-labelledby="tavern-heading">
+			<h2 id="tavern-heading" class="font-story text-2xl font-semibold">Coming from SillyTavern?</h2>
+			<p class="mt-5 max-w-2xl font-story text-lg leading-relaxed">
+				SillyTavern is built for chat. OpenQuire is built for chapters. Bring your character cards as they are, and the chapters you already wrote in a chat, and keep writing as a book: a guide for each chapter, an editor that catches the parcel she already put down, and a story you can export as one file.
+			</p>
 		</section>
 
 		<section class="know mx-auto max-w-4xl px-4 pb-20">

@@ -301,4 +301,26 @@ test.describe('story pictures', () => {
     await expect(own).toHaveValue('51');
     await maker(page).getByRole('button', { name: 'Discard' }).click();
   });
+
+  test('Delete story sits last on the page, asks first, and the story is gone from the Stories page', async ({ page }) => {
+    await page.goto(`/stories/${emptyId}/settings`);
+    await page.waitForLoadState('networkidle');
+    const block = page.locator('[data-block="delete-story"]');
+    await expect(page.locator('section#story-settings > *:last-child')).toHaveAttribute('data-block', 'delete-story');
+    const title = await page.locator('#story-title').inputValue();
+
+    await block.getByRole('button', { name: 'Delete story' }).click();
+    const dialog = page.getByRole('alertdialog').or(page.getByRole('dialog'));
+    await expect(dialog).toContainText(`Delete "${title}"`);
+    await expect(dialog).toContainText('This cannot be undone.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page).toHaveURL(new RegExp(`/stories/${emptyId}/settings$`));
+
+    await block.getByRole('button', { name: 'Delete story' }).click();
+    await dialog.getByRole('button', { name: 'Delete story' }).click();
+    await expect(page).toHaveURL(BASE + '/');
+    await expect(page.locator('[data-story-card]', { hasText: title })).toHaveCount(0);
+    expect((await page.goto(`/stories/${emptyId}/settings`))?.status()).toBe(404);
+  });
+
 });

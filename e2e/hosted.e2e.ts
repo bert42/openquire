@@ -186,7 +186,9 @@ test.describe('hosted mode: two accounts in a browser', () => {
     const page = await ctx.newPage();
     await page.goto('/');
     await expect(page).toHaveURL(`${BASE}/welcome`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Write long fiction with a model, chapter by chapter.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chapter thirty should remember chapter one.');
+    await expect(page.getByRole('heading', { level: 2, name: 'Coming from SillyTavern?' })).toBeVisible();
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'A writing workbench for long stories with an LLM. Imports SillyTavern cards and chats. Open source, runs locally or hosted.');
     await expect(page.getByText('One brainstorm answer and one short chapter are free. After that, bring your own API key (OpenRouter, OpenAI or any compatible provider).')).toBeVisible();
     await expect(page.getByText('Open source, AGPL-3.0. Runs on your own machine with your own models.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Install it yourself' })).toHaveAttribute('href', 'https://github.com/bert42/openquire');

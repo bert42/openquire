@@ -617,7 +617,7 @@ of the person or company running the site), `OPENQUIRE_OPERATOR_COUNTRY` (`hoste
 
 - `/welcome`: the landing page: headline, the **Try it** and **Install it yourself** buttons (the trial line is shown when a
   trial is configured), five pictures (`static/landing/*.png`, copies of `docs/screenshots/`, lazy-loaded with width and
-  height set), "What you should know", the footer; title, description and Open Graph tags (`og:image` is
+  height set), "Coming from SillyTavern?" (cards and chat chapters can be imported), "What you should know", the footer; title, description and Open Graph tags (`og:image` is
   `<origin>/landing/workspace.png`). A signed-in visitor goes on to `/`. A signed-out page view of exactly `/` goes here
   (every other path still goes to `/signin`).
 - `/terms`, `/privacy`: `src/lib/legal/terms.md` and `privacy.md` (final wording; do not edit) rendered by `legalHtml(which,

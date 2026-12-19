@@ -94,6 +94,8 @@ export interface Data {
     create(ownerId: number, form: FormFields): Promise<number>;
     saveField(ownerId: number, storyId: number, field: string, value: string): Promise<void>;
     appendToPad(ownerId: number, storyId: number, text: string, chapter: string): Promise<string>;
+    /** Deletes the story and everything in it for good (the characters stay); refused while the model works on it. */
+    remove(ownerId: number, storyId: number): Promise<void>;
     /** The kept story picture's type and bytes, or null (none kept, or not the user's story). */
     picture(ownerId: number, storyId: number): Promise<{ mime: string; bytes: Uint8Array } | null>;
     /** The kept story picture's version and position (no bytes), or null when none is kept. */
@@ -388,6 +390,7 @@ export function createData(db: Database, env: Env): Data {
       create: (ownerId, form) => run(() => services.createStory(db, ownerId, form)),
       saveField: (ownerId, storyId, field, value) => run(() => services.saveStoryField(db, ownerId, storyId, field, value)),
       appendToPad: (ownerId, storyId, text, chapter) => run(() => services.appendToPad(db, ownerId, storyId, text, chapter)),
+      remove: (ownerId, storyId) => run(() => services.deleteStory(db, ownerId, storyId)),
       picture: (ownerId, storyId) => run(() => storyPicture.get(db, ownerId, storyId)),
       pictureInfo: (ownerId, storyId) => run(() => storyPicture.info(db, ownerId, storyId)),
       setPicture: (ownerId, storyId, input) => run(() => storyPicture.set(db, ownerId, storyId, input)),
