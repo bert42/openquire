@@ -45,6 +45,10 @@ export type StoryPictureState = {
   configured: boolean;
   trial: boolean;
   hasSource: boolean;
+  /** The refusal the maker shows on the free trial (its sentence and the link that fixes it), else null: the one source of that line. */
+  trialRefusal: { text: string; link: { href: string; label: string } } | null;
+  /** NOTHING_TO_READ while the story has nothing for the co-author to read (then Make a picture is disabled), else null. */
+  nothingToRead: string | null;
   picture: { version: number; position: number } | null;
   draft: StoryPictureDraft | null;
 };
@@ -97,12 +101,18 @@ function newestChapter(db: Database, storyId: number): { number: number; body: s
 }
 
 /**
- * Whether a story has anything for the co-author to read: notes, a premise or a chapter with text.
+ * Whether a story has anything for the co-author to read: notes, a premise or a chapter with text. Asks the database
+ * whether a chapter has non-blank text, so no chapter body is read.
  * @param db open database
  * @param story the story
  */
 function hasSourceFor(db: Database, story: StoryRow): boolean {
-  return story.notes.trim() !== '' || story.premise.trim() !== '' || newestChapter(db, story.id) !== null;
+  if (story.notes.trim() !== '' || story.premise.trim() !== '') return true;
+  return (
+    db
+      .query("SELECT 1 FROM chapters WHERE story_id = ? AND deleted_at IS NULL AND trim(body, ' ' || char(9, 10, 13)) <> '' LIMIT 1")
+      .get(story.id) !== null
+  );
 }
 
 /**
@@ -171,10 +181,14 @@ export function state(db: Database, ownerId: number, storyId: number): StoryPict
   const story = ownedStory(db, ownerId, storyId);
   const settings = pictureSettings.get(db);
   const connection = settings.connectionId === null ? null : connections.get(db, settings.connectionId);
+  const trial = onTrial(db, storyId);
+  const hasSource = hasSourceFor(db, story);
   return {
     configured: settings.model !== null && connection !== null,
-    trial: onTrial(db, storyId),
-    hasSource: hasSourceFor(db, story),
+    trial,
+    trialRefusal: trial ? { text: TRIAL_TEXT, link: CONNECTIONS_LINK } : null,
+    hasSource,
+    nothingToRead: hasSource ? null : NOTHING_TO_READ,
     picture: storyPicture.info(db, ownerId, storyId),
     draft: draftView(db, storyId),
   };

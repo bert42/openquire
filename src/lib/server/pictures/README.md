@@ -77,7 +77,9 @@ paints it. There is no server-side keep: as for a portrait, the browser fetches 
   - `state` says whether pictures are `configured`, whether the story is on the free `trial` (a hosted account where
     neither the story's writer settings nor the global ones name a connection: then the card shows "Not available on
     the free trial. Add your own API key to make a story picture." and `start` refuses with it, linking to Settings →
-    Connections), whether it `hasSource` (notes, a premise or a chapter with text), the kept picture's version and
+    Connections; the sentence and link ride in the state as `trialRefusal`, so the card and `start` say the same), whether
+    it `hasSource` (notes, a premise or a chapter with text; asked of the database, no chapter body is read, and the card
+    disables Make a picture and says the "nothing to read" sentence when it is false), the kept picture's version and
     position, and the candidate. The candidate's status comes from its newest run of either kind: the scene running is
     `writing`, the picture running is `painting`, an error is `failed` (the run's sentence), an abort is `stopped`, a
     done picture is `ready`. A scene done with nothing after it is `failed` with the stored error ("The co-author gave no

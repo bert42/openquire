@@ -51,6 +51,7 @@
 	href={preview ? undefined : `/stories/${card.id}`}
 	data-story-card={preview ? undefined : ''}
 	data-card-preview={preview ? '' : undefined}
+	aria-hidden={preview ? 'true' : undefined}
 >
 	{#if hasPicture}
 		<img
@@ -64,7 +65,7 @@
 		<span class="story-card-fade" aria-hidden="true"></span>
 	{/if}
 	<span class="story-card-text">
-		<span class="story-card-title font-story">{card.title}</span>
+		<span class="story-card-title font-story" title={card.title}>{card.title}</span>
 		<span class="story-card-line">{castLine(card.cast.map((c) => c.name))}</span>
 		<span class="story-card-line">{metaLine}</span>
 	</span>
@@ -188,6 +189,17 @@
 		}
 		.story-card-faces {
 			max-width: 100%;
+		}
+	}
+	/* Phones: five faces and the "+N" circle are about 361px at full size and would clip, so they overlap more and may wrap to a second row. */
+	@media (max-width: 26rem) {
+		.story-card-faces {
+			flex-wrap: wrap;
+			row-gap: 0.4rem;
+			padding-left: 1.8rem;
+		}
+		.face {
+			margin-left: -1.8rem;
 		}
 	}
 </style>

@@ -88,6 +88,8 @@ export interface Data {
     list(ownerId: number): Promise<StoryRow[]>;
     /** The Stories page's cards: counts, draft flag and newest work, newest first. */
     cards(ownerId: number): Promise<StoryCardRow[]>;
+    /** One story's card as cards gives it, or null when it is not the user's. */
+    card(ownerId: number, id: number): Promise<StoryCardRow | null>;
     get(ownerId: number, id: number): Promise<StoryRow | null>;
     create(ownerId: number, form: FormFields): Promise<number>;
     saveField(ownerId: number, storyId: number, field: string, value: string): Promise<void>;
@@ -381,6 +383,7 @@ export function createData(db: Database, env: Env): Data {
     stories: {
       list: (ownerId) => run(() => storiesRepo.list(db, ownerId)),
       cards: (ownerId) => run(() => storiesRepo.cards(db, ownerId)),
+      card: (ownerId, id) => run(() => storiesRepo.card(db, ownerId, id)),
       get: (ownerId, id) => run(() => storiesRepo.get(db, ownerId, id)),
       create: (ownerId, form) => run(() => services.createStory(db, ownerId, form)),
       saveField: (ownerId, storyId, field, value) => run(() => services.saveStoryField(db, ownerId, storyId, field, value)),

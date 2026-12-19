@@ -18,15 +18,19 @@ function draftIdOf(form: FormData): number | null {
 
 /**
  * The story's editable fields, read fresh (the layout's copy can be older), the defaults "Reset to default" restores,
- * the story picture's state (no bytes) and the story's card as the Stories page draws it (for the preview).
+ * the story picture's state (no bytes) and the story's card as the Stories page draws it (for the preview; null when it could not be read).
  */
 export const load: PageServerLoad = async ({ params, locals }) => {
   const story = await runtime().data.stories.get(locals.ownerId, Number(params.id));
   if (!story) error(404, 'Story not found');
   const { title, kicker, byline, lede, generate_template, brainstorm_template, user_name } = story;
-  const [pictures, cards] = await Promise.all([runtime().data.storyPictures.state(locals.ownerId, story.id), runtime().data.stories.cards(locals.ownerId)]);
-  const card = cards.find((c) => c.id === story.id);
-  if (!card) error(404, 'Story not found');
+  // The card is only the preview's: when it cannot be read the page still opens, without the preview.
+  const [pictures, card] = await Promise.all([
+    runtime().data.storyPictures.state(locals.ownerId, story.id),
+    runtime()
+      .data.stories.card(locals.ownerId, story.id)
+      .catch(() => null),
+  ]);
   return {
     pictures,
     card,

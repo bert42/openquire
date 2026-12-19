@@ -40,6 +40,16 @@ test('cards count the chapters outside the trash and name the cast in cast order
   expect(stories.cards(db, OWNER).map((c) => [c.id, c.cast])).toEqual([[id, []]]);
 });
 
+test('card is one story card: the same row cards gives, null for another owner or a missing story', () => {
+  const db = testDb();
+  const id = stories.create(db, OWNER, { title: 'Ledger', newCharacters: ['Mara Quill'] });
+  stories.create(db, OWNER, { title: 'Other', newCharacters: ['Ewan Hale'] });
+  chapters.add(db, id, '# One\n\nA', 'imported');
+  expect(stories.card(db, OWNER, id)).toEqual(stories.cards(db, OWNER).find((c) => c.id === id)!);
+  expect(stories.card(db, OWNER + 1, id)).toBeNull();
+  expect(stories.card(db, OWNER, id + 100)).toBeNull();
+});
+
 test('draft is the open next-chapter thread having a selected draft', () => {
   const db = testDb();
   const id = stories.create(db, OWNER, { title: 'A', newCharacters: ['M'] });

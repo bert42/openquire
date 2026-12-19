@@ -110,8 +110,8 @@ test.describe('story pictures', () => {
 
   test('with nothing to read, pressing the button shows the sentence', async ({ page }) => {
     await open(page, emptyId);
-    await maker(page).getByRole('button', { name: 'Make a picture' }).click();
-    await expect(maker(page)).toContainText('Write some notes or a chapter first, so there is a story to picture.');
+    await expect(maker(page).getByRole('button', { name: 'Make a picture' })).toBeDisabled();
+    await expect(maker(page).locator('[data-picture-hint="source"]')).toHaveText('Write some notes or a chapter first, so there is a story to picture.');
     await expect(maker(page)).toHaveAttribute('data-story-picture-status', 'none');
   });
 
@@ -195,6 +195,25 @@ test.describe('story pictures', () => {
     expect(await card(page).locator('[data-story-bg]').evaluate((e) => getComputedStyle(e).objectPosition)).toBe('50% 35%');
   });
 
+  test('quick key presses on the kept slider end on the expected value, even when the saves answer out of order, and it persists', async ({ page }) => {
+    await open(page);
+    const slider = kept(page).getByRole('slider', { name: 'Position of the kept picture' });
+    await expect(slider).toHaveValue('35');
+    let n = 0;
+    await page.route('**/picture/position', async (route) => {
+      await new Promise((r) => setTimeout(r, [250, 20, 120, 10, 60][n++ % 5]));
+      await route.continue();
+    });
+    await slider.focus();
+    const last = page.waitForResponse((r) => r.url().includes('/picture/position') && r.request().postDataJSON().position === 40);
+    for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+    await last;
+    await expect(slider).toHaveValue('40');
+    await page.unroute('**/picture/position');
+    await page.reload();
+    await expect(kept(page).getByRole('slider', { name: 'Position of the kept picture' })).toHaveValue('40');
+  });
+
   test('a failed picture shows the reason with Try again and Discard', async ({ page }) => {
     await setNotes(page, '[failpic] The lamp room and the tide.');
     await open(page);
@@ -251,16 +270,35 @@ test.describe('story pictures', () => {
     await expect(card(page).locator('[data-story-bg]')).toHaveCount(0);
   });
 
-  test('keyboard: every control is reachable, and the slider has a label', async ({ page }) => {
+  test('a discard that fails after a good save says so: the picture is saved, the candidate stays with Discard', async ({ page }) => {
     await open(page);
     await makeOne(page);
+    await page.route('**/settings?/discardPicture', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ type: 'failure', status: 400, data: '[]' }) }));
+    await maker(page).getByRole('button', { name: 'Keep' }).click();
+    await expect(maker(page).locator('[data-keep-error]')).toHaveText('The picture is saved, but the candidate could not be removed. Press Discard to remove it.');
+    await expect(candidate(page)).toBeVisible();
+    await expect(maker(page).getByText('Picture saved')).toHaveCount(0);
+    await page.unroute('**/settings?/discardPicture');
+    await maker(page).getByRole('button', { name: 'Discard' }).click();
+    await expect(maker(page)).toHaveAttribute('data-story-picture-status', 'none');
+    await expect(kept(page)).toBeVisible();
+  });
+
+  test('keyboard: every control is reachable; the two sliders have their own names and the previews are hidden from the accessibility tree', async ({ page }) => {
+    await open(page);
+    await makeOne(page);
+    const own = candidate(page).getByRole('slider', { name: 'Position of the candidate' });
+    await expect(kept(page).getByRole('slider', { name: 'Position of the kept picture' })).toHaveCount(1);
+    await expect(maker(page).getByRole('slider')).toHaveCount(2);
+    await expect(maker(page).locator('[data-card-preview]').first()).toHaveAttribute('aria-hidden', 'true');
+    await expect(maker(page).locator('[data-card-preview]')).toHaveCount(2);
     for (const name of ['Keep', 'Make another', 'Discard', 'Position']) {
-      const control = name === 'Position' ? candidate(page).getByLabel('Position') : maker(page).getByRole('button', { name });
+      const control = name === 'Position' ? own : maker(page).getByRole('button', { name });
       await control.focus();
       await expect(control).toBeFocused();
     }
-    await candidate(page).getByLabel('Position').press('ArrowRight');
-    await expect(candidate(page).getByLabel('Position')).toHaveValue('51');
+    await own.press('ArrowRight');
+    await expect(own).toHaveValue('51');
     await maker(page).getByRole('button', { name: 'Discard' }).click();
   });
 });

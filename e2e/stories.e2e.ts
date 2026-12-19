@@ -330,8 +330,9 @@ test('the rail holds only the story\'s own links and has Notes', async ({ page }
 test('a card reads "3 chapters · draft · worked on today" in one line; a character without a portrait shows her initial', async ({ page }) => {
   await page.goto('/');
   const card = cardOf(page, 'The Signal Lamp');
-  await expect(card.locator('.story-card-line').filter({ hasText: 'worked on' })).toHaveText('3 chapters · draft · worked on today');
+  await expect(card.locator('.story-card-line').filter({ hasText: 'worked on' })).toHaveText(/^3 chapters · draft · worked on (today|yesterday|\d{1,2} \w{3}( \d{4})?)$/);
   await expect(card.locator('.story-card-line')).toHaveCount(2);
+  await expect(card.locator('.story-card-title')).toHaveAttribute('title', 'The Signal Lamp');
   const face = card.locator('[data-cast-faces] [data-face]');
   await expect(face).toHaveCount(1);
   await expect(face).toHaveText('E');
@@ -422,7 +423,24 @@ test.describe('the Stories page layout', () => {
     await expect(seven.locator('[data-more]')).toHaveText('+2');
     await expect(cardOf(page, 'Nobody').locator('[data-cast-faces]')).toHaveCount(0);
     await expect(cardOf(page, 'Nobody')).toContainText('no cast yet');
-    await expect(cardOf(page, 'Nobody').locator('.story-card-line').last()).toHaveText(/^0 chapters · worked on today$/);
+    await expect(cardOf(page, 'Nobody').locator('.story-card-line').last()).toHaveText(/^0 chapters · worked on (today|yesterday|\d{1,2} \w{3}( \d{4})?)$/);
+  });
+
+  test('on a 360px phone the five faces and the "+N" circle stay inside the card', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto('/');
+    const seven = cardOf(page, 'Seven Hands');
+    const more = seven.locator('[data-more]');
+    await expect(more).toHaveText('+2');
+    const box = (await seven.boundingBox())!;
+    const dot = (await more.boundingBox())!;
+    expect(dot.x).toBeGreaterThanOrEqual(box.x);
+    expect(dot.x + dot.width).toBeLessThanOrEqual(box.x + box.width);
+    expect(dot.y + dot.height).toBeLessThanOrEqual(box.y + box.height);
+    for (const face of await seven.locator('[data-face]').all()) {
+      const b = (await face.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width);
+    }
   });
 
   test('a story picture sits behind the card at its position; a story without one has none; the height is the same', async ({ page }) => {

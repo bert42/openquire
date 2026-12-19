@@ -22,7 +22,9 @@ export type TargetKind = Target['kind'];
 /** The kinds of run that send an image request instead of a chat request: a portrait and a story picture. */
 export type PictureKind = 'picture' | 'story_picture';
 /** The targets a chat run can write into; a picture target has its own start. */
-export type ChatTarget = Exclude<Target, { kind: PictureKind }>;export type GenerationKind = TargetKind;
+export type ChatTarget = Exclude<Target, { kind: PictureKind }>;
+/** The kinds of run a generation row can have: one per target kind. */
+export type GenerationKind = TargetKind;
 export type GenerationStatus = 'pending' | 'streaming' | 'done' | 'error' | 'aborted';
 export type EndStatus = 'done' | 'error' | 'aborted';
 export type Delta = { content?: string; reasoning?: string };

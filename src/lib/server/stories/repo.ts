@@ -49,6 +49,42 @@ type StoryPatch = Partial<Pick<StoryRow, 'title' | 'kicker' | 'byline' | 'lede' 
 
 const STORY_FIELDS = ['title', 'kicker', 'byline', 'lede', 'notes', 'idea_pad', 'premise', 'plan_lean', 'generate_template', 'brainstorm_template', 'user_name'] as const;
 
+/**
+ * The Stories page's card rows (see stories.cards), for every story of the owner or just one.
+ * @param db open database
+ * @param ownerId owning user
+ * @param only the one story to read, or null for all of the owner's
+ */
+function cardsOf(db: Database, ownerId: number, only: number | null): StoryCardRow[] {
+  const rows = db
+    .query(
+      `SELECT s.id AS id, s.title AS title,
+         coalesce(sp.version, 0) AS pictureVersion, coalesce(sp.position, 50) AS picturePosition,
+         (SELECT COUNT(*) FROM chapters ch WHERE ch.story_id = s.id AND ch.deleted_at IS NULL) AS chapters,
+         CASE WHEN EXISTS (
+           SELECT 1 FROM threads t
+           WHERE t.story_id = s.id AND t.kind = 'next' AND t.archived_at IS NULL AND t.selected_draft_id IS NOT NULL
+         ) THEN 1 ELSE 0 END AS draft,
+         max(
+           coalesce(s.updated_at, ''),
+           coalesce((SELECT max(max(ch.updated_at, ch.created_at)) FROM chapters ch WHERE ch.story_id = s.id), ''),
+           coalesce((SELECT max(cr.created_at) FROM chapter_revisions cr JOIN chapters ch ON ch.id = cr.chapter_id WHERE ch.story_id = s.id), ''),
+           coalesce((SELECT max(g.created_at) FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE (t.story_id = s.id OR g.story_id = s.id) AND g.kind NOT IN ('scene','story_picture')), ''),
+           coalesce((SELECT max(ds.created_at) FROM draft_steps ds JOIN drafts d ON d.id = ds.draft_id JOIN threads t ON t.id = d.thread_id WHERE t.story_id = s.id), '')
+         ) AS workedAt
+       FROM stories s LEFT JOIN story_pictures sp ON sp.story_id = s.id
+       WHERE s.owner_id = ? AND (? IS NULL OR s.id = ?)
+       ORDER BY workedAt DESC, s.id DESC`,
+    )
+    .all(ownerId, only, only) as (Omit<StoryCardRow, 'draft' | 'cast'> & { draft: number })[];
+  const names = db
+    .query('SELECT sc.story_id, c.id, c.name, c.picture_version FROM story_characters sc JOIN characters c ON c.id = sc.character_id JOIN stories s ON s.id = sc.story_id WHERE s.owner_id = ? AND (? IS NULL OR sc.story_id = ?) ORDER BY sc.story_id, sc.position')
+    .all(ownerId, only, only) as { story_id: number; id: number; name: string; picture_version: number }[];
+  const castOf = new Map<number, StoryCardRow['cast']>();
+  for (const n of names) castOf.set(n.story_id, [...(castOf.get(n.story_id) ?? []), { id: n.id, name: n.name, pictureVersion: n.picture_version }]);
+  return rows.map((r) => ({ ...r, cast: castOf.get(r.id) ?? [], draft: r.draft === 1 }));
+ }
+
 /** Story data access. Every method but byId is scoped to the owning user. */
 export const stories = {
   /**
@@ -116,33 +152,18 @@ export const stories = {
    * @param ownerId owning user
    */
   cards(db: Database, ownerId: number): StoryCardRow[] {
-    const rows = db
-      .query(
-        `SELECT s.id AS id, s.title AS title,
-           coalesce(sp.version, 0) AS pictureVersion, coalesce(sp.position, 50) AS picturePosition,
-           (SELECT COUNT(*) FROM chapters ch WHERE ch.story_id = s.id AND ch.deleted_at IS NULL) AS chapters,
-           CASE WHEN EXISTS (
-             SELECT 1 FROM threads t
-             WHERE t.story_id = s.id AND t.kind = 'next' AND t.archived_at IS NULL AND t.selected_draft_id IS NOT NULL
-           ) THEN 1 ELSE 0 END AS draft,
-           max(
-             coalesce(s.updated_at, ''),
-             coalesce((SELECT max(max(ch.updated_at, ch.created_at)) FROM chapters ch WHERE ch.story_id = s.id), ''),
-             coalesce((SELECT max(cr.created_at) FROM chapter_revisions cr JOIN chapters ch ON ch.id = cr.chapter_id WHERE ch.story_id = s.id), ''),
-             coalesce((SELECT max(g.created_at) FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE (t.story_id = s.id OR g.story_id = s.id) AND g.kind NOT IN ('scene','story_picture')), ''),
-             coalesce((SELECT max(ds.created_at) FROM draft_steps ds JOIN drafts d ON d.id = ds.draft_id JOIN threads t ON t.id = d.thread_id WHERE t.story_id = s.id), '')
-           ) AS workedAt
-         FROM stories s LEFT JOIN story_pictures sp ON sp.story_id = s.id
-         WHERE s.owner_id = ?
-         ORDER BY workedAt DESC, s.id DESC`,
-      )
-      .all(ownerId) as (Omit<StoryCardRow, 'draft' | 'cast'> & { draft: number })[];
-    const names = db
-      .query('SELECT sc.story_id, c.id, c.name, c.picture_version FROM story_characters sc JOIN characters c ON c.id = sc.character_id JOIN stories s ON s.id = sc.story_id WHERE s.owner_id = ? ORDER BY sc.story_id, sc.position')
-      .all(ownerId) as { story_id: number; id: number; name: string; picture_version: number }[];
-    const castOf = new Map<number, StoryCardRow['cast']>();
-    for (const n of names) castOf.set(n.story_id, [...(castOf.get(n.story_id) ?? []), { id: n.id, name: n.name, pictureVersion: n.picture_version }]);
-    return rows.map((r) => ({ ...r, cast: castOf.get(r.id) ?? [], draft: r.draft === 1 }));
+    return cardsOf(db, ownerId, null);
+  },
+
+  /**
+   * One story's card, the same row `cards` gives for it (for the settings page's preview), read without the other stories.
+   * @param db open database
+   * @param ownerId owning user
+   * @param id story id
+   * @returns the card, or null when the story is not the owner's
+   */
+  card(db: Database, ownerId: number, id: number): StoryCardRow | null {
+    return cardsOf(db, ownerId, id)[0] ?? null;
   },
 
   /**

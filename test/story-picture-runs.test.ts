@@ -96,7 +96,7 @@ const draftRows = (db: Database) => db.query('SELECT COUNT(*) AS n FROM story_pi
 
 test('before any run: configured, a source, no picture and no draft', async () => {
   const { data, storyId } = setup();
-  expect(await data.storyPictures.state(OWNER, storyId)).toEqual({ configured: true, trial: false, hasSource: true, picture: null, draft: null });
+  expect(await data.storyPictures.state(OWNER, storyId)).toEqual({ configured: true, trial: false, trialRefusal: null, hasSource: true, nothingToRead: null, picture: null, draft: null });
 });
 
 test('a story picture: a scene from the writer with the picked angle, then a wide picture of it', async () => {
@@ -237,13 +237,25 @@ test('deleting the story while a run is live leaves no rows and the end does not
 
 test('nothing to read is refused before any request', async () => {
   const { db, data, mock, storyId } = setup({ notes: '' });
-  expect((await data.storyPictures.state(OWNER, storyId)).hasSource).toBe(false);
+  const bare = await data.storyPictures.state(OWNER, storyId);
+  expect(bare.hasSource).toBe(false);
+  expect(bare.nothingToRead).toBe(NOTHING_TO_READ);
   await expect(data.storyPictures.start(OWNER, storyId)).rejects.toMatchObject({ status: 400, message: NOTHING_TO_READ });
   chapters.add(db, storyId, '   ', 'generated');
   await expect(data.storyPictures.start(OWNER, storyId)).rejects.toMatchObject({ status: 400, message: NOTHING_TO_READ });
   expect(mock.requests).toHaveLength(0);
   stories.update(db, OWNER, storyId, { premise: 'A keeper alone on a rock.' });
   expect((await data.storyPictures.state(OWNER, storyId)).hasSource).toBe(true);
+});
+
+test('hasSource counts a chapter with text, not a blank one or one in the trash', async () => {
+  const { db, data, storyId } = setup({ notes: '' });
+  chapters.add(db, storyId, ' \n\t ', 'generated');
+  expect((await data.storyPictures.state(OWNER, storyId)).hasSource).toBe(false);
+  const written = chapters.add(db, storyId, '## One\n\nThe tide came in.', 'generated');
+  expect((await data.storyPictures.state(OWNER, storyId)).hasSource).toBe(true);
+  db.query("UPDATE chapters SET deleted_at = datetime('now') WHERE id = ?").run(written.id);
+  expect((await data.storyPictures.state(OWNER, storyId)).hasSource).toBe(false);
 });
 
 test('pictures not set up are refused before any request', async () => {
@@ -345,7 +357,9 @@ test('a hosted account whose writer would be the trial is told the story picture
   setTrial(db, hosted);
   expect((await data.storyPictures.state(OWNER, storyId)).trial).toBe(false);
   writerSettings.update(db, writerSettings.global(db).id, { connection_id: null });
-  expect((await data.storyPictures.state(OWNER, storyId)).trial).toBe(true);
+  const hostedState = await data.storyPictures.state(OWNER, storyId);
+  expect(hostedState.trial).toBe(true);
+  expect(hostedState.trialRefusal).toEqual({ text: TRIAL, link: { href: '/settings/connections', label: 'add a connection' } });
   const e = await data.storyPictures.start(OWNER, storyId).then(
     () => null,
     (err) => err,

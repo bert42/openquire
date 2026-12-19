@@ -30,7 +30,7 @@
 		refusal = null,
 	}: {
 		story: { id: number; title: string };
-		card: StoryCardRow;
+		card: StoryCardRow | null;
 		pictures: StoryPictureState;
 		refusal?: { error: string; link?: { href: string; label: string } } | null;
 	} = $props();
@@ -49,9 +49,15 @@
 		void draft?.stamp;
 		untrack(() => (candidatePosition = 50));
 	});
+	/** The kept position being posted, and the newest value waiting behind it (the last one always wins). */
+	let positionSaving = false;
+	let positionQueued: number | null = null;
 	$effect(() => {
 		const saved = picture?.position ?? 50;
-		untrack(() => (keptPosition = saved));
+		// A load that lands while a save is going or waiting is older than the slider: it must not move it back.
+		untrack(() => {
+			if (!positionSaving && positionQueued === null) keptPosition = saved;
+		});
 	});
 
 	/** A running run (just started, or found by a reload) is followed to its end; then the maker is re-read, so the next step, the candidate or its failure shows. */
@@ -63,7 +69,7 @@
 	/** Which line shows while a run goes: the scene is being written until the picture's run is the newest. */
 	const step = $derived<'writing' | 'painting'>(draft?.status === 'painting' ? 'painting' : 'writing');
 	const status = $derived(live ? step : (draft?.status ?? 'none'));
-	const blocked = $derived(!pictures.configured || pictures.trial);
+	const blocked = $derived(!pictures.configured || pictures.trial || !pictures.hasSource);
 	const candidateSrc = $derived(draft ? `/stories/${story.id}/picture/draft?v=${draft.stamp}` : '');
 
 	/** A refusal stays on this page: SvelteKit would otherwise navigate to the action's own path. */
@@ -96,8 +102,13 @@
 			if (!res.ok) throw new Error(await reasonOf(res, 'Could not save the picture.'));
 			const gone = new FormData();
 			gone.append('draftId', String(draft.id));
-			await fetch(`/stories/${story.id}/settings?/discardPicture`, { method: 'POST', body: gone, headers: { 'x-sveltekit-action': 'true', accept: 'application/json' } });
+			const dropped = await fetch(`/stories/${story.id}/settings?/discardPicture`, { method: 'POST', body: gone, headers: { 'x-sveltekit-action': 'true', accept: 'application/json' } }).catch(() => null);
+			const outcome = dropped?.ok ? ((await dropped.json().catch(() => null)) as { type?: string } | null)?.type : undefined;
 			await invalidateAll();
+			if (outcome !== 'success' && outcome !== 'redirect') {
+				keepError = 'The picture is saved, but the candidate could not be removed. Press Discard to remove it.';
+				return 'fail';
+			}
 			toast({ message: 'Picture saved', category: 'success' });
 			return 'ok';
 		} catch (e) {
@@ -121,30 +132,44 @@
 		}
 	}
 
-	/** Saves the kept picture's position once the slider is let go (a key press or a click on it counts). */
+	/**
+	 * Saves the kept picture's position once the slider is let go (a key press or a click on it counts). One post goes at a
+	 * time and a change made meanwhile waits behind it (only the newest waits), so the last value always wins; nothing is
+	 * reloaded afterwards, the slider already shows what was saved.
+	 */
 	async function savePosition(): Promise<void> {
+		positionQueued = keptPosition;
+		if (positionSaving) return;
+		positionSaving = true;
 		keptError = null;
 		try {
-			const res = await fetch(`/stories/${story.id}/picture/position`, {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ position: keptPosition }),
-			});
-			if (!res.ok) throw new Error(await reasonOf(res, 'Could not save the position.'));
-			await invalidateAll();
+			while (positionQueued !== null) {
+				const position = positionQueued;
+				positionQueued = null;
+				const res = await fetch(`/stories/${story.id}/picture/position`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({ position }),
+				});
+				if (!res.ok) throw new Error(await reasonOf(res, 'Could not save the position.'));
+			}
 		} catch (e) {
+			positionQueued = null;
 			keptError = e instanceof Error ? e.message : 'Could not save the position.';
+		} finally {
+			positionSaving = false;
 		}
 	}
 </script>
 
-{#snippet slider(position: number, oninput: (value: number) => void, onchange?: () => void)}
-	<label class="position">
-		<span class="position-label">Position</span>
-		<span class="position-end muted text-sm">top</span>
+{#snippet slider(label: string, position: number, oninput: (value: number) => void, onchange?: () => void)}
+	<div class="position">
+		<span class="position-label" aria-hidden="true">Position</span>
+		<span class="position-end muted text-sm" aria-hidden="true">top</span>
 		<input
 			type="range"
 			name="position"
+			aria-label={label}
 			min="0"
 			max="100"
 			step="1"
@@ -152,8 +177,8 @@
 			oninput={(e) => oninput(Number(e.currentTarget.value))}
 			onchange={() => onchange?.()}
 		/>
-		<span class="position-end muted text-sm">bottom</span>
-	</label>
+		<span class="position-end muted text-sm" aria-hidden="true">bottom</span>
+	</div>
 {/snippet}
 
 <Card.Root size="sm" data-block="story-picture" data-story-picture-status={status}>
@@ -164,8 +189,8 @@
 		{#if picture}
 			<div class="kept grid gap-2" data-kept-picture>
 				<img class="kept-image" src="/stories/{story.id}/picture?v={picture.version}" alt="The kept scene, shown behind the story's card on the Stories page" />
-				<StoryCard {card} preview={{ src: `/stories/${story.id}/picture?v=${picture.version}`, position: keptPosition }} />
-				{@render slider(keptPosition, (v) => (keptPosition = v), savePosition)}
+				{#if card}<StoryCard {card} preview={{ src: `/stories/${story.id}/picture?v=${picture.version}`, position: keptPosition }} />{/if}
+				{@render slider('Position of the kept picture', keptPosition, (v) => (keptPosition = v), savePosition)}
 				<div class="maker-row">
 					<ActionButton variant="outline" size="sm" label="Remove" busyLabel="Removing…" confirm="Remove the story picture? The Stories page card goes back to plain." confirmLabel="Remove" onclick={remove} />
 				</div>
@@ -194,8 +219,8 @@
 						<h3 class="scene-title">What the co-author pictured</h3>
 						<p class="scene" data-scene>{draft.scene}</p>
 					</div>
-					<StoryCard {card} preview={{ src: candidateSrc, position: candidatePosition }} />
-					{@render slider(candidatePosition, (v) => (candidatePosition = v))}
+					{#if card}<StoryCard {card} preview={{ src: candidateSrc, position: candidatePosition }} />{/if}
+					{@render slider('Position of the candidate', candidatePosition, (v) => (candidatePosition = v))}
 				</div>
 				<div class="maker-row">
 					<ActionButton label="Keep" busyLabel="Keeping…" onclick={keep} />
@@ -233,11 +258,12 @@
 				</div>
 			{/if}
 
-			{#if pictures.trial}
-				<p class="muted text-sm" data-picture-hint="trial">Not available on the free trial. Add your own API key to make a story picture (<a href="/settings/connections">Settings → Connections</a>).</p>
+			{#if pictures.trialRefusal}
+				<p class="muted text-sm" data-picture-hint="trial">{pictures.trialRefusal.text} (<a href={pictures.trialRefusal.link.href}>{pictures.trialRefusal.link.label}</a>)</p>
 			{:else if !pictures.configured}
 				<p class="muted text-sm" data-picture-hint="settings">Set one up in <a href="/settings/pictures">Settings → Pictures</a></p>
 			{/if}
+			{#if pictures.nothingToRead}<p class="muted text-sm" data-picture-hint="source">{pictures.nothingToRead}</p>{/if}
 			{#if refusal && draft?.status !== 'failed'}<ErrorSlot error={refusal.error} link={refusal.link ?? null} />{/if}
 		</div>
 	</Card.Content>

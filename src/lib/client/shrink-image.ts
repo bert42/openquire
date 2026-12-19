@@ -4,9 +4,12 @@
  * before keeping a story picture (1600 px).
  * @param file the chosen image
  * @param maxSide the longest side allowed, in pixels (default 768)
+ * @throws Error "The picture could not be read." when the browser cannot decode it
  */
 export async function shrinkImage(file: Blob, maxSide = 768): Promise<Blob> {
-  const bitmap = await createImageBitmap(file);
+  const bitmap = await createImageBitmap(file).catch(() => {
+    throw new Error('The picture could not be read.');
+  });
   const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
