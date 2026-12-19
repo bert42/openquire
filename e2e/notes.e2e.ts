@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_EDITOR_PROMPT, NOTES_CHAPTER_TITLES, NOTES_SHAPE, SEEDED_EDITOR } from './fixtures';
+import { DEFAULT_EDITOR_PROMPT, NOTES_CHAPTER_TITLES, NOTES_SHAPE, SEEDED_EDITOR, openChapters } from './fixtures';
 
 const PORT = 4427;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -324,6 +324,7 @@ test.describe('the story notes suggestions screen', () => {
   test('the chapter page and the notes block start a run and land on the suggestions screen', async ({ page }) => {
     await page.goto(`/stories/${ids.notesStoryId}`);
     await page.waitForLoadState('networkidle');
+    await openChapters(page);
     await page.locator('#storyline').getByRole('link', { name: new RegExp(NOTES_CHAPTER_TITLES[0]!) }).click();
     await page.getByRole('button', { name: 'Suggest notes updates' }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${ids.notesStoryId}/notes$`));
@@ -364,6 +365,8 @@ test.describe('the story notes suggestions screen', () => {
 
     // Save to chapter from a rework: the chapter page carries the offer
     await page.goto(`/stories/${ids.notesStoryId}`);
+    await page.waitForLoadState('networkidle');
+    await openChapters(page);
     await page.locator('#storyline').getByRole('link', { name: new RegExp(NOTES_CHAPTER_TITLES[0]!) }).click();
     await page.getByRole('button', { name: 'Rework' }).click();
     await expect(page).toHaveURL(/\/review\/\d+$/);

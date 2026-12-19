@@ -3,7 +3,8 @@
 	import { enhance } from '$app/forms';
 	import { afterNavigate } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
+	import CastTabs from '#lib/components/cast/CastTabs.svelte';
 	import CastChips from '#lib/components/cast/CastChips.svelte';
 	import CastPicker from '#lib/components/cast/CastPicker.svelte';
 	import CastMember from '#lib/components/cast/CastMember.svelte';
@@ -50,12 +51,12 @@
 <svelte:head><title>Cast · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Cast">
-	{#snippet left()}<StorySidebar story={data.story} cast={members} />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="cast" />{/snippet}
 	{#snippet center()}
 		<div class="grid gap-4">
+			<CastTabs storyId={data.story.id} current="cast" />
 			<div class="page-head">
 				<h1>Cast</h1>
-				<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
 			</div>
 			<div class="cast-layout">
 				<section class="cast-panel grid content-start gap-4" data-block="cast">

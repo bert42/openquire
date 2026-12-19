@@ -1,4 +1,14 @@
+import type { Page } from '@playwright/test';
+
 // Seeded values the Playwright tests need. Plain constants only: the tests run under Node and cannot import seed.ts.
+
+/**
+ * Opens the Chapters tab of the story page's right panel (the storyline is hidden while Ideas is open).
+ * @param page the page, on a story page
+ */
+export async function openChapters(page: Page): Promise<void> {
+  await page.locator('[data-panel] [data-tab="chapters"]').click();
+}
 
 /** The seeded story's notes (tests that change them put them back). */
 export const STORY_NOTES = 'The keeper vanished in the autumn storms. Mara keeps the ledger.';

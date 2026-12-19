@@ -4,7 +4,7 @@
 
 OpenQuire is a writing workbench that runs on your own machine. You plan a story, brainstorm with a co-author model, draft a chapter from a short guide, let a second "editor" model check it against everything written so far, fix what it finds, and keep the chapter. Your stories stay in one file on your disk. It works with a local model or with your own API key.
 
-![The Workspace: a guide, Generate, and the draft under it](docs/screenshots/workspace.png)
+![The Workspace: the guide, Generate and the draft, with the writer's directions beside them](docs/screenshots/workspace.png)
 
 ## Try it without installing
 

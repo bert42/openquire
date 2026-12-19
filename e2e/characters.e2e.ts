@@ -256,22 +256,23 @@ test.describe('characters', () => {
     await expect(page.locator('[data-crumb]')).toHaveText('The Lighthouse Ledger › Cast');
   });
 
-  test('the sidebar shows the cast as chips that open the cast page on a member, then Cast, Writer and Editor', async ({ page }) => {
+  test('the context strip shows the cast as chips that open the cast page on a member; the rail and tabs lead to Cast, Writer and Editor', async ({ page }) => {
     await page.goto(`/stories/${ids.storyId}`);
-    const left = page.locator('#left');
-    await expect(left.getByText('Co-author')).toHaveCount(0);
-    const chip = left.locator('.cast-chip', { hasText: 'Mara Quill' });
+    const strip = page.locator('#context-strip');
+    await expect(strip.getByText('Co-author')).toHaveCount(0);
+    const chip = strip.locator('.cast-chip', { hasText: 'Mara Quill' });
     await expect(chip).toHaveAttribute('href', new RegExp(`^/stories/${ids.storyId}/cast\\?member=\\d+$`));
-    await expect(left.getByRole('link', { name: 'Cast', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/cast`);
-    await expect(left.getByRole('link', { name: 'Writer', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/writer`);
-    await expect(left.getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/editor`);
+    await expect(page.locator('[data-rail]').getByRole('link', { name: 'Cast', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/cast`);
     await chip.click();
     await expect(page).toHaveURL(/\/cast\?member=\d+$/);
     await expect(memberPanel(page)).toContainText('Mara Quill');
     await expect(chipOf(page, 'Mara Quill')).toHaveAttribute('aria-current', 'true');
+    const tabs = page.locator('[data-cast-tabs]');
+    await expect(tabs.getByRole('link', { name: 'Writer', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/writer`);
+    await expect(tabs.getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/editor`);
     // the Empty Shelf lost its only character when Unnamed was deleted
     await page.goto(`/stories/${ids.emptyStoryId}`);
-    await expect(page.locator('#left')).toContainText('No cast yet');
+    await expect(page.locator('#context-strip')).toContainText('No cast yet');
   });
 
   test('Add from library offers the characters not in the cast and adds one; New character creates one and adds her', async ({ page }) => {

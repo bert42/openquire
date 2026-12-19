@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CHAPTER_TITLES } from './fixtures';
+import { CHAPTER_TITLES, openChapters } from './fixtures';
 
 const PORT = 4418;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -62,6 +62,7 @@ test.describe('drag and drop in the storyline', () => {
   async function open(page: Page): Promise<void> {
     await page.goto(`/stories/${ids.storyId}`);
     await page.waitForLoadState('networkidle');
+    await openChapters(page);
   }
 
   test.beforeAll(async () => {
@@ -171,6 +172,7 @@ test.describe('drag and drop in the storyline', () => {
     const other = await browser.newPage({ baseURL: BASE });
     await other.goto(`/stories/${ids.storyId}`);
     await other.waitForLoadState('networkidle');
+    await openChapters(other);
     await row(other, THREE).hover();
     await other.getByRole('button', { name: `Delete "${THREE}"` }).click();
     await other.locator('#confirm-dialog [data-confirm-ok]').click();

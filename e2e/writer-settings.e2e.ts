@@ -220,9 +220,9 @@ test.describe('the writer settings', () => {
     await expect(page.locator('.connection-warning')).toHaveCount(0);
   });
 
-  test('the story sidebar links to the writer page', async ({ page }) => {
-    await open(page, `/stories/${ids.storyId}`);
-    await page.locator('#left').getByRole('link', { name: 'Writer', exact: true }).click();
+  test('the cast tabs link to the writer page', async ({ page }) => {
+    await open(page, `/stories/${ids.storyId}/cast`);
+    await page.locator('[data-cast-tabs]').getByRole('link', { name: 'Writer', exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${ids.storyId}/writer$`));
   });
 });

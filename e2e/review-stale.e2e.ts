@@ -3,7 +3,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EDITOR_FINDINGS } from './fixtures';
+import { EDITOR_FINDINGS, openChapters } from './fixtures';
 
 const PORT = 4425;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -160,6 +160,7 @@ test.describe('a stale page cannot overwrite the draft', () => {
     await expect(page.locator('#toaster li', { hasText: 'accepted' })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(STALE)).toHaveCount(0);
     await page.goto(`/stories/${ids.reviewStoryId}`);
+    await openChapters(page);
     await expect(page.locator('#storyline')).toBeVisible();
   });
 });

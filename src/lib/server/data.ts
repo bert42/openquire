@@ -27,7 +27,7 @@ import type { PictureDraftView, PicturesState } from './pictures/runs';
 import { trialOf, trialStatus, type TrialStatus } from './policy/trial';
 import { progress as guideProgress, type GuideProgress, type GuideStepKey } from './guide/progress';
 import * as planActions from './plan/actions';
-import type { PlanState } from './plan/actions';
+import type { IdeasState, PlanState } from './plan/actions';
 import type { PlanChapterRow } from './plan/outline';
 import type { AskRunView, AskState, DirectionView } from './plan/runs';
 import * as actions from './workbench/actions';
@@ -46,7 +46,7 @@ export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };
 export type { PictureDraftView, PicturesState };
-export type { PlanState, PlanChapterRow, AskRunView, AskState, DirectionView };
+export type { PlanState, IdeasState, PlanChapterRow, AskRunView, AskState, DirectionView };
 export type { GuideProgress, GuideStepKey };
 export type { Failure, FailureKind } from './connections/status';
 export type { ModelSettingsRow };
@@ -195,6 +195,14 @@ export interface Data {
     useReplyAsDraft(ownerId: number, storyId: number): Promise<{ draftId: number }>;
     /** Adds a planned card's title and beats to the story's active guide and marks it as writing the card. */
     useInGuide(ownerId: number, storyId: number, planChapterId: number, currentGuide?: string): Promise<{ guide: string }>;
+    /** The ideas panel's state (the ask bar and the next-chapter asks), or null when the story is not the owner's. */
+    ideas(ownerId: number, storyId: number): Promise<IdeasState | null>;
+    /** Adds one beat of a direction to the active guide as a new last line and marks it with the thread. */
+    guideAddBeat(ownerId: number, storyId: number, id: number, c: number, b: number, currentGuide?: string): Promise<{ guide: string }>;
+    /** Adds the unused beats of one direction chapter to the active guide, each marked with the thread. */
+    guideAddChapter(ownerId: number, storyId: number, id: number, c: number, currentGuide?: string): Promise<{ guide: string; added: number }>;
+    /** Takes a beat back out of the active guide and clears its mark; only the thread that took it may. */
+    guideRemoveBeat(ownerId: number, storyId: number, id: number, c: number, b: number, currentGuide?: string): Promise<{ guide: string; removed: boolean }>;
   };
   cast: {
     /** The story's cast in cast order and its point of view (null: the narrator); a 404 refusal when the story is not the owner's. */
@@ -413,6 +421,10 @@ export function createData(db: Database, env: Env): Data {
       stopAsk: (ownerId, storyId) => run(() => planActions.stopAsk(db, ownerId, storyId)),
       useReplyAsDraft: (ownerId, storyId) => run(() => planActions.useReplyAsDraft(db, ownerId, storyId)),
       useInGuide: (ownerId, storyId, planChapterId, currentGuide) => run(() => planActions.useInGuide(db, ownerId, storyId, planChapterId, currentGuide)),
+      ideas: (ownerId, storyId) => run(() => planActions.ideas(db, env, ownerId, storyId)),
+      guideAddBeat: (ownerId, storyId, id, c, b, currentGuide) => run(() => planActions.guideAddBeat(db, ownerId, storyId, id, c, b, currentGuide)),
+      guideAddChapter: (ownerId, storyId, id, c, currentGuide) => run(() => planActions.guideAddChapter(db, ownerId, storyId, id, c, currentGuide)),
+      guideRemoveBeat: (ownerId, storyId, id, c, b, currentGuide) => run(() => planActions.guideRemoveBeat(db, ownerId, storyId, id, c, b, currentGuide)),
     },
     cast: {
       list: (ownerId, storyId) => run(() => castService.list(db, ownerId, storyId)),

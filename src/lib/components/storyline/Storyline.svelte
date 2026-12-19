@@ -18,15 +18,17 @@
 		chapters: { id: number; title: string; rework?: boolean }[];
 		/** The highlighted chapter: the one the page shows, or on the story page the latest accepted. */
 		currentId?: number | null;
+		/** No Card frame and no heading, for the story page's right panel. */
+		bare?: boolean;
 	};
 
 	/**
 	 * The right-column storyline card: the chapters in order with their actions (or an empty state pointing to Import),
-	 * Export HTML, and links to the export preview and the trash. A refused move or delete shows under the list.
+	 * Export HTML, and links to the export preview and the trash. A refused move or delete shows under the list. With `bare` there is no Card and no heading (the story page's Chapters tab names it), and Export HTML is an outline button.
 	 * Chapters can also be dragged into a new order, with the mouse or from the keyboard (Space, arrows, Space): the
 	 * drop shows at once and is saved through the story page's moveTo action; a refused drop snaps back with a toast.
 	 */
-	let { storyId, chapters, currentId = null }: Props = $props();
+	let { storyId, chapters, currentId = null, bare = false }: Props = $props();
 
 	type Chapter = Props['chapters'][number];
 
@@ -105,34 +107,42 @@
 	const refusal = $derived(refusalIn<WorkbenchScope>(page.form, 'storyline')?.error ?? null);
 </script>
 
-<Card.Root size="sm" id="storyline">
-	<Card.Header><Card.Title>Storyline</Card.Title></Card.Header>
-	<Card.Content>
-		{#if chapters.length === 0}
-			<EmptyState title="No chapters yet" hint="Import chapters or generate the first one">
-				{#snippet action()}<Button variant="outline" size="sm" href="/stories/{storyId}/import">Import chapters</Button>{/snippet}
-			</EmptyState>
-		{:else}
-			<ol
-				class="chapter-list"
-				aria-label="Chapters"
-				use:dndzone={{ items, type: 'storyline', dragDisabled: items.length < 2, zoneTabIndex: -1, dropTargetStyle: {} }}
-				onconsider={consider}
-				onfinalize={finalize}
-			>
-				{#each items as chapter, i (chapter.id)}
-					<ChapterRow {storyId} {chapter} current={chapter.id === currentId} first={i === 0} last={i === items.length - 1} />
-				{/each}
-			</ol>
-		{/if}
-		<ErrorSlot error={refusal} />
-		<Button class="w-full" href="/stories/{storyId}/export.html" data-sveltekit-reload onclick={() => toast({ message: 'Export downloaded', category: 'success' })}>Export HTML</Button>
-		<p class="storyline-links">
-			<a href="/stories/{storyId}/export.html?preview=1" data-sveltekit-reload>preview export</a>
-			<a href="/stories/{storyId}/trash">Trash</a>
-		</p>
-	</Card.Content>
-</Card.Root>
+{#snippet body()}
+	{#if chapters.length === 0}
+		<EmptyState title="No chapters yet" hint="Import chapters or generate the first one">
+			{#snippet action()}<Button variant="outline" size="sm" href="/stories/{storyId}/import">Import chapters</Button>{/snippet}
+		</EmptyState>
+	{:else}
+		<ol
+			class="chapter-list"
+			aria-label="Chapters"
+			use:dndzone={{ items, type: 'storyline', dragDisabled: items.length < 2, zoneTabIndex: -1, dropTargetStyle: {} }}
+			onconsider={consider}
+			onfinalize={finalize}
+		>
+			{#each items as chapter, i (chapter.id)}
+				<ChapterRow {storyId} {chapter} current={chapter.id === currentId} first={i === 0} last={i === items.length - 1} />
+			{/each}
+		</ol>
+	{/if}
+	<ErrorSlot error={refusal} />
+	<Button class="w-full" variant={bare ? 'outline' : 'default'} href="/stories/{storyId}/export.html" data-sveltekit-reload onclick={() => toast({ message: 'Export downloaded', category: 'success' })}>Export HTML</Button>
+	<p class="storyline-links">
+		<a href="/stories/{storyId}/export.html?preview=1" data-sveltekit-reload>preview export</a>
+		<a href="/stories/{storyId}/trash">Trash</a>
+	</p>
+{/snippet}
+
+{#if bare}
+	<section id="storyline" aria-label="Storyline">
+		{@render body()}
+	</section>
+{:else}
+	<Card.Root size="sm" id="storyline">
+		<Card.Header><Card.Title>Storyline</Card.Title></Card.Header>
+		<Card.Content>{@render body()}</Card.Content>
+	</Card.Root>
+{/if}
 
 <style>
 	.chapter-list {

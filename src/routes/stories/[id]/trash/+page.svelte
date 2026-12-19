@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import Shell from '#lib/components/Shell.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import * as Card from '#lib/components/ui/card/index';
-	import { Button } from '#lib/components/ui/button/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
@@ -18,7 +18,7 @@
 <svelte:head><title>Trash · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Trash">
-	{#snippet left()}<Button variant="outline" size="sm" class="w-full" href="/stories/{data.story.id}">← {data.story.title}</Button>{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current={null} />{/snippet}
 	{#snippet center()}
 		<div class="grid gap-4">
 			<div class="page-head"><h1>Trash</h1></div>

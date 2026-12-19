@@ -10,10 +10,11 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import MeterBar from '#lib/components/MeterBar.svelte';
 	import SentView from '#lib/components/workbench/SentView.svelte';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import DirectionCard from '#lib/components/plan/DirectionCard.svelte';
 	import PlannedCard from '#lib/components/plan/PlannedCard.svelte';
 	import WrittenRow from '#lib/components/plan/WrittenRow.svelte';
+	import { askFailureText } from '#lib/client/ask-failure';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { createRefusals, showNotice } from '#lib/client/results.svelte';
 	import type { PlanScope } from '#lib/results/scopes';
@@ -175,17 +176,7 @@
 		{ kind: 'ending', label: 'How could this end?' },
 	] as const;
 
-	const failureText = $derived(
-		plan.ask.failure === 'unreadable'
-			? plan.ask.prose
-				? 'The writer wrote text instead of directions. Ask again, or keep what it wrote as a draft.'
-				: "The writer's reply could not be read as directions. Ask again."
-			: plan.ask.failure === 'cut'
-				? "The reply was cut off before it finished. Raise the writer's output limit, or ask for fewer chapters."
-				: plan.ask.failure === 'error'
-					? (plan.ask.error ?? 'The ask failed.')
-					: null,
-	);
+	const failureText = $derived(askFailureText(plan.ask));
 
 	/**
 	 * The heading of one ask's set: what was asked, the lean, and when (local time).
@@ -208,12 +199,11 @@
 <svelte:head><title>Plan · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Plan">
-	{#snippet left()}<StorySidebar story={data.story} cast={data.cast.members} />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="plan" />{/snippet}
 	{#snippet center()}
 		<section class="plan-page mx-auto grid max-w-2xl gap-4" id="plan-page">
 			<div class="page-head">
 				<h1>Plan</h1>
-				<Button variant="ghost" size="sm" href="/stories/{plan.story.id}">← Back to story</Button>
 			</div>
 
 			{#key plan.story.id}

@@ -7,7 +7,7 @@
 	import { Button } from '#lib/components/ui/button/index';
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
 	import Callout from '#lib/components/Callout.svelte';
-	import StorySidebar from '#lib/components/stories/StorySidebar.svelte';
+	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import type { PageProps } from './$types';
 
 	/** Story settings: title, export header, generate and brainstorm instructions. Every field saves as you type. */
@@ -48,14 +48,13 @@
 <svelte:head><title>Settings · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Story settings">
-	{#snippet left()}<StorySidebar story={data.story} cast={data.cast.members} />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="settings" />{/snippet}
 	{#snippet center()}
 		<section class="story-settings mx-auto grid max-w-2xl gap-4" id="story-settings">
 			<!-- the fields keep their story's url and text: another story's settings get fresh ones -->
 			{#key data.story.id}
 				<div class="page-head">
 					<h1>Story settings</h1>
-					<Button variant="ghost" size="sm" href="/stories/{data.story.id}">← Back to story</Button>
 				</div>
 				<Card.Root size="sm">
 					<Card.Header>

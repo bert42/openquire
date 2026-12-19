@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openChapters } from './fixtures';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -144,6 +145,7 @@ test.describe('parity with the legacy app', () => {
 
   test('empty states: a story with nothing yet says what to do in every block', async ({ page }) => {
     await open(page, `/stories/${ids.emptyStoryId}`);
+    await openChapters(page);
     const storyline = page.locator('#storyline');
     await expect(storyline).toContainText('No chapters yet');
     await expect(storyline).toContainText('Import chapters or generate the first one');

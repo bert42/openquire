@@ -37,10 +37,10 @@ async function addNewCharacter(page: Page, name: string): Promise<void> {
   await expect(who.getByRole('checkbox', { name })).toBeChecked();
 }
 
-/** Opens a story's settings through its sidebar. */
+/** Opens a story's settings through the story rail. */
 async function openStorySettings(page: Page, title: string): Promise<void> {
   await openStory(page, title);
-  await page.getByRole('link', { name: 'Story settings', exact: true }).click();
+  await page.locator('[data-rail]').getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(/\/settings$/);
   await page.waitForLoadState('networkidle');
 }
@@ -121,9 +121,9 @@ test.describe('on a fresh database', () => {
     await page.getByRole('button', { name: 'Create story' }).click();
     await expect(page).toHaveURL(/\/stories\/\d+$/);
     await expect(page.getByRole('heading', { name: 'Salt and Signal', level: 1 })).toBeVisible();
-    await expect(page.locator('#left .cast-chip-name')).toHaveText(['Mara']);
-    // the sidebar holds only this story's links now
-    await expect(page.locator('#left').getByRole('navigation', { name: 'Stories' })).toHaveCount(0);
+    await expect(page.locator('#context-strip .cast-chip > span:last-child')).toHaveText(['Mara']);
+    // the rail holds only this story's links
+    await expect(page.locator('[data-rail]').getByRole('navigation', { name: 'Stories' })).toHaveCount(0);
     // the Stories page lists it, and / does not redirect
     await page.goto('/');
     await expect(page).toHaveURL(`${FRESH}/`);
@@ -168,7 +168,7 @@ test.describe('on a fresh database', () => {
     await expect(fieldOf(page, 'story-title')).toHaveAttribute('data-state', 'saved', { timeout: 3000 });
     await expect(page.locator('[data-crumb] a')).toHaveText('Salt and Signal II');
     // going back to the story shows the new title without a reload
-    await page.getByRole('link', { name: '← Back to story' }).click();
+    await page.locator('[data-rail]').getByRole('link', { name: 'Write' }).click();
     await expect(page.getByRole('heading', { name: 'Salt and Signal II', level: 1 })).toBeVisible();
     // and the Stories page shows the new title on its card
     await page.goto('/');
@@ -198,7 +198,7 @@ test.describe('on a fresh database', () => {
 
   test('a SillyTavern card (JSON) imported on the import page becomes a library character in the story\'s cast', async ({ page }) => {
     await openStory(page, 'Salt and Signal II');
-    await page.getByRole('link', { name: 'Import chapters…' }).click();
+    await page.locator('[data-rail]').getByRole('link', { name: 'Import', exact: true }).click();
     await expect(page).toHaveURL(/\/import$/);
     await page.waitForLoadState('networkidle');
     const block = page.locator('[data-block="card-import"]');
@@ -218,7 +218,7 @@ test.describe('on a fresh database', () => {
 
   test('a card that is not a card is refused with the reason', async ({ page }) => {
     await openStory(page, 'Salt and Signal II');
-    await page.getByRole('link', { name: 'Import chapters…' }).click();
+    await page.locator('[data-rail]').getByRole('link', { name: 'Import', exact: true }).click();
     await page.waitForLoadState('networkidle');
     const block = page.locator('[data-block="card-import"]');
     await block.getByLabel('Card (.png or .json)').setInputFiles({ name: 'card.json', mimeType: 'application/json', buffer: Buffer.from('not json') });
@@ -251,8 +251,8 @@ test.describe('on a fresh database', () => {
     await page.getByLabel('Title').fill('The Second Lamp');
     await page.getByRole('button', { name: 'Create story' }).click();
     await expect(page).toHaveURL(/\/stories\/\d+$/);
-    await expect(page.locator('#left .cast-chip-name')).toHaveText(['Mara']);
-    await page.locator('#left').getByRole('link', { name: 'Cast', exact: true }).click();
+    await expect(page.locator('#context-strip .cast-chip > span:last-child')).toHaveText(['Mara']);
+    await page.locator('[data-rail]').getByRole('link', { name: 'Cast', exact: true }).click();
     await expect(page).toHaveURL(/\/cast$/);
     await expect(page.locator('[data-block="cast"] .cast-chip .cast-chip-name')).toHaveText(['Mara']);
     // the same Mara, not a copy: the library still has one
@@ -297,7 +297,7 @@ test.describe('on a fresh database', () => {
     await page.getByRole('button', { name: 'Create story' }).click();
     await expect(page).toHaveURL(/\/stories\/\d+$/);
     await expect(page.getByRole('heading', { name: 'The Quiet Harbour', level: 1 })).toBeVisible();
-    await expect(page.locator('#left .cast-chip-name')).toHaveCount(0);
+    await expect(page.locator('#context-strip .cast-chip > span:last-child')).toHaveCount(0);
     await page.goto('/');
     await expect(cardOf(page, 'The Quiet Harbour')).toContainText('no cast yet');
   });
@@ -317,11 +317,12 @@ test('/ does not redirect and shows one card per story, with its lines', async (
   await expect(cardOf(page, 'The Lighthouse Ledger')).toContainText('3 chapters');
 });
 
-test('the sidebar holds only the story\'s own links and has Story notes', async ({ page }) => {
+test('the rail holds only the story\'s own links and has Notes', async ({ page }) => {
   const { storyId } = seedIds();
   await page.goto(`/stories/${storyId}`);
-  await expect(page.locator('#left').getByRole('navigation', { name: 'Stories' })).toHaveCount(0);
-  await expect(page.locator('#left').getByRole('link', { name: '+ New story' })).toHaveCount(0);
-  await expect(page.locator('#left').getByRole('link', { name: 'Story notes', exact: true })).toHaveAttribute('href', `/stories/${storyId}/notes`);
-  await expect(page.locator('#left').getByRole('link', { name: 'Import chapters…' })).toHaveAttribute('href', `/stories/${storyId}/import`);
+  const rail = page.locator('[data-rail]');
+  await expect(rail.getByRole('navigation', { name: 'Stories' })).toHaveCount(0);
+  await expect(rail.getByRole('link', { name: '+ New story' })).toHaveCount(0);
+  await expect(rail.getByRole('link', { name: 'Notes', exact: true })).toHaveAttribute('href', `/stories/${storyId}/notes`);
+  await expect(rail.getByRole('link', { name: 'Import', exact: true })).toHaveAttribute('href', `/stories/${storyId}/import`);
 });

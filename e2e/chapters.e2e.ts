@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { CHAPTER_TITLES } from './fixtures';
+import { CHAPTER_TITLES, openChapters } from './fixtures';
 
 const fieldOf = (page: Page, id: string) => page.locator('[data-autosave]', { has: page.locator(`#${id}`) });
 const toastOf = (page: Page, text: string) => page.locator('#toaster li', { hasText: text });
@@ -8,6 +8,7 @@ const toastOf = (page: Page, text: string) => page.locator('#toaster li', { hasT
 async function openFirstChapter(page: Page): Promise<void> {
   await page.goto('/');
   await page.locator('a.story-card', { hasText: 'The Lighthouse Ledger' }).click();
+  await openChapters(page);
   await page.locator('#storyline').getByRole('link', { name: CHAPTER_TITLES[0] }).click();
   await expect(page).toHaveURL(/\/chapters\/\d+$/);
   await page.waitForLoadState('networkidle');

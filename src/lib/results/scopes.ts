@@ -36,9 +36,9 @@ export type Noticed = { ok: true; notice: Notice };
 
 /**
  * The story page (/stories/[id]): the storyline (shown on every page with a storyline), the brainstorm block, the
- * planned line, the guide, the draft card, the point of view and the idea pad.
+ * planned line, the guide, the draft card, the point of view, the idea pad, and the Ideas tab (its ask and directions).
  */
-export type WorkbenchScope = 'storyline' | 'brainstorm' | 'planned' | 'guide' | 'draft' | 'pov' | 'pad';
+export type WorkbenchScope = 'storyline' | 'brainstorm' | 'planned' | 'guide' | 'draft' | 'pov' | 'pad' | 'ideas';
 
 /**
  * A finding card on the review screen.

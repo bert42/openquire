@@ -15,6 +15,10 @@
 		/** The page's own name, shown after the story title. */
 		page?: string;
 		left?: Snippet;
+		/** A story page's rail: the first column becomes 64px wide and `left` is not shown. */
+		rail?: Snippet;
+		/** Makes the right column 400px wide (300px otherwise). */
+		wideRight?: boolean;
 		center: Snippet;
 		right?: Snippet;
 	};
@@ -22,9 +26,9 @@
 	/**
 	 * Three-column page shell: a top bar with the brand, Stories and Settings, the trail (story › page) and the theme
 	 * toggle, with the model activity before it (and, signed in on the hosted site, the Blog link when the site has posts
-	 * and the address linking to the account page); then left, centre and right columns.
+	 * and the address linking to the account page); then left (or the story rail), centre and right columns.
 	 */
-	let { section, story, page, left, center, right }: Props = $props();
+	let { section, story, page, left, rail, wideRight, center, right }: Props = $props();
 
 	const account = $derived(current.data.account ?? null);
 	const blog = $derived(current.data.blog === true);
@@ -53,8 +57,8 @@
 		<ThemeToggle />
 	</div>
 </header>
-<main class="shell-columns" class:no-left={!left} class:no-right={!right}>
-	{#if left}<aside class="col-left" id="left">{@render left()}</aside>{/if}
+<main class="shell-columns" class:no-left={!left && !rail} class:has-rail={!!rail} class:no-right={!right} class:wide-right={wideRight}>
+	{#if rail}<aside class="col-rail">{@render rail()}</aside>{:else if left}<aside class="col-left" id="left">{@render left()}</aside>{/if}
 	<section class="col-center" id="center">{@render center()}</section>
 	{#if right}<aside class="col-right" id="right">{@render right()}</aside>{/if}
 </main>

@@ -16,17 +16,48 @@ function text(form: FormData, key: string): string {
   return typeof v === 'string' ? v : '';
 }
 
-/** Everything the workbench shows; re-read after every autosave on the page ('openquire:workbench'). */
+/** The story id of the route, or a 404 refusal. */
+function storyIdOf(param: string): number {
+  if (!/^\d+$/.test(param)) throw new UserError('Story not found', 404);
+  return Number(param);
+}
+
+/** A posted direction id, or a 404 refusal. */
+function directionIdOf(form: FormData): number {
+  const raw = text(form, 'id').trim();
+  if (!/^\d+$/.test(raw)) throw new UserError('Direction not found', 404);
+  return Number(raw);
+}
+
+/** A posted chapter or beat index (a non-negative whole number), or a 404 refusal. */
+function indexOf(form: FormData, key: string): number {
+  const raw = text(form, key).trim();
+  if (!/^\d+$/.test(raw)) throw new UserError('That beat is no longer there.', 404);
+  return Number(raw);
+}
+
+/** The guide box's text posted with an add or a removal, or undefined to use the saved guide. */
+function guideOf(form: FormData): string | undefined {
+  const v = form.get('guide');
+  return typeof v === 'string' ? v : undefined;
+}
+
+/**
+ * Everything the workbench shows, and the Ideas tab's asks and directions; re-read after every autosave on the page
+ * ('openquire:workbench').
+ */
 export const load: PageServerLoad = async ({ params, locals, depends, url }) => {
   depends('openquire:workbench');
   const data = runtime().data;
   const wb = /^\d+$/.test(params.id) ? await data.workbench.state(locals.ownerId, Number(params.id)) : null;
   if (!wb) error(404, 'Story not found');
+  const ideas = await data.plan.ideas(locals.ownerId, wb.story.id);
+  if (!ideas) error(404, 'Story not found');
   // the offer after Accept: ?offer=<chapterId>, shown only when it can run
   const from = Number(url.searchParams.get('offer'));
   const offer = Number.isInteger(from) && from > 0 ? await data.notes.offer(locals.ownerId, wb.story.id, from) : null;
   // the guide's progress, for the next-step strip
-  return { wb, offer, guide: await data.guide.progress(locals.ownerId) };
+  return { wb, offer, ideas, guide: await data.guide.progress(locals.ownerId) };
 };
 
 export const actions: Actions = {
@@ -211,6 +242,83 @@ export const actions: Actions = {
       return noticed(`Chapter ${position} accepted`, { scope: 'draft' as const, offer: chapterId });
     } catch (e) {
       return refuse(e, 'draft');
+    }
+  },
+
+  /**
+   * Where next? from the Ideas tab: asks the writer for directions for the next chapters (count and lean posted); the
+   * panel follows the run. Named apart from the brainstorm's `ask`.
+   */
+  askNext: async ({ request, params, locals }) => {
+    const form = await request.formData();
+    try {
+      const { generationId } = await runtime().data.plan.ask(locals.ownerId, storyIdOf(params.id), { kind: 'next', count: Number(text(form, 'count')), lean: text(form, 'lean') });
+      return { ok: true, scope: 'ideas' as const, generationId };
+    } catch (e) {
+      return refuse(e, 'ideas');
+    }
+  },
+
+  /** Stops the story's live ask (Stop in the Ideas tab). */
+  stopAskNext: async ({ params, locals }) => {
+    try {
+      await runtime().data.plan.stopAsk(locals.ownerId, storyIdOf(params.id));
+    } catch (e) {
+      return refuse(e, 'ideas');
+    }
+    return { ok: true, scope: 'ideas' as const };
+  },
+
+  /** Dismisses one direction shown in the Ideas tab. */
+  dismissIdea: async ({ request, locals }) => {
+    const form = await request.formData();
+    try {
+      await runtime().data.plan.dismissDirection(locals.ownerId, directionIdOf(form));
+    } catch (e) {
+      return refuse(e, 'ideas');
+    }
+    return { ok: true, scope: 'ideas' as const };
+  },
+
+  /**
+   * "+" on a beat in the Ideas tab: the beat goes on a new last line of the guide box's current text (posted with the
+   * click) and is marked used. Returns the saved guide.
+   */
+  addIdeaBeat: async ({ request, params, locals }) => {
+    const form = await request.formData();
+    try {
+      const { guide } = await runtime().data.plan.guideAddBeat(locals.ownerId, storyIdOf(params.id), directionIdOf(form), indexOf(form, 'c'), indexOf(form, 'b'), guideOf(form));
+      return { ok: true, scope: 'ideas' as const, guide };
+    } catch (e) {
+      return refuse(e, 'ideas');
+    }
+  },
+
+  /**
+   * "+ all" on a direction's chapter in the Ideas tab: every unused beat of it goes into the guide (its title first when
+   * the guide is blank). Returns the saved guide.
+   */
+  addIdeaChapter: async ({ request, params, locals }) => {
+    const form = await request.formData();
+    try {
+      const { guide, added } = await runtime().data.plan.guideAddChapter(locals.ownerId, storyIdOf(params.id), directionIdOf(form), indexOf(form, 'c'), guideOf(form));
+      return noticed(added === 1 ? '1 beat added to the guide' : `${added} beats added to the guide`, { scope: 'ideas' as const, guide });
+    } catch (e) {
+      return refuse(e, 'ideas');
+    }
+  },
+
+  /**
+   * "−" on a beat this chapter's guide took: its line comes out of the guide when it is still unchanged, and the mark is
+   * cleared either way. Returns the saved guide.
+   */
+  removeIdeaBeat: async ({ request, params, locals }) => {
+    const form = await request.formData();
+    try {
+      const { guide } = await runtime().data.plan.guideRemoveBeat(locals.ownerId, storyIdOf(params.id), directionIdOf(form), indexOf(form, 'c'), indexOf(form, 'b'), guideOf(form));
+      return { ok: true, scope: 'ideas' as const, guide };
+    } catch (e) {
+      return refuse(e, 'ideas');
     }
   },
 

@@ -1,4 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { openChapters } from './fixtures';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -362,6 +363,7 @@ test.describe('the guide and draft block', () => {
     test.setTimeout(60_000);
     const text = '# Chapter Four · Left\n\nEdited, refused, then left for a chapter.';
     await editRefusedWhileAnswering(page, text);
+    await openChapters(page);
     await page.locator('#storyline .chapter-list > li a').first().click();
     await expect(page).toHaveURL(/\/chapters\/\d+$/);
     await expect.poll(async () => {
@@ -383,6 +385,7 @@ test.describe('the guide and draft block', () => {
     await dialog.locator('[data-confirm-ok]').click();
 
     await expect(page.locator('#toaster li', { hasText: 'Chapter 4 accepted' })).toBeVisible();
+    await openChapters(page);
     const rows = page.locator('#storyline .chapter-list > li');
     await expect(rows).toHaveCount(4);
     await expect(rows.nth(3)).toHaveAttribute('aria-current', 'true');
