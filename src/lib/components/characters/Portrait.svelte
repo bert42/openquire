@@ -1,6 +1,6 @@
 <script lang="ts">
 	/** A character's picture, or her initial on one of six palette blocks (chosen by id). */
-	let { id, name, version, size = 'md' }: { id: number; name: string; version: number; size?: 'xs' | 'sm' | 'md' | 'lg' } = $props();
+	let { id, name, version, size = 'md' }: { id: number; name: string; version: number; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' } = $props();
 </script>
 
 <span class="portrait portrait-{size}" data-palette={id % 6}>
@@ -45,6 +45,11 @@
 		width: 9rem;
 		height: 9rem;
 		font-size: 3.2rem;
+	}
+	.portrait-xl {
+		width: 4.75rem;
+		height: 4.75rem;
+		font-size: 1.9rem;
 	}
 	.portrait-initial {
 		font-family: var(--font-story);

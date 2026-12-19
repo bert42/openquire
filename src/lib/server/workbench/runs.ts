@@ -49,6 +49,7 @@ function targetOf(kind: RunKind, id: number): ChatTarget {
       return { kind, messageId: id };
     case 'draft':
     case 'sheet':
+    case 'scene':
       return { kind, draftId: id };
     case 'check':
       return { kind, checkId: id };

@@ -15,7 +15,9 @@
 		notes: 'reading for the notes…',
 		sheet: 'drafting the character…',
 		picture: 'making a picture…',
-		plan: 'thinking about directions…'
+		plan: 'thinking about directions…',
+		scene: 'picturing the story…',
+		story_picture: 'making a picture…'
 	};
 </script>
 

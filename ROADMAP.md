@@ -30,6 +30,7 @@ OpenQuire is a local-first workbench for co-writing long fiction with a language
 - **Blog (2026-12-16):** the hosted site has a blog with a feed and a sitemap.
 - **Source Serif 4 and icons (2026-12-17):** story text is set in Source Serif 4, served by the app itself; the story's links (Cast, Writer, Editor, Plan, Story notes, Import, Story settings) carry icons.
 - **A calmer workbench (2026-12-18):** the story's pages sit on a slim rail; the story page's right side is one panel, with the writer's directions beside the guide (a "+" puts a beat straight into it) and the chapters behind a tab.
+- **Story cards and story pictures (2026-12-19):** the Stories page is a list of full-width cards with the cast's portraits; a story can keep a picture, made from the story itself (the co-author writes a scene, the pictures connection paints it) and shown faded behind its card.
 
 ## Next
 

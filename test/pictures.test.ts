@@ -3,7 +3,7 @@ import { createData } from '../src/lib/server/data';
 import { UserError } from '../src/lib/server/errors';
 import { characters } from '../src/lib/server/characters/repo';
 import { connections } from '../src/lib/server/connections/repo';
-import { pictureSettings, PicturesNotConfiguredError } from '../src/lib/server/pictures/settings';
+import { DEFAULT_SCENE_STYLE, pictureSettings, PicturesNotConfiguredError } from '../src/lib/server/pictures/settings';
 import { finishPictureRun } from '../src/lib/server/pictures/runs';
 import { startMockOpenAI, type MockReply } from './helpers/mock-openai';
 import { testDb } from './helpers/db';
@@ -93,7 +93,7 @@ test('a typed prompt works without Looks; a blank or over-long one is refused', 
   expect((await settled(data, generationId)).status).toBe('done');
 });
 
-test('each candidate has its own stamp, even when the database reuses the draft and run ids', async () => {
+test('each candidate has its own stamp, even when the database reuses the draft id (run ids are never reused)', async () => {
   const { data, characterId } = setup((body) => ({ status: 200, json: { data: [{ b64_json: Buffer.from(new Uint8Array([...PNG, ...new TextEncoder().encode(String(body.prompt))])).toString('base64') }] } }));
   const one = await data.pictures.generate(1, characterId, 'first');
   await settled(data, one.generationId);
@@ -101,7 +101,8 @@ test('each candidate has its own stamp, even when the database reuses the draft 
   const two = await data.pictures.generate(1, characterId, 'the second prompt');
   await settled(data, two.generationId);
   const second = (await data.pictures.state(1, characterId)).draft!;
-  expect([two.draftId, two.generationId]).toEqual([one.draftId, one.generationId]);
+  expect(two.draftId).toBe(one.draftId);
+  expect(two.generationId).not.toBe(one.generationId);
   expect(second.stamp).not.toBe(first.stamp);
 });
 
@@ -154,4 +155,21 @@ test('every picture call checks the owner', async () => {
 test("finishPictureRun leaves a draft that is gone alone", () => {
   const { db } = setup();
   expect(() => finishPictureRun(db, 9999, 'done')).not.toThrow();
+});
+
+test('the scene style starts as the default, is saved, and refuses blank with its field', async () => {
+  const { db, data } = setup();
+  expect(DEFAULT_SCENE_STYLE).toBe(
+    'Painted scene in the style of a literary book-cover illustration: a wide landscape or interior, soft directional light, warm muted palette of ochre, umber and cream, visible brushwork, calm composition, the lower left kept quiet and uncluttered. No people, no figures, no text, no border, no watermark.',
+  );
+  expect((await data.pictures.settings()).sceneStyle).toBe(DEFAULT_SCENE_STYLE);
+  expect(await data.pictures.defaultSceneStyle()).toBe(DEFAULT_SCENE_STYLE);
+  const form = new FormData();
+  form.set('sceneStyle', '  Watercolour, wide.  ');
+  await data.pictures.saveSettings(form);
+  expect(pictureSettings.get(db)).toMatchObject({ sceneStyle: 'Watercolour, wide.', style: 'Ink' });
+  const blank = new FormData();
+  blank.set('sceneStyle', '   ');
+  await expect(data.pictures.saveSettings(blank)).rejects.toMatchObject({ status: 400, extra: { field: 'sceneStyle' } });
+  expect(pictureSettings.get(db).sceneStyle).toBe('Watercolour, wide.');
 });

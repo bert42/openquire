@@ -12,6 +12,7 @@ import { everything } from './export/everything';
 import type { CastView } from './cast/service';
 import type { CastMember } from './cast/repo';
 import { stories as storiesRepo, type StoryCardRow, type StoryRow } from './stories/repo';
+import { storyPicture } from './stories/picture';
 import { editorSettings, writerSettings, type ModelSettingsRow } from './models/settings';
 import { chapters as chaptersRepo, type ChapterRow, type RevisionRow } from './storyline/repo';
 import * as review from './review/actions';
@@ -21,9 +22,11 @@ import type { ReviewState } from './review/actions';
 import * as builder from './builder/drafts';
 import type { Sheet } from './builder/reply';
 import type { DraftStatus, DraftView, FieldProposal } from './builder/drafts';
-import { DEFAULT_PICTURE_STYLE, pictureSettings, type PictureSettings, type PictureSettingsPatch, type PictureSize } from './pictures/settings';
+import { DEFAULT_PICTURE_STYLE, DEFAULT_SCENE_STYLE, pictureSettings, type PictureSettings, type PictureSettingsPatch, type PictureSize } from './pictures/settings';
 import * as picturesEngine from './pictures/runs';
 import type { PictureDraftView, PicturesState } from './pictures/runs';
+import * as storyPicturesEngine from './pictures/story';
+import type { StoryPictureDraft, StoryPictureState } from './pictures/story';
 import { trialOf, trialStatus, type TrialStatus } from './policy/trial';
 import { progress as guideProgress, type GuideProgress, type GuideStepKey } from './guide/progress';
 import * as planActions from './plan/actions';
@@ -46,6 +49,7 @@ export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };
 export type { PictureDraftView, PicturesState };
+export type { StoryPictureDraft, StoryPictureState };
 export type { PlanState, IdeasState, PlanChapterRow, AskRunView, AskState, DirectionView };
 export type { GuideProgress, GuideStepKey };
 export type { Failure, FailureKind } from './connections/status';
@@ -84,10 +88,22 @@ export interface Data {
     list(ownerId: number): Promise<StoryRow[]>;
     /** The Stories page's cards: counts, draft flag and newest work, newest first. */
     cards(ownerId: number): Promise<StoryCardRow[]>;
+    /** One story's card as cards gives it, or null when it is not the user's. */
+    card(ownerId: number, id: number): Promise<StoryCardRow | null>;
     get(ownerId: number, id: number): Promise<StoryRow | null>;
     create(ownerId: number, form: FormFields): Promise<number>;
     saveField(ownerId: number, storyId: number, field: string, value: string): Promise<void>;
     appendToPad(ownerId: number, storyId: number, text: string, chapter: string): Promise<string>;
+    /** The kept story picture's type and bytes, or null (none kept, or not the user's story). */
+    picture(ownerId: number, storyId: number): Promise<{ mime: string; bytes: Uint8Array } | null>;
+    /** The kept story picture's version and position (no bytes), or null when none is kept. */
+    pictureInfo(ownerId: number, storyId: number): Promise<{ version: number; position: number } | null>;
+    /** Keeps (or replaces) the story's picture; the type comes from the bytes. Returns the new version. */
+    setPicture(ownerId: number, storyId: number, input: { mime: string; bytes: Uint8Array; position?: number }): Promise<number>;
+    /** Moves the kept picture behind the card, 0 (top) to 100 (bottom). */
+    setPicturePosition(ownerId: number, storyId: number, position: number): Promise<void>;
+    /** Drops the kept picture. */
+    removePicture(ownerId: number, storyId: number): Promise<void>;
   };
   characters: {
     /** The user's characters as cards (tags, picture version, stories), by name. */
@@ -141,7 +157,9 @@ export interface Data {
     settings(): Promise<PictureSettings>;
     /** The style a fresh install starts with; the Reset button fills the form with it. */
     defaultStyle(): Promise<string>;
-    /** Saves the posted connection, model, size and style; a refusal names its field. */
+    /** The style for story pictures a fresh install starts with; its Reset button fills the form with it. */
+    defaultSceneStyle(): Promise<string>;
+    /** Saves the posted connection, model, size, style and scene style (`sceneStyle`); a refusal names its field. */
     saveSettings(form: FormData): Promise<void>;
     /** One character's picture state: whether pictures are set up, and its one draft. */
     state(ownerId: number, characterId: number): Promise<PicturesState>;
@@ -153,6 +171,18 @@ export interface Data {
     discard(ownerId: number, draftId: number): Promise<void>;
     /** Stops a live picture run, keeping the candidate and its prompt. */
     stop(ownerId: number, draftId: number): Promise<void>;
+  };
+  storyPictures: {
+    /** A story's picture state: set up, on the trial, anything to read, the kept picture (no bytes) and the candidate; 404 for another owner's story. */
+    state(ownerId: number, storyId: number): Promise<StoryPictureState>;
+    /** Replaces the candidate and starts a new one: a scene from the writer, then its picture; the candidate and scene run ids. */
+    start(ownerId: number, storyId: number): Promise<{ draftId: number; generationId: number }>;
+    /** Stops the candidate's live run (scene or picture), keeping the candidate. */
+    stop(ownerId: number, draftId: number): Promise<void>;
+    /** Discards the candidate, stopping a live run first; the kept picture stays. */
+    discard(ownerId: number, draftId: number): Promise<void>;
+    /** The candidate's picture bytes, or null when it has none yet. */
+    candidate(ownerId: number, storyId: number): Promise<{ mime: string; bytes: Uint8Array } | null>;
   };
   guide: {
     /** How far the owner has got along the seven getting-started steps, from what exists. */
@@ -353,10 +383,16 @@ export function createData(db: Database, env: Env): Data {
     stories: {
       list: (ownerId) => run(() => storiesRepo.list(db, ownerId)),
       cards: (ownerId) => run(() => storiesRepo.cards(db, ownerId)),
+      card: (ownerId, id) => run(() => storiesRepo.card(db, ownerId, id)),
       get: (ownerId, id) => run(() => storiesRepo.get(db, ownerId, id)),
       create: (ownerId, form) => run(() => services.createStory(db, ownerId, form)),
       saveField: (ownerId, storyId, field, value) => run(() => services.saveStoryField(db, ownerId, storyId, field, value)),
       appendToPad: (ownerId, storyId, text, chapter) => run(() => services.appendToPad(db, ownerId, storyId, text, chapter)),
+      picture: (ownerId, storyId) => run(() => storyPicture.get(db, ownerId, storyId)),
+      pictureInfo: (ownerId, storyId) => run(() => storyPicture.info(db, ownerId, storyId)),
+      setPicture: (ownerId, storyId, input) => run(() => storyPicture.set(db, ownerId, storyId, input)),
+      setPicturePosition: (ownerId, storyId, position) => run(() => storyPicture.setPosition(db, ownerId, storyId, position)),
+      removePicture: (ownerId, storyId) => run(() => storyPicture.remove(db, ownerId, storyId)),
     },
     characters: {
       list: (ownerId) => run(() => characterService.list(db, ownerId)),
@@ -391,12 +427,20 @@ export function createData(db: Database, env: Env): Data {
     pictures: {
       settings: () => run(() => pictureSettings.get(db)),
       defaultStyle: () => run(() => DEFAULT_PICTURE_STYLE),
+      defaultSceneStyle: () => run(() => DEFAULT_SCENE_STYLE),
       saveSettings: (form) => run(() => pictureSettings.save(db, picturePatchOf(form))),
       state: (ownerId, characterId) => run(() => picturesEngine.state(db, ownerId, characterId)),
       generate: (ownerId, characterId, prompt) => run(() => picturesEngine.startPictureRun(db, env, ownerId, characterId, prompt)),
       candidate: (ownerId, characterId) => run(() => picturesEngine.candidate(db, ownerId, characterId)),
       discard: (ownerId, draftId) => run(() => picturesEngine.discard(db, ownerId, draftId)),
       stop: (ownerId, draftId) => run(() => picturesEngine.stop(db, ownerId, draftId)),
+    },
+    storyPictures: {
+      state: (ownerId, storyId) => run(() => storyPicturesEngine.state(db, ownerId, storyId)),
+      start: (ownerId, storyId) => run(() => storyPicturesEngine.start(db, env, ownerId, storyId)),
+      stop: (ownerId, draftId) => run(() => storyPicturesEngine.stop(db, ownerId, draftId)),
+      discard: (ownerId, draftId) => run(() => storyPicturesEngine.discard(db, ownerId, draftId)),
+      candidate: (ownerId, storyId) => run(() => storyPicturesEngine.candidate(db, ownerId, storyId)),
     },
     guide: {
       progress: (ownerId) => run(() => guideProgress(db, ownerId)),
@@ -538,5 +582,7 @@ function picturePatchOf(form: FormData): PictureSettingsPatch {
   if (size !== undefined) patch.size = size as PictureSize;
   const style = text('style');
   if (style !== undefined) patch.style = style;
+  const sceneStyle = text('sceneStyle');
+  if (sceneStyle !== undefined) patch.sceneStyle = sceneStyle;
   return patch;
 }

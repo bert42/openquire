@@ -14,7 +14,7 @@ test('migration 17 gives a direction an empty used list and leaves the row as it
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(17);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(19);
   expect(db.query(`SELECT ${cols} FROM plan_directions`).all()).toEqual(before);
   expect(db.query('SELECT used_json FROM plan_directions').get()).toEqual({ used_json: '[]' });
   db.close();

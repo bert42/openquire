@@ -103,6 +103,7 @@ export type PictureSettingsDraft = {
   model_custom: string;
   size: string;
   style: string;
+  sceneStyle: string;
 };
 
 /** What a picture settings save returns: success with a notice, or a refusal with the typed values and the field. */
@@ -120,12 +121,13 @@ export type PictureSettingsResult = {
  * The saved picture settings as form values.
  * @param s the saved settings
  */
-export function draftOfPictureSettings(s: { connectionId: number | null; model: string | null; size: string; style: string }): PictureSettingsDraft {
+export function draftOfPictureSettings(s: { connectionId: number | null; model: string | null; size: string; style: string; sceneStyle: string }): PictureSettingsDraft {
   return {
     connection_id: s.connectionId === null ? '' : String(s.connectionId),
     model: s.model ?? '',
     model_custom: '',
     size: s.size,
     style: s.style,
+    sceneStyle: s.sceneStyle,
   };
 }

@@ -61,8 +61,9 @@ function replyError(conn: Conn, err: unknown): LlmError {
  * @param limitMs the time limit for fetching a link
  * @param signal the caller's abort signal
  * @param db the database the picture is made for (its outbound policy applies to a link), or null
+ * @param maxBytes the largest picture a link may give (default: 20 MB, or the database's picture limit when lower)
  */
-async function imageFromItem(conn: Conn, item: unknown, limitMs: number, signal: AbortSignal | undefined, db: Database | null): Promise<{ mime: string; bytes: Uint8Array }> {
+async function imageFromItem(conn: Conn, item: unknown, limitMs: number, signal: AbortSignal | undefined, db: Database | null, maxBytes?: number): Promise<{ mime: string; bytes: Uint8Array }> {
   const entry = item as { b64_json?: unknown; url?: unknown } | null;
   if (typeof entry?.b64_json === 'string') {
     const bytes = new Uint8Array(Buffer.from(entry.b64_json, 'base64'));
@@ -70,7 +71,7 @@ async function imageFromItem(conn: Conn, item: unknown, limitMs: number, signal:
     if (!mime) throw new LlmError(`${conn.name}: the reply was not a PNG, JPEG or WebP image`, conn.name, null, 'not-an-image');
     return { mime, bytes };
   }
-  if (typeof entry?.url === 'string') return imageFromUrl(conn, entry.url, limitMs, signal, db);
+  if (typeof entry?.url === 'string') return imageFromUrl(conn, entry.url, limitMs, signal, db, maxBytes);
   throw new LlmError(`${conn.name}: the picture reply had neither an image nor a link`, conn.name, null, 'no-image');
 }
 
@@ -82,8 +83,9 @@ async function imageFromItem(conn: Conn, item: unknown, limitMs: number, signal:
  * @param limitMs the time limit
  * @param signal the caller's abort signal
  * @param db the database the picture is made for (its outbound policy applies), or null
+ * @param maxBytes the largest picture accepted (default: 20 MB, or the database's picture limit when lower)
  */
-async function imageFromUrl(conn: Conn, link: string, limitMs: number, signal: AbortSignal | undefined, db: Database | null): Promise<{ mime: string; bytes: Uint8Array }> {
+async function imageFromUrl(conn: Conn, link: string, limitMs: number, signal: AbortSignal | undefined, db: Database | null, maxBytes?: number): Promise<{ mime: string; bytes: Uint8Array }> {
   let url: URL;
   try {
     url = new URL(link);
@@ -105,7 +107,7 @@ async function imageFromUrl(conn: Conn, link: string, limitMs: number, signal: A
   try {
     const res = await outboundFetch(db, url, { signal: ctrl.signal }, { redirects: PICTURE_LINK_REDIRECTS });
     if (!res.ok) throw new LlmError(`${conn.name} ${res.status}: could not fetch the picture link`, conn.name, res.status, 'picture link');
-    const cap = Math.min(MAX_IMAGE_URL_BYTES, db ? (pictureLimit(db) ?? MAX_IMAGE_URL_BYTES) : MAX_IMAGE_URL_BYTES);
+    const cap = maxBytes ?? Math.min(MAX_IMAGE_URL_BYTES, db ? (pictureLimit(db) ?? MAX_IMAGE_URL_BYTES) : MAX_IMAGE_URL_BYTES);
     const tooLarge = () => new LlmError(`${conn.name}: the picture at the link is over ${megabytes(cap)} MB`, conn.name, null, 'too-large');
     const declared = Number(res.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > cap) throw tooLarge();
@@ -134,10 +136,12 @@ async function imageFromUrl(conn: Conn, link: string, limitMs: number, signal: A
  * @param r the model, prompt and size
  * @param signal an abort signal (Stop)
  * @param db the database the picture is made for (its outbound policy applies to both requests), or null
+ * @param maxBytes the largest picture a link may give (default: 20 MB, or the database's picture limit when lower; a
+ *   story picture passes 20 MB, since it is shrunk before it is kept)
  * @throws NoImagesError when the endpoint answers 404 or 405
  * @throws LlmError on any other failure
  */
-export async function generateImage(conn: Conn, r: ImageRequest, signal?: AbortSignal, db: Database | null = null): Promise<{ mime: string; bytes: Uint8Array }> {
+export async function generateImage(conn: Conn, r: ImageRequest, signal?: AbortSignal, db: Database | null = null, maxBytes?: number): Promise<{ mime: string; bytes: Uint8Array }> {
   const limitMs = Math.max(conn.timeoutMs, MIN_IMAGE_TIMEOUT_MS);
   const limited: Conn = { ...conn, timeoutMs: limitMs };
   let out: { mime: string; bytes: Uint8Array } | null = null;
@@ -154,7 +158,7 @@ export async function generateImage(conn: Conn, r: ImageRequest, signal?: AbortS
       if (body?.error) throw replyError(conn, body.error);
       const item = Array.isArray(body?.data) ? body.data[0] : null;
       if (item === null || item === undefined) throw new LlmError(`${conn.name}: the picture reply had no picture`, conn.name, null, 'no-image');
-      out = await imageFromItem(conn, item, limitMs, signal, db);
+      out = await imageFromItem(conn, item, limitMs, signal, db, maxBytes);
     }, db);
   } catch (e) {
     if (e instanceof LlmError && (e.status === 404 || e.status === 405)) throw new NoImagesError(conn.name);

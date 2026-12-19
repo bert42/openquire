@@ -172,7 +172,7 @@ test.describe('character pictures', () => {
     await maker(page).getByRole('button', { name: 'Discard' }).click();
     await expect(maker(page)).toHaveAttribute('data-picture-status', 'closed');
     await open(page, '/settings/pictures');
-    await expect(page.locator('#pictures').getByLabel('Style')).toHaveValue(/^Painted character portrait/);
+    await expect(page.locator('#pictures').getByLabel('Style', { exact: true })).toHaveValue(/^Painted character portrait/);
   });
 
   test('a refused Keep shows the reason and leaves the candidate and the picture', async ({ page }) => {

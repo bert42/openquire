@@ -3,9 +3,9 @@ import { LlmError, buildRequestBody, chatStream, type ChatParams, type Conn, typ
 import { UserError } from '../errors';
 import { checkPicture, checkRoom, checkRuns, noteRun } from '../policy/limits';
 import type { TrialTicket } from '../policy/trial';
-import { buildImageBody, generateImage, type ImageRequest } from '../pictures/images';
+import { MAX_IMAGE_URL_BYTES, buildImageBody, generateImage, type ImageRequest } from '../pictures/images';
 
-/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts) or a picture draft (picture_drafts). */
+/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), or a story picture candidate (story_picture_drafts: its scene, then its picture). */
 export type Target =
   | { kind: 'brainstorm'; messageId: number }
   | { kind: 'draft'; draftId: number }
@@ -14,11 +14,16 @@ export type Target =
   | { kind: 'notes'; runId: number }
   | { kind: 'sheet'; draftId: number }
   | { kind: 'picture'; draftId: number }
-  | { kind: 'plan'; runId: number };
+  | { kind: 'plan'; runId: number }
+  | { kind: 'scene'; draftId: number }
+  | { kind: 'story_picture'; draftId: number };
 /** The kinds a target can be started for. */
 export type TargetKind = Target['kind'];
+/** The kinds of run that send an image request instead of a chat request: a portrait and a story picture. */
+export type PictureKind = 'picture' | 'story_picture';
 /** The targets a chat run can write into; a picture target has its own start. */
-export type ChatTarget = Exclude<Target, { kind: 'picture' }>;
+export type ChatTarget = Exclude<Target, { kind: PictureKind }>;
+/** The kinds of run a generation row can have: one per target kind. */
 export type GenerationKind = TargetKind;
 export type GenerationStatus = 'pending' | 'streaming' | 'done' | 'error' | 'aborted';
 export type EndStatus = 'done' | 'error' | 'aborted';
@@ -63,7 +68,7 @@ export class BusyError extends Error {
 
 /**
  * Thrown when a story already has a live story-scoped generation (a notes run or a plan ask) and another such run is
- * started. kind is the live run's kind, so the refusal can name it and point to its page. It does not affect the
+ * started. A story picture's scene and picture runs neither throw it nor cause it. kind is the live run's kind, so the refusal can name it and point to its page. It does not affect the
  * story's threads: a story-scoped run does not block writing.
  */
 export class StoryBusyError extends Error {
@@ -142,7 +147,7 @@ type Run = {
   gone?: boolean;
 };
 /** A run that streams chat text; a picture run has no text to flush. */
-type ChatKind = Exclude<TargetKind, 'picture'>;
+type ChatKind = Exclude<TargetKind, PictureKind>;
 type ChatRun = Run & { kind: ChatKind };
 
 /**
@@ -176,6 +181,7 @@ const TABLES: Record<ChatKind, { table: string; text: string }> = {
   notes: { table: 'notes_runs', text: 'reply' },
   sheet: { table: 'character_drafts', text: 'reply' },
   plan: { table: 'plan_runs', text: 'reply' },
+  scene: { table: 'story_picture_drafts', text: 'reply' },
 };
 
 /**
@@ -211,12 +217,14 @@ export function liveGenerationId(db: Database, threadId: number): number | null 
 
 /**
  * The id of the story's story-scoped generation that is pending or streaming (a notes run or a plan ask), or null when
- * it has none.
+ * it has none. A story picture's runs do not count: they never make a notes run or a plan ask wait.
  * @param db open database
  * @param storyId story id
  */
 export function liveStoryGenerationId(db: Database, storyId: number): number | null {
-  const row = db.query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') ORDER BY id DESC LIMIT 1").get(storyId) as { id: number } | null;
+  const row = db
+    .query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') AND kind NOT IN ('scene','story_picture') ORDER BY id DESC LIMIT 1")
+    .get(storyId) as { id: number } | null;
   return row?.id ?? null;
 }
 
@@ -254,7 +262,7 @@ export type LiveRun = { id: number; kind: GenerationKind; href: string };
 /**
  * The owner's generations that are pending or streaming, newest first, each with the page where it shows: the story's
  * Workspace for a draft or a brainstorm answer, the draft's review screen for a check or a rewrite, the story's notes
- * suggestions for a notes run, and a character draft for a library sheet run. A sheet run whose draft is gone (its
+ * suggestions for a notes run, the story's settings for a story picture's scene or picture, and a character draft for a library sheet run. A sheet run whose draft is gone (its
  * character was deleted while it ran) is left out: it has no page.
  * @param db open database
  * @param ownerId whose stories count, and whose library runs count
@@ -296,6 +304,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
     if (g.kind === 'picture') return { id: g.id, kind: g.kind, href: `/characters/${g.picture_character_id}` };
     if (g.kind === 'notes') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/notes` };
     if (g.kind === 'plan') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/plan` };
+    if (g.kind === 'scene' || g.kind === 'story_picture') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/settings` };
     return { id: g.id, kind: g.kind, href: g.draft_id !== null ? `/review/${g.draft_id}` : `/stories/${g.story_id}` };
   });
 }
@@ -325,6 +334,8 @@ function targetIdOf(t: Target): number {
     case 'draft':
     case 'sheet':
     case 'picture':
+    case 'scene':
+    case 'story_picture':
       return t.draftId;
     case 'plan':
       return t.runId;
@@ -350,7 +361,8 @@ function targetIdOf(t: Target): number {
  * @returns the generation id
  * @throws DraftBusyError when the draft already has a live sheet run
  * @throws BusyError when the thread already has a running generation
- * @throws StoryBusyError when the story already has a running story-scoped generation (carrying its kind)
+ * @throws StoryBusyError when the story already has a running story-scoped generation (carrying its kind); never for a
+ *   story picture's scene run
  * @throws UserError 409 when a hosted account already has as many runs going as it may
  * @throws UserError a trial refusal from trial.begin (running, used, spent, or today's budget)
  */
@@ -367,7 +379,7 @@ export function startGeneration(
     if (kind === 'sheet' && liveGenerationFor(db, 'sheet', targetId) !== null) throw new DraftBusyError(targetId);
     if (threadId !== null) {
       if (isThreadBusy(db, threadId)) throw busyError(db, threadId) ?? new BusyError(threadId);
-    } else if (storyId !== null) {
+    } else if (storyId !== null && kind !== 'scene') {
       const live = liveStoryGenerationId(db, storyId);
       if (live !== null) throw new StoryBusyError(storyId, getGeneration(db, live)!.kind);
     }
@@ -398,17 +410,50 @@ export function startGeneration(
  * @throws UserError 409 when a hosted account already has as many runs going as it may
  */
 export function startPictureGeneration(db: Database, opts: { ownerId: number; draftId: number; conn: Conn; request: ImageRequest; onEnd?: (status: EndStatus) => void }): number {
+  return startImageRun(db, 'picture', { ownerId: opts.ownerId }, opts);
+}
+
+/**
+ * Inserts a story picture generation (story-scoped, writing into a story picture candidate) and starts making the image
+ * in the background. As startPictureGeneration, except that the raw picture is not held to the hosted picture limit
+ * (only to the 20 MB download ceiling and the account's room): the browser shrinks it before it is kept.
+ * @param db open database
+ * @param opts the story, the candidate (story_picture_drafts), the resolved connection, the image request, and onEnd
+ * @returns the generation id
+ * @throws PictureBusyError when the candidate already has a live picture run
+ * @throws UserError 409 when a hosted account already has as many runs going as it may
+ */
+export function startStoryPictureGeneration(db: Database, opts: { storyId: number; draftId: number; conn: Conn; request: ImageRequest; onEnd?: (status: EndStatus) => void }): number {
+  return startImageRun(db, 'story_picture', { storyId: opts.storyId }, opts);
+}
+
+/**
+ * The shared start of an image run: the busy and run-limit checks and the generation row in one transaction, then the
+ * run in the background.
+ * @param db open database
+ * @param kind a portrait or a story picture
+ * @param scope the owner's library (a portrait) or the story (a story picture)
+ * @param opts the draft, the resolved connection, the image request and onEnd
+ */
+function startImageRun(
+  db: Database,
+  kind: PictureKind,
+  scope: { ownerId: number } | { storyId: number },
+  opts: { draftId: number; conn: Conn; request: ImageRequest; onEnd?: (status: EndStatus) => void },
+): number {
+  const ownerId = 'ownerId' in scope ? scope.ownerId : null;
+  const storyId = 'storyId' in scope ? scope.storyId : null;
   const id = db.transaction(() => {
-    if (liveGenerationFor(db, 'picture', opts.draftId) !== null) throw new PictureBusyError(opts.draftId);
+    if (liveGenerationFor(db, kind, opts.draftId) !== null) throw new PictureBusyError(opts.draftId);
     checkRuns(db, runsOf(db).size);
     const requestJson = JSON.stringify(buildImageBody(opts.request));
     const r = db
-      .query("INSERT INTO generations (kind, owner_id, target_id, status, request_json) VALUES ('picture', ?, ?, 'pending', ?)")
-      .run(opts.ownerId, opts.draftId, requestJson);
+      .query("INSERT INTO generations (kind, story_id, owner_id, target_id, status, request_json) VALUES (?, ?, ?, ?, 'pending', ?)")
+      .run(kind, storyId, ownerId, opts.draftId, requestJson);
     return Number(r.lastInsertRowid);
   })();
   noteRun(db);
-  const run: Run = { db, kind: 'picture', targetId: opts.draftId, text: '', reasoning: '', dirty: false, listeners: new Set(), ctrl: new AbortController(), onEnd: opts.onEnd };
+  const run: Run = { db, kind, targetId: opts.draftId, text: '', reasoning: '', dirty: false, listeners: new Set(), ctrl: new AbortController(), onEnd: opts.onEnd };
   runsOf(db).set(id, run);
   void executePicture(id, run, opts.conn, opts.request);
   return id;
@@ -529,17 +574,26 @@ async function execute(id: number, run: ChatRun, conn: Conn, params: ChatParams,
   }, trial ? () => trial.finish({ text: run.text, usage }) : undefined);
 }
 
-/** Makes one picture to completion, recording the outcome and the bytes on success. Never rejects. */
+/**
+ * Makes one picture to completion, recording the outcome and the bytes on success. A portrait candidate is held to the
+ * picture limit; a story picture candidate only to the 20 MB download ceiling (it is shrunk before it is kept). Both
+ * are held to the account's room. Never rejects.
+ */
 async function executePicture(id: number, run: Run, conn: Conn, request: ImageRequest): Promise<void> {
   const { db } = run;
+  const story = run.kind === 'story_picture';
   let status: EndStatus = 'done';
   let error: string | undefined;
   let image: { mime: string; bytes: Uint8Array } | null = null;
   try {
     db.query("UPDATE generations SET status = 'streaming' WHERE id = ?").run(id);
-    image = await generateImage(conn, request, run.ctrl.signal, db);
-    // a candidate is kept in the database, so it is held to the picture limit and the account's room
-    checkPicture(db, image.bytes.byteLength);
+    image = await generateImage(conn, request, run.ctrl.signal, db, story ? MAX_IMAGE_URL_BYTES : undefined);
+    // a candidate is kept in the database, so it is held to a size and the account's room
+    if (story) {
+      if (image.bytes.byteLength > MAX_IMAGE_URL_BYTES) throw new LlmError(`${conn.name}: the picture is over 20 MB`, conn.name, null, 'too-large');
+    } else {
+      checkPicture(db, image.bytes.byteLength);
+    }
     checkRoom(db);
     if (run.ctrl.signal.aborted) status = 'aborted';
   } catch (e) {
@@ -557,6 +611,12 @@ async function executePicture(id: number, run: Run, conn: Conn, request: ImageRe
   }
   settle(id, run, status, error, () => {
     if (status !== 'done' || !image) return;
+    if (story) {
+      // the candidate may have been discarded or replaced (its ids are never reused), or gone with its story
+      const newer = db.query("SELECT 1 FROM generations WHERE kind = 'story_picture' AND target_id = ? AND id > ? LIMIT 1").get(run.targetId, id);
+      if (!newer) db.query('UPDATE story_picture_drafts SET mime = ?, bytes = ? WHERE id = ?').run(image.mime, image.bytes, run.targetId);
+      return;
+    }
     // The draft may have gone with a deleted character, and its id (or its character's) may already belong to someone
     // else: write only into the draft this run was started for, with no newer picture run on the same id.
     const current = db.query('SELECT 1 FROM picture_drafts WHERE id = ? AND prompt = ?').get(run.targetId, request.prompt);
@@ -628,7 +688,7 @@ export function abandonRuns(db: Database): void {
  * @param gen the generation row
  */
 export function generationUsage(db: Database, gen: GenerationRow): Usage {
-  if (gen.kind === 'picture') return null;
+  if (gen.kind === 'picture' || gen.kind === 'story_picture') return null;
   const t = TABLES[gen.kind];
   const row = db.query(`SELECT usage_json FROM ${t.table} WHERE id = ?`).get(gen.target_id) as { usage_json: string | null } | null;
   return row?.usage_json ? (JSON.parse(row.usage_json) as Usage) : null;

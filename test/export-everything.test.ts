@@ -47,6 +47,7 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
     notes: 'Some notes.',
     chapters: live.map((c) => ({ title: c.title, body: c.body })),
     plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
+    picture: null,
   });
   expect(story.chapters.map((c: { body: string }) => c.body)).toEqual(['The first chapter.', 'The third chapter.']);
   expect(dec.decode(files[0]!.data)).toContain('The third chapter.');

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { deflateSync } from 'node:zlib';
 
 // Seeded values the Playwright tests need. Plain constants only: the tests run under Node and cannot import seed.ts.
 
@@ -202,3 +203,52 @@ export const PLAN_DIRECTIONS = {
     },
   ],
 };
+
+/** The CRC-32 table PNG chunks need. */
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+/**
+ * One PNG chunk: length, type, data, CRC.
+ * @param type the four-letter chunk type
+ * @param data the chunk's data
+ */
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  let crc = 0xffffffff;
+  for (let i = 4; i < 8 + data.length; i++) crc = CRC_TABLE[(crc ^ out[i]!) & 0xff]! ^ (crc >>> 8);
+  view.setUint32(8 + data.length, (crc ^ 0xffffffff) >>> 0);
+  return out;
+}
+
+/**
+ * A synthetic grayscale PNG of black and white vertical stripes: the harshest picture to put text over.
+ * @param width width in pixels
+ * @param height height in pixels
+ * @param band the stripe width in pixels
+ * @returns the PNG file's bytes
+ */
+export function stripedPng(width = 1200, height = 400, band = 6): Uint8Array {
+  const raw = new Uint8Array((width + 1) * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) raw[y * (width + 1) + 1 + x] = Math.floor(x / band) % 2 ? 255 : 0;
+  const head = new Uint8Array(13);
+  const view = new DataView(head.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  head[8] = 8; // bit depth; colour type 0 (grayscale) follows as zero
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), pngChunk('IHDR', head), pngChunk('IDAT', deflateSync(raw)), pngChunk('IEND', new Uint8Array())];
+  const png = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    png.set(p, at);
+    at += p.length;
+  }
+  return png;
+}

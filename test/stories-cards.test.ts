@@ -29,15 +29,25 @@ test('cards count the chapters outside the trash and name the cast in cast order
   const gone = chapters.add(db, id, '# Three\n\nC', 'imported');
   db.query("UPDATE chapters SET deleted_at = datetime('now') WHERE id = ?").run(gone.id);
   const [card] = stories.cards(db, OWNER);
-  expect(card).toMatchObject({ id, title: 'Ledger', cast: ['Mara Quill'], chapters: 2, draft: false });
+  expect(card).toMatchObject({ id, title: 'Ledger', cast: [expect.objectContaining({ name: 'Mara Quill' })], chapters: 2, draft: false });
   expect(card!.workedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
   const ewan = characters.create(db, OWNER, { name: 'Ewan Hale' });
   cast.add(db, id, ewan);
-  expect(stories.cards(db, OWNER)[0]!.cast).toEqual(['Mara Quill', 'Ewan Hale']);
+  expect(stories.cards(db, OWNER)[0]!.cast.map((c) => c.name)).toEqual(['Mara Quill', 'Ewan Hale']);
   // a story whose cast is empty still has its card
   cast.remove(db, id, cast.list(db, id)[0]!.characterId);
   cast.remove(db, id, ewan);
   expect(stories.cards(db, OWNER).map((c) => [c.id, c.cast])).toEqual([[id, []]]);
+});
+
+test('card is one story card: the same row cards gives, null for another owner or a missing story', () => {
+  const db = testDb();
+  const id = stories.create(db, OWNER, { title: 'Ledger', newCharacters: ['Mara Quill'] });
+  stories.create(db, OWNER, { title: 'Other', newCharacters: ['Ewan Hale'] });
+  chapters.add(db, id, '# One\n\nA', 'imported');
+  expect(stories.card(db, OWNER, id)).toEqual(stories.cards(db, OWNER).find((c) => c.id === id)!);
+  expect(stories.card(db, OWNER + 1, id)).toBeNull();
+  expect(stories.card(db, OWNER, id + 100)).toBeNull();
 });
 
 test('draft is the open next-chapter thread having a selected draft', () => {

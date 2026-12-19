@@ -8,10 +8,12 @@
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
 	import Callout from '#lib/components/Callout.svelte';
 	import StoryRail from '#lib/components/stories/StoryRail.svelte';
+	import StoryPictureMaker from '#lib/components/stories/StoryPictureMaker.svelte';
+	import { refusalIn, type StorySettingsScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
-	/** Story settings: title, export header, generate and brainstorm instructions. Every field saves as you type. */
-	let { data }: PageProps = $props();
+	/** Story settings: the story picture, title, export header, generate and brainstorm instructions. Every field saves as you type. */
+	let { data, form }: PageProps = $props();
 
 	const url = $derived(`/api/stories/${data.story.id}/autosave`);
 	let fields = $state(untrack(() => ({ ...data.fields })));
@@ -56,6 +58,7 @@
 				<div class="page-head">
 					<h1>Story settings</h1>
 				</div>
+				<StoryPictureMaker story={data.story} card={data.card} pictures={data.pictures} refusal={refusalIn<StorySettingsScope>(form, 'picture')} />
 				<Card.Root size="sm">
 					<Card.Header>
 						<Card.Title class="flex items-center gap-2">Title and export header <Badge variant="secondary">saves as you type</Badge></Card.Title>

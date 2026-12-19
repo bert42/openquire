@@ -22,7 +22,7 @@ const schemaObjects = (db: Database) => db.query("SELECT type, name, tbl_name, s
 const otherTables = (db: Database) =>
   db
     .query(
-      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT IN ('stories', 'characters', 'threads', 'chapters', 'generations', 'character_drafts', 'picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions') ORDER BY name",
+      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT IN ('stories', 'characters', 'threads', 'chapters', 'generations', 'character_drafts', 'picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts') ORDER BY name",
     )
     .all();
 
@@ -109,15 +109,15 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   migrate(db);
 
-  expect(version(db)).toBe(17);
+  expect(version(db)).toBe(19);
   expect(foreignKeys(db)).toBe(1);
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
   // every table keeps its rows; characters loses only the two placeholders, and migrations 13 and 14 add empty tables
   const after = counts(db);
-  expect(after).toEqual({ ...before, characters: before.characters! - 2, character_drafts: 0, picture_settings: 0, picture_drafts: 0, plan_chapters: 0, plan_runs: 0, plan_directions: 0 });
+  expect(after).toEqual({ ...before, characters: before.characters! - 2, character_drafts: 0, picture_settings: 0, picture_drafts: 0, plan_chapters: 0, plan_runs: 0, plan_directions: 0, story_pictures: 0, story_picture_drafts: 0 });
   // no index, trigger or view is lost, and no other table's definition changed (the new picture tables' own indexes are
   // not part of the old schema)
-  const newTables = new Set(['picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions']);
+  const newTables = new Set(['picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts']);
   expect(schemaObjects(db).filter((o) => !newTables.has((o as { tbl_name: string }).tbl_name))).toEqual(objects);
   expect(otherTables(db)).toEqual(others);
 
@@ -157,7 +157,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   // running it again does nothing
   migrate(db);
-  expect(version(db)).toBe(17);
+  expect(version(db)).toBe(19);
   db.close();
 });
 
@@ -215,7 +215,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
   v9.exec(`VACUUM INTO '${path}'`);
   v9.close();
   const db = openDb(path);
-  expect(version(db)).toBe(17);
+  expect(version(db)).toBe(19);
   expect(foreignKeys(db)).toBe(1);
   db.close();
   expect(existsSync(path + '.bak-v9')).toBe(true);
@@ -229,7 +229,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
 test('a fresh database is at version 10 with the library columns', () => {
   const db = new Database(':memory:');
   migrate(db);
-  expect(version(db)).toBe(17);
+  expect(version(db)).toBe(19);
   expect(columns(db, 'characters')).toEqual(['id', 'owner_id', 'name', 'personality', 'voice', 'tags', 'picture_version', 'created_at', 'updated_at', 'looks']);
   expect(columns(db, 'stories')).not.toContain('character_id');
   db.close();

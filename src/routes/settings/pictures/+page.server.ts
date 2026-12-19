@@ -7,7 +7,7 @@ import type { SettingsScope } from '#lib/results/scopes';
 const refuse = refuser<SettingsScope>();
 
 /** The form fields the refusal carries back. */
-const FIELDS = ['connection_id', 'model', 'model_custom', 'size', 'style'] as const;
+const FIELDS = ['connection_id', 'model', 'model_custom', 'size', 'style', 'sceneStyle'] as const;
 
 /** Reads a posted field as text, or ''. */
 function text(fields: Record<string, FormDataEntryValue>, key: string): string {
@@ -15,12 +15,12 @@ function text(fields: Record<string, FormDataEntryValue>, key: string): string {
   return typeof v === 'string' ? v : '';
 }
 
-/** The picture settings, the saved connections, the models of the picture connection and the default style. */
+/** The picture settings, the saved connections, the models of the picture connection and the default styles. */
 export const load: PageServerLoad = async () => {
   const { data } = runtime();
   const [rows, settings] = await Promise.all([data.connections.list(), data.pictures.settings()]);
   const listed = await data.connections.models(settings.connectionId);
-  return { rows, settings, defaultStyle: await data.pictures.defaultStyle(), models: listed.models, warning: listed.warning ?? null };
+  return { rows, settings, defaultStyle: await data.pictures.defaultStyle(), defaultSceneStyle: await data.pictures.defaultSceneStyle(), models: listed.models, warning: listed.warning ?? null };
 };
 
 export const actions: Actions = {
