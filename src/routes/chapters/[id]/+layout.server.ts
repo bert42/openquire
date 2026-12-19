@@ -16,7 +16,7 @@ export const load: LayoutServerLoad = async ({ params, locals, depends }) => {
   const [chapters, reworking, rework] = await Promise.all([data.chapters.list(story.id), data.review.reworking(story.id), data.review.reworkOf(locals.ownerId, chapter.id)]);
   return {
     story: { id: story.id, title: story.title },
-    chapter: { id: chapter.id, title: chapter.title, body: chapter.body },
+    chapter: { id: chapter.id, title: chapter.title, body: chapter.body, position: chapter.position },
     rework,
     chapters: chapters.map((c) => ({ id: c.id, title: c.title, rework: reworking.includes(c.id) })),
   };

@@ -63,7 +63,7 @@ On the Workspace's Chapters tab, "Export HTML" downloads one self-contained `.ht
 
 ## Reordering chapters
 
-A chapter's title is its first Markdown heading of level 1 to 3 (a line starting with `#`, `##` or `###`) among the first five non-empty lines of its text; a chapter with no such heading is called "Chapter N", N being its place in the storyline.
+A chapter's title is its first Markdown heading of level 1 to 3 (a line starting with `#`, `##` or `###`) among the first five non-empty lines of its text; a chapter with no such heading is called "Chapter N", N being its place in the storyline. With **Edit** open, the **Title** box above the text shows that heading and rewrites the line as you type (it adds a `# ` heading when the text has none); emptied, it takes the heading away and the chapter is "Chapter N" again.
 
 Chapters in the storyline (the Workspace's Chapters tab, or the right column of a chapter page) can be dragged into a new order with the mouse, or from the keyboard: focus a chapter row, press Space, move it with the arrow keys, and press Space or Escape to let go. Each move is saved at once (the story page's `moveTo` action); a move the server refuses, for example of a chapter deleted in another tab, snaps back and says why in a toast. The ↑ / ↓ buttons still work.
 

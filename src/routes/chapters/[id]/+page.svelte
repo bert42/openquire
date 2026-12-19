@@ -4,6 +4,7 @@
 	import { untrack } from 'svelte';
 	import Shell from '#lib/components/Shell.svelte';
 	import { Button } from '#lib/components/ui/button/index';
+	import { Input } from '#lib/components/ui/input/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
 	import Callout from '#lib/components/Callout.svelte';
@@ -15,10 +16,12 @@
 	import { DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
 	import { submitting } from '#lib/client/results.svelte';
 	import { refusalIn, type ChapterScope } from '#lib/results/scopes';
+	import { extractTitle, setTitle } from '#lib/text/titles';
 	import type { PageProps } from './$types';
 
 	/**
-	 * A chapter: its rendered text in the reading measure, or (with ?edit=1) the autosaving editor. Rework opens a
+	 * A chapter: its rendered text in the reading measure, or (with ?edit=1) the autosaving editor with a Title box
+	 * above it (the title is the text's heading line; the box rewrites that line). Rework opens a
 	 * working copy in the review screen; while one is open the page offers Resume and Discard instead of Edit.
 	 */
 	let { data, form }: PageProps = $props();
@@ -35,6 +38,27 @@
 	$effect(() => {
 		body = data.chapter.body;
 	});
+
+	/** The Title box: the text's heading, or empty when it has none. While the box has the focus it keeps what was typed. */
+	let title = $state(untrack(() => extractTitle(data.chapter.body) ?? ''));
+	let titleFocused = $state(false);
+	$effect(() => {
+		const fromText = extractTitle(body) ?? '';
+		if (!untrack(() => titleFocused)) title = fromText;
+	});
+
+	/** A keystroke in the Title box: the heading line of the text follows, and the text is saved like typing. */
+	function onTitleInput(e: Event): void {
+		title = (e.currentTarget as HTMLInputElement).value;
+		editor?.set(setTitle(body, title));
+	}
+
+	/** Leaving the Title box: saves now, and the box shows the title as the text holds it. */
+	function onTitleBlur(): void {
+		titleFocused = false;
+		title = extractTitle(body) ?? '';
+		void editor?.flush();
+	}
 
 	/**
 	 * Leaves the editor once the text is saved, so the read view shows what was typed. A failed save keeps the editor
@@ -87,6 +111,21 @@
 				{/if}
 				<ErrorSlot error={refusal} />
 				{#if data.editing}
+					<div class="grid gap-1.5">
+						<label for="chapter-title" class="label">Title</label>
+						<Input
+							id="chapter-title"
+							value={title}
+							placeholder={`Chapter ${data.chapter.position}`}
+							aria-describedby="chapter-title-hint"
+							autocomplete="off"
+							maxlength={200}
+							oninput={onTitleInput}
+							onfocus={() => (titleFocused = true)}
+							onblur={onTitleBlur}
+						/>
+						<p id="chapter-title-hint" class="title-hint">The title is the heading line of the text (# Title). Left empty, the chapter is called "Chapter {data.chapter.position}".</p>
+					</div>
 					<!-- the title follows the text's heading: re-read the chapter once it is saved -->
 					<AutosaveField
 						bind:this={editor}
@@ -111,6 +150,11 @@
 {/key}
 
 <style>
+	.title-hint {
+		margin: 0;
+		color: var(--muted-foreground);
+		font-size: 0.85rem;
+	}
 	.rework-callout {
 		display: flex;
 		flex-wrap: wrap;

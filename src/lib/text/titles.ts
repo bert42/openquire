@@ -35,3 +35,24 @@ export function stripLeadingHeading(body: string): string {
   while (j < lines.length && lines[j]!.trim() === '') j++;
   return [...lines.slice(0, i), ...lines.slice(j)].join('\n');
 }
+
+/**
+ * Writes a title into the chapter text as its heading line: the found heading keeps its level and gets the new text,
+ * a text without one gets a level 1 heading on top, and an empty title takes the heading away (the chapter is then
+ * "Chapter N" again). Line breaks and runs of spaces in the title become one space.
+ * @param body chapter Markdown
+ * @param title the new title
+ * @returns the body with that title as its heading
+ */
+export function setTitle(body: string, title: string): string {
+  const text = title.replace(/\s+/g, ' ').trim();
+  if (text === '') return stripLeadingHeading(body);
+  const lines = body.split('\n');
+  const i = headingIndex(lines);
+  if (i < 0) {
+    const rest = body.replace(/^\s*\n/, '');
+    return rest.trim() === '' ? `# ${text}\n` : `# ${text}\n\n${rest}`;
+  }
+  lines[i] = `${lines[i]!.trim().match(/^#{1,3}/)![0]} ${text}`;
+  return lines.join('\n');
+}
