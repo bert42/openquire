@@ -33,14 +33,19 @@ built from.
   (none, running, failed, stopped, done), `stopRun` and `discardRuns` (stop, then delete the target's generation
   rows) serve the kinds that follow one target row (character drafts, picture drafts, rewrites); `untilEnded` waits on
   a run's end through `subscribe` (Try again on a rewrite). Picture runs keep their own start
-  (`startPictureGeneration` with an image request, no chat request, no outcome) but use `runState`, `stopRun` and
-  `discardRuns`.
+  (`startPictureGeneration` for a portrait, `startStoryPictureGeneration` for a story picture: an image request, no
+  chat request, no outcome) but use `runState`, `stopRun` and `discardRuns`. A story picture's scene run is an
+  ordinary chat kind (`scene`) started through `startRun`.
 - `generations.ts` starts, streams and aborts runs, and stores each request exactly as sent. A run is scoped to exactly
-  one of a thread, a story (a notes run or a plan ask) or the owner's library (a `sheet` run writing into
-  `character_drafts`). Kinds are `brainstorm`, `draft`, `check`, `rewrite`, `notes`, `sheet`, `picture` and `plan` (the
-  last writes into `plan_runs`). One live story-scoped run: an ask and a notes run block each other, but not a draft
-  being written in a thread; `StoryBusyError` carries the live run's kind, and `toUserError` answers with that kind's
+  one of a thread, a story (a notes run, a plan ask, or a story picture's scene and picture) or the owner's library (a
+  `sheet` run writing into `character_drafts`, a `picture` run into `picture_drafts`). Kinds are `brainstorm`, `draft`,
+  `check`, `rewrite`, `notes`, `sheet`, `picture`, `plan` (writes into `plan_runs`), `scene` and `story_picture` (both
+  write into `story_picture_drafts`). Generation ids are never reused (migration 19, `AUTOINCREMENT`), so a run that was
+  discarded and ends later can never write over a newer run's row. One live story-scoped run: an ask and a notes run
+  block each other, but not a draft being written in a thread, and the `scene` and `story_picture` kinds stand outside
+  the rule (they neither wait nor make anyone wait); `StoryBusyError` carries the live run's kind, and `toUserError` answers with that kind's
   sentence and page (`NOTES_BUSY_TEXT` and the notes, or `PLAN_BUSY_TEXT` and the plan). One live run per draft: a second `sheet` start on the same draft throws `DraftBusyError`,
   while different drafts and thread or story runs do not block each other. `liveRuns` lists the owner's live runs and
   links a sheet run to `/characters/new?draft=<id>` (a new character) or `/characters/<characterId>` (an expansion), a
-  plan run to `/stories/<id>/plan`, and the other kinds as before.
+  plan run to `/stories/<id>/plan`, a story picture's scene or picture to `/stories/<id>/settings`, and the other kinds
+  as before.

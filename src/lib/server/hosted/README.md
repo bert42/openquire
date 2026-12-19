@@ -236,8 +236,11 @@ The checks sit in the one function that adds each kind of row, so every route is
 the size) and `chapters.restore` (chapters), `characters.create` (characters, and so a card import, a starter, and the
 New story form's new characters; and the size), `setPicture` (picture size and room, also for a card's picture and a
 starter's portrait) and a story's `storyPicture.set` (the same two checks), the picture run (a candidate over the picture limit, or arriving in a full account, is not kept; the
-run ends in error with the sentence; a picture fetched from a link is capped at the picture limit while downloading) and
-`startGeneration`/`startPictureGeneration` (runs: the live-run map of the database, pictures included). Trashed chapters do
+run ends in error with the sentence; a picture fetched from a link is capped at the picture limit while downloading; a
+story picture candidate is the exception: it is held only to the 20 MB download ceiling and the room, since the browser
+shrinks it before it is kept and the kept picture meets the picture limit) and
+`startGeneration`/`startPictureGeneration`/`startStoryPictureGeneration` (runs: the live-run map of the database,
+pictures included; a story picture is two runs in turn, its scene and then its picture, each counted). Trashed chapters do
 not count towards the chapter limit, so a restore is refused when the story is full. The user's directory size
 (database, journal and backups) is read at most every 10 seconds, so a refusal can outlast a deletion by that long.
 

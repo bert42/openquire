@@ -110,7 +110,7 @@ export const stories = {
   /**
    * The Stories page's cards: one row per story with its cast (id, name, portrait version) in cast order, its story
    * picture's version and position, its chapter count (trash excluded), whether a draft is in progress and the newest
-   * work anywhere on the story. Two queries (the cards, then every cast member of the owner's stories); newest work
+   * work anywhere on the story (a story picture's scene and picture runs are not work on the story: they do not count). Two queries (the cards, then every cast member of the owner's stories); newest work
    * first. No picture bytes are selected.
    * @param db open database
    * @param ownerId owning user
@@ -129,7 +129,7 @@ export const stories = {
              coalesce(s.updated_at, ''),
              coalesce((SELECT max(max(ch.updated_at, ch.created_at)) FROM chapters ch WHERE ch.story_id = s.id), ''),
              coalesce((SELECT max(cr.created_at) FROM chapter_revisions cr JOIN chapters ch ON ch.id = cr.chapter_id WHERE ch.story_id = s.id), ''),
-             coalesce((SELECT max(g.created_at) FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE t.story_id = s.id OR g.story_id = s.id), ''),
+             coalesce((SELECT max(g.created_at) FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE (t.story_id = s.id OR g.story_id = s.id) AND g.kind NOT IN ('scene','story_picture')), ''),
              coalesce((SELECT max(ds.created_at) FROM draft_steps ds JOIN drafts d ON d.id = ds.draft_id JOIN threads t ON t.id = d.thread_id WHERE t.story_id = s.id), '')
            ) AS workedAt
          FROM stories s LEFT JOIN story_pictures sp ON sp.story_id = s.id

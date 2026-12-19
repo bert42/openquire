@@ -1,6 +1,7 @@
 import { startMockOpenAI, type MockReply } from '../test/helpers/mock-openai';
 import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
+import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
 import { EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
 /** Port the e2e mock provider listens on. */
@@ -68,6 +69,10 @@ export const BUILDER_SHEET = {
     'She speaks slowly, in short flat sentences, with long pauses where other people would put pleasantries. She clips the ends of her words and never asks a question she does not want answered. "The lamp\'s lit. That\'s all you need." "I don\'t take company, but the kettle\'s on."',
 };
 
+/** The fixed scene the mock co-author writes for a story picture. */
+export const SCENE_REPLY =
+  'A lamp room high above a grey sea at the end of the day, rain streaking the curved glass, the great brass lens catching the last copper light, an oil can and a folded chart on the iron sill, gulls wheeling far off over the swell.';
+
 /** The mock builder's sheet as one JSON reply. */
 export const BUILDER_SHEET_JSON = JSON.stringify(BUILDER_SHEET, null, 2);
 
@@ -106,7 +111,7 @@ function editorReply(model: unknown): MockReply | null {
 }
 
 /**
- * Chooses the mock reply: a notes run (its last user message carries the suggestions instruction) by the editor model
+ * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a notes run (its last user message carries the suggestions instruction) by the editor model
  * id (mock-editor the five NOTES_REPLY suggestions, mock-editor-none none after reasoning, mock-editor-garbage prose,
  * mock-editor-slow the five after 3 s); an editor check by its model id (see editorReply); a rewrite request (its last
  * user message holds the <<<REWRITE marker) with REWRITE_REPLY, paused when it also holds SLOW; otherwise by keyword in
@@ -118,6 +123,8 @@ export function replyFor(body: any): MockReply {
   // FAIL also keys on the model id: the connection test sends a fixed prompt, so a model named FAIL is how it is failed.
   const text = `${lastUserText(body)} ${typeof body?.model === 'string' ? body.model : ''}`;
   if (text.includes('FAIL')) return { status: 500, json: { error: { message: 'mock exploded' } } };
+  // a story picture's scene request (its user message ends with the scene instruction)
+  if (lastUserText(body).includes(SCENE_INSTRUCTION)) return streamed(SCENE_REPLY);
   if (systemText(body).startsWith(BUILDER_INSTRUCTION)) {
     if (lastUserText(body).includes('[unreadable]')) return streamed('I could not turn that into a sheet.');
     if (lastUserText(body).includes('[slow]')) return streamed(BUILDER_SHEET_JSON, 6000);

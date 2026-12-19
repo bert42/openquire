@@ -403,6 +403,33 @@ CREATE TABLE story_pictures (
   version INTEGER NOT NULL,
   position INTEGER NOT NULL DEFAULT 50 CHECK (position BETWEEN 0 AND 100));
 `,
+  `
+CREATE TABLE story_picture_drafts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL UNIQUE REFERENCES stories(id) ON DELETE CASCADE,
+  angle TEXT NOT NULL,
+  reply TEXT NOT NULL DEFAULT '', reasoning TEXT NOT NULL DEFAULT '', model TEXT, usage_json TEXT,
+  prompt TEXT,
+  error TEXT,
+  mime TEXT,
+  bytes BLOB,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+ALTER TABLE picture_settings ADD COLUMN scene_style TEXT NOT NULL DEFAULT '';
+CREATE TABLE generations_v19 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('brainstorm','draft','check','rewrite','notes','sheet','picture','plan','scene','story_picture')),
+  thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+  story_id INTEGER REFERENCES stories(id) ON DELETE CASCADE,
+  owner_id INTEGER,
+  target_id INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','streaming','done','error','aborted')),
+  request_json TEXT NOT NULL,
+  error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT,
+  CHECK ((thread_id IS NOT NULL) + (story_id IS NOT NULL) + (owner_id IS NOT NULL) = 1));
+INSERT INTO generations_v19 (id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at)
+  SELECT id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at FROM generations;
+DROP TABLE generations;
+ALTER TABLE generations_v19 RENAME TO generations;
+`,
 ];
 
 /**
