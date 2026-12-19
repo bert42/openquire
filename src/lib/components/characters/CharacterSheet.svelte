@@ -9,7 +9,8 @@
 
 	/**
 	 * The sheet: autosaving Name, Personality, Looks and Voice; tags; the fixed line and Delete (with its confirm). A saved
-	 * name reloads the page data, so the heading, the title and Delete's confirm follow a rename.
+	 * name reloads the page data, so the heading, the title and Delete's confirm follow a rename; so do saved Looks, so
+	 * the picture maker's button and prompt follow them without a reload.
 	 */
 	let { character, tags, suggestions }: { character: CharacterDetail; tags: string[]; suggestions: string[] } = $props();
 	const url = untrack(() => `/api/characters/${character.id}/autosave`);
@@ -24,7 +25,7 @@
 	<AutosaveField {url} field="name" value={character.name} label="Name" id="character-name" onsaved={() => invalidateAll()} />
 	<AutosaveField {url} field="personality" value={character.personality} label="Personality" multiline story rows={9} id="character-personality" />
 	<div class="grid gap-1">
-		<AutosaveField {url} field="looks" value={character.looks} label="Looks" multiline story rows={6} id="character-looks" />
+		<AutosaveField {url} field="looks" value={character.looks} label="Looks" multiline story rows={6} id="character-looks" onsaved={() => invalidateAll()} />
 		<p class="looks-hint muted">How they look. The writer reads it; a generated picture is made from it.</p>
 	</div>
 	<AutosaveField {url} field="voice" value={character.voice} label="Voice" id="character-voice" />

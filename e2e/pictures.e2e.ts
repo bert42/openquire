@@ -104,6 +104,17 @@ test.describe('character pictures', () => {
     await setLooks(page, 'A tall woman with grey eyes and a heavy coat.');
     await openSheet(page);
     await expect(maker(page).getByRole('button', { name: 'Generate picture' })).toBeEnabled();
+
+    // typed on the sheet itself, the button follows the saved Looks without a reload
+    const looks = page.locator('#character-looks');
+    await looks.fill('');
+    await looks.blur();
+    await expect(maker(page).getByRole('button', { name: 'Generate picture' })).toBeDisabled();
+    await expect(maker(page).locator('[data-picture-hint="looks"]')).toBeVisible();
+    await looks.fill('A tall woman with grey eyes and a heavy coat.');
+    await looks.blur();
+    await expect(maker(page).getByRole('button', { name: 'Generate picture' })).toBeEnabled();
+    await expect(maker(page).locator('[data-picture-hint="looks"]')).toHaveCount(0);
   });
 
   test('the window shows Looks and the style; a slow run becomes a candidate; Keep stores it shrunk like an upload', async ({ page }) => {
