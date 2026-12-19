@@ -79,8 +79,8 @@ export type NewCharacterScope = 'draft' | 'again' | 'create' | 'discard' | 'stop
 /** A character's sheet (/characters/[id]): the expansion's actions and the picture. */
 export type CharacterScope = 'expand' | 'applyExpansion' | 'discardExpansion' | 'stopExpansion' | 'picture';
 
-/** A story's settings page (/stories/[id]/settings): the story picture's make, stop and discard. */
-export type StorySettingsScope = 'picture';
+/** A story's settings page (/stories/[id]/settings): the story picture's make, stop and discard, and Delete story. */
+export type StorySettingsScope = 'picture' | 'delete';
 
 /**
  * A connection card's edit form on the Connections tab.

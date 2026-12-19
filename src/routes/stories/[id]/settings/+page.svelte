@@ -1,18 +1,24 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { enhance } from '$app/forms';
 	import { invalidate } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
 	import * as Card from '#lib/components/ui/card/index';
 	import { Badge } from '#lib/components/ui/badge/index';
 	import { Button } from '#lib/components/ui/button/index';
+	import ActionButton from '#lib/components/ActionButton.svelte';
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
+	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import Callout from '#lib/components/Callout.svelte';
 	import StoryRail from '#lib/components/stories/StoryRail.svelte';
 	import StoryPictureMaker from '#lib/components/stories/StoryPictureMaker.svelte';
 	import { refusalIn, type StorySettingsScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
-	/** Story settings: the story picture, title, export header, generate and brainstorm instructions. Every field saves as you type. */
+	/**
+	 * Story settings: the story picture, title, export header, generate and brainstorm instructions (every field saves
+	 * as you type) and, last, Delete story, which asks first and deletes for good.
+	 */
 	let { data, form }: PageProps = $props();
 
 	const url = $derived(`/api/stories/${data.story.id}/autosave`);
@@ -32,6 +38,8 @@
 
 	const TEMPLATE_LABEL = 'Sent when you press Generate. {n} is the chapter number, {guide} is your guide.';
 	const USER_NAME_LABEL = "Your name (what {{user}} stands for in prompts; {{char}} is the character's name)";
+	/** How many chapters go with the story, in words; empty when the card could not be read. */
+	const chapterWords = $derived(data.card ? (data.card.chapters === 1 ? ' and its 1 chapter' : ` and its ${data.card.chapters} chapters`) : '');
 	const NO_GUIDE = "This instruction has no {guide} placeholder — your guide won't be sent";
 
 	/**
@@ -94,7 +102,37 @@
 						</div>
 					</Card.Content>
 				</Card.Root>
+				<Card.Root size="sm" class="danger" data-block="delete-story">
+					<Card.Header>
+						<Card.Title>Delete story</Card.Title>
+					</Card.Header>
+					<Card.Content class="grid gap-3">
+						<p class="muted">
+							Deletes this story for good: its chapters and their revisions, notes, plan, drafts and picture. The characters stay in your library. This cannot be undone; export the story first if you want a copy.
+						</p>
+						<ErrorSlot error={refusalIn<StorySettingsScope>(form, 'delete')?.error ?? null} />
+						<form method="post" action="?/deleteStory" use:enhance>
+							<ActionButton
+								label="Delete story"
+								busyLabel="Deleting…"
+								variant="destructive"
+								size="sm"
+								confirm={`Delete "${data.story.title}"${chapterWords} for good? This cannot be undone.`}
+								confirmLabel="Delete story"
+							/>
+						</form>
+					</Card.Content>
+				</Card.Root>
 			{/key}
 		</section>
 	{/snippet}
 </Shell>
+
+<style>
+	.story-settings :global(.danger) {
+		border-color: color-mix(in srgb, var(--destructive) 45%, var(--border));
+	}
+	.story-settings :global(.danger [data-slot='card-title']) {
+		color: var(--destructive);
+	}
+</style>

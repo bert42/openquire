@@ -615,6 +615,24 @@ export function saveChapter(db: Database, ownerId: number, chapterId: number, bo
 }
 
 /**
+ * Deletes a story for good: its chapters and their revisions, notes, plan, drafts, checks, picture and its own model
+ * settings all go with it. The characters stay in the library. Refused while the model is working on the story.
+ * @param db open database
+ * @param ownerId owning user
+ * @param storyId story id
+ * @throws UserError 404 when the story is not the user's; 409 while a run of this story is pending or streaming
+ */
+export function deleteStory(db: Database, ownerId: number, storyId: number): void {
+  const story = stories.get(db, ownerId, storyId);
+  if (!story) throw new UserError('Story not found', 404);
+  const live = db
+    .query("SELECT 1 FROM generations g LEFT JOIN threads t ON t.id = g.thread_id WHERE g.status IN ('pending','streaming') AND (g.story_id = ? OR t.story_id = ?) LIMIT 1")
+    .get(story.id, story.id);
+  if (live) throw new UserError('The model is still working on this story. Stop it or wait until it is done, then delete the story.', 409);
+  db.query('DELETE FROM stories WHERE id = ? AND owner_id = ?').run(story.id, ownerId);
+}
+
+/**
  * Moves a chapter to the trash, discarding its open rework first (stopping any run in it). Does nothing for a missing
  * or already deleted chapter.
  * @param db open database
