@@ -16,6 +16,8 @@ import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
 import { ask, generate } from '../src/lib/server/workbench/actions';
 import { estimateTokens } from '../src/lib/server/workbench/context';
+import { drafts } from '../src/lib/server/workbench/drafts';
+import { findings, latestCheck, startCheck } from '../src/lib/server/review/checks';
 import { abortGeneration, getGeneration, startGeneration, subscribe } from '../src/lib/server/workbench/generations';
 import { contextFor, rewriteContextFor, threads } from '../src/lib/server/workbench/threads';
 import { testDb } from './helpers/db';
@@ -41,13 +43,21 @@ const PURPOSES: Purpose[] = ['brainstorm', 'chapter', 'other'];
 
 const chunk = (delta: object, finish?: string) => ({ choices: [{ delta, ...(finish ? { finish_reason: finish } : {}) }] });
 /** What the stand-in answers: text with usage, a 500, reasoning only, or text and then nothing more for a long time. */
-type Mode = 'text' | 'fail' | 'leak' | 'reasoning' | 'hang';
+type Mode = 'text' | 'fail' | 'leak' | 'reasoning' | 'hang' | 'findings' | 'cut';
 const REPLIES: Record<Mode, MockReply> = {
   text: { stream: [chunk({ content: 'An idea.' }, 'stop'), { choices: [], usage: { prompt_tokens: 120, completion_tokens: 30 } }, '[DONE]'] },
   fail: { status: 500, json: { error: { message: 'boom' } } },
   leak: { status: 500, json: { error: { message: 'gateway gw-7 model m-x key sk-secret-detail' } } },
   reasoning: { stream: [chunk({ reasoning: 'thinking' }), chunk({}, 'stop'), '[DONE]'] },
   hang: { stream: [chunk({ content: 'Some text' }), { delayMs: 15_000 }, '[DONE]'] },
+  findings: {
+    stream: [
+      chunk({ content: JSON.stringify({ findings: [{ paragraph: 1, quote: 'two lamps', category: 'count', title: 'One lamp', explanation: 'Chapter one says one.', patch: 'one lamp' }] }) }, 'stop'),
+      { choices: [], usage: { prompt_tokens: 300, completion_tokens: 60 } },
+      '[DONE]',
+    ],
+  },
+  cut: { stream: [chunk({ content: '{"findings": [{"paragraph": 1, "quo' }, 'length'), { choices: [], usage: { prompt_tokens: 300, completion_tokens: 2000 } }, '[DONE]'] },
 };
 
 /** Starts the stand-in provider; its mode can change between calls. */
@@ -60,7 +70,7 @@ function standIn() {
 
 /** The trial config pointing at a base URL. */
 function config(baseUrl: string, inputTokens = 8000): TrialConfig {
-  return { baseUrl, apiKey: KEY, model: 'tiny', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, inputTokens, dailyTokens: 2_000_000 };
+  return { baseUrl, apiKey: KEY, model: 'tiny', editorModel: 'tiny-editor', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, checkTokens: 2000, inputTokens, dailyTokens: 2_000_000 };
 }
 
 /** A user database with a story, and (unless local) the trial policy of Ann attached. */
@@ -194,7 +204,7 @@ test('a writer with its own connection and model never uses the trial', async ()
   const r = ask(db, {}, threadId, 'What next?');
   await ended(db, r.generationId);
   expect(s.chats()[0]!.headers.authorization).toBe('Bearer sk-own');
-  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   expect(attempts(adb, 'brainstorm')).toBe(0);
 });
 
@@ -220,7 +230,7 @@ test('ask and generate on the trial end to end: one of each, then the used sente
 
   const g = generate(db, {}, threadId, 'She leaves.');
   expect(await ended(db, g.generationId)).toBe('done');
-  expect(state(adb)).toEqual({ brainstorm: 'used', chapter: 'used' });
+  expect(state(adb)).toEqual({ brainstorm: 'used', chapter: 'used', check: 'left' });
   expect(s.chats()[1]!.body.max_tokens).toBe(2500);
   const drafts = count(db, 'drafts');
   const e2 = refusal(() => generate(db, {}, threadId, 'Again.')) as UserError;
@@ -257,7 +267,7 @@ test('the trial is not spent on a story with nothing in it: Ask and Generate are
   expect(count(db, 'generations')).toBe(0);
   expect(attempts(adb, 'brainstorm')).toBe(0);
   expect(attempts(adb, 'chapter')).toBe(0);
-  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   expect(s.chats()).toHaveLength(0);
   // the question stays in the box
   expect(threads.get(db, empty.threadId)!.question).toBe('get ideas based on the title and character');
@@ -504,4 +514,129 @@ test('a story override without a connection uses the trial while the global writ
   writerSettings.update(db, writerSettings.global(db).id, { connection_id: id, model: 'm' });
   connections.remove(db, id);
   expect(resolveModel('writer', db, storyId, {}, 'chapter').trial?.kind).toBe('chapter');
+});
+
+// --- the free editor check ------------------------------------------------------------------------------------------
+
+const DRAFT_TEXT = 'Mara climbed the stairs with two lamps.\n\nThe fog drew back.';
+
+/** A draft holding DRAFT_TEXT (or the given text) in the story's active thread. */
+function draftIn(db: Database, threadId: number, text = DRAFT_TEXT): number {
+  const draft = drafts.create(db, threadId, 'g');
+  db.query('UPDATE drafts SET generated_text = ? WHERE id = ?').run(text, draft.id);
+  return draft.id;
+}
+
+/** Saves a connection and points the editor at it with a model. */
+function ownEditor(db: Database, baseUrl: string) {
+  const id = connections.save(db, { name: 'Mine', baseUrl, apiKey: 'sk-own' });
+  editorSettings.update(db, editorSettings.global(db).id, { connection_id: id, model: 'own-editor' });
+  return id;
+}
+
+test('resolveModel: the editor check runs on the trial with the editor model, the check cap and the editor temperature', () => {
+  const { db, adb, storyId } = setup();
+  const r = resolveModel('editor', db, storyId, {}, 'check');
+  expect(r.conn.name).toBe('Free trial');
+  expect(r.settings.model).toBe('tiny-editor');
+  expect(r.settings.max_tokens).toBe(2000);
+  expect(r.settings.reasoning_effort).toBe('off');
+  expect(r.settings.temperature).toBe(editorSettings.global(db).temperature);
+  expect(r.trial?.kind).toBe('check');
+  expect(attempts(adb, 'check')).toBe(0);
+});
+
+test('resolveModel: the editor is on the trial only for a check, and the writer never for one', () => {
+  const { db, storyId } = setup();
+  for (const purpose of ['brainstorm', 'chapter', 'other'] as Purpose[]) {
+    const e = refusal(() => resolveModel('editor', db, storyId, {}, purpose)) as UserError;
+    expect(e.message).toBe(NEEDS_KEY);
+    expect(e.extra?.link).toEqual(LINK);
+  }
+  expect(refusal(() => resolveModel('writer', db, storyId, {}, 'check')).message).toBe(NEEDS_KEY);
+});
+
+test('resolveModel: a used check with no connection is refused with its sentence; with a connection row it is not configured', () => {
+  const { db, adb, storyId } = setup();
+  const key = trialFingerprint(EMAIL);
+  const policy = trialPolicyFor(adb, config('http://127.0.0.1:9/v1'), EMAIL);
+  policy.finish('check', policy.begin('check', 10), { text: true, tokens: 5 });
+  expect(trialState(adb, key).check).toBe('used');
+  const e = refusal(() => resolveModel('editor', db, storyId, {}, 'check')) as UserError;
+  expect(e.message).toBe('That was the free editor check. Add your own key to check more.');
+  expect(e.status).toBe(409);
+  expect(e.extra?.link).toEqual(LINK);
+  connections.save(db, { name: 'Mine', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'sk-own' });
+  expect(refusal(() => resolveModel('editor', db, storyId, {}, 'check'))).toBeInstanceOf(NotConfiguredError);
+});
+
+test('an editor with its own connection never uses the trial, not even through a story override without one', async () => {
+  const s = standIn();
+  s.mode = 'findings';
+  const { db, adb, storyId, threadId } = setup({ baseUrl: s.url });
+  ownEditor(db, s.url);
+  const r = resolveModel('editor', db, storyId, {}, 'check');
+  expect(r.trial).toBeNull();
+  expect(r.conn.name).toBe('Mine');
+  editorSettings.setOverride(db, storyId, true);
+  editorSettings.update(db, editorSettings.override(db, storyId)!.id, { connection_id: null });
+  expect(refusal(() => resolveModel('editor', db, storyId, {}, 'check'))).toBeInstanceOf(NotConfiguredError);
+  editorSettings.setOverride(db, storyId, false);
+  const { generationId } = startCheck(db, {}, draftIn(db, threadId));
+  expect(await ended(db, generationId)).toBe('done');
+  expect(s.chats()[0]!.headers.authorization).toBe('Bearer sk-own');
+  expect(state(adb).check).toBe('left');
+  expect(attempts(adb, 'check')).toBe(0);
+});
+
+test('a check on the trial end to end: wrapped, capped, read into findings, then refused with the used sentence', async () => {
+  const s = standIn();
+  s.mode = 'findings';
+  const { db, adb, threadId } = setup({ baseUrl: s.url });
+  const draftId = draftIn(db, threadId);
+  const r = startCheck(db, {}, draftId);
+  expect(await ended(db, r.generationId)).toBe('done');
+  const sent = s.chats()[0]!;
+  expect(sent.headers.authorization).toBe(`Bearer ${KEY}`);
+  expect(sent.body.model).toBe('tiny-editor');
+  expect(sent.body.max_tokens).toBe(2000);
+  const msgs = sent.body.messages as { role: string; content: string }[];
+  expect(msgs[0]!.role).toBe('system');
+  expect(msgs[0]!.content.startsWith(TRIAL_WRAPPING + '\n\n')).toBe(true);
+  expect(msgs.some((m) => m.content.includes(TRIAL_LENGTH_LINE))).toBe(false);
+  expect(latestCheck(db, draftId)!.outcome).toBe('ok');
+  expect(findings.list(db, draftId).map((f) => f.title)).toEqual(['One lamp']);
+  expect(state(adb)).toEqual({ brainstorm: 'left', chapter: 'left', check: 'used' });
+  expect(trialToday(adb).tokens).toBe(360);
+  const rows = db.query('SELECT request_json FROM generations').all() as { request_json: string }[];
+  expect(rows.some((row) => row.request_json.includes(KEY))).toBe(false);
+
+  const checks = count(db, 'checks');
+  const e = refusal(() => startCheck(db, {}, draftId)) as UserError;
+  expect(e.message).toBe('That was the free editor check. Add your own key to check more.');
+  expect(e.status).toBe(409);
+  expect(e.extra?.link).toEqual(LINK);
+  expect(count(db, 'checks')).toBe(checks);
+  expect(s.chats()).toHaveLength(1);
+});
+
+test('a trial check cut at its cap is recorded as cut, and the check is used', async () => {
+  const s = standIn();
+  s.mode = 'cut';
+  const { db, adb, threadId } = setup({ baseUrl: s.url });
+  const draftId = draftIn(db, threadId);
+  expect(await ended(db, startCheck(db, {}, draftId).generationId)).toBe('done');
+  expect(latestCheck(db, draftId)!.outcome).toBe('cut');
+  expect(state(adb).check).toBe('used');
+});
+
+test('a draft too long for the trial check is refused before any call, and nothing is counted', () => {
+  const { db, adb, threadId } = setup({ inputTokens: 200 });
+  const draftId = draftIn(db, threadId, 'The keeper counted the gulls again. '.repeat(60));
+  const checks = count(db, 'checks');
+  const e = refusal(() => startCheck(db, {}, draftId)) as UserError;
+  expect(e.message).toBe('This story is too long for the free trial. Add your own key to go on.');
+  expect(e.status).toBe(413);
+  expect(count(db, 'checks')).toBe(checks);
+  expect(attempts(adb, 'check')).toBe(0);
 });

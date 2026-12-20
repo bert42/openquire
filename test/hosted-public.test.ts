@@ -88,7 +88,7 @@ test('checkLegal: the bundled texts pass; a missing text or an unfilled placehol
 test('the line under Try it depends on whether a trial is configured', () => {
   expect(tryLine(true)).toBe(TRIAL_LINE);
   expect(tryLine(false)).toBe(NO_TRIAL_LINE);
-  expect(TRIAL_LINE).toBe('One brainstorm answer and one short chapter are free. After that, bring your own API key (OpenRouter, OpenAI or any compatible provider).');
+  expect(TRIAL_LINE).toBe('One brainstorm answer, one short chapter and one editor check are free. After that, bring your own API key (OpenRouter, OpenAI or any compatible provider).');
   expect(NO_TRIAL_LINE).toBe('Bring your own API key (OpenRouter, OpenAI or any compatible provider).');
 });
 

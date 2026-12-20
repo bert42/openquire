@@ -62,7 +62,7 @@ test('trialFingerprint is one per person, starts with sha256: and does not hold 
   expect(f).toMatch(/^sha256:[0-9a-f]{64}$/);
   for (const part of ['a.b', '@', 'gmail']) expect(f).not.toContain(part);
   const adb = openAccounts(':memory:');
-  const trial = { baseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm', reasoningEffort: 'off' as const, brainstormTokens: 1, chapterTokens: 1, inputTokens: 1, dailyTokens: 1_000_000 };
+  const trial = { baseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'm', editorModel: 'm', reasoningEffort: 'off' as const, brainstormTokens: 1, chapterTokens: 1, checkTokens: 1, inputTokens: 1, dailyTokens: 1_000_000 };
   trialPolicyFor(adb, trial, 'a.b+x@gmail.com').begin('brainstorm', 10);
   expect(adb.query('SELECT trial_key FROM trial_use').all()).toEqual([{ trial_key: f }]);
 });
