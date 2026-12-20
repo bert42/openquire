@@ -434,6 +434,48 @@ ALTER TABLE generations_v19 RENAME TO generations;
   // the new default, which asks for the title alone; an instruction the author changed is left as it is
   `UPDATE stories SET generate_template = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# <title>": the title only, without a chapter number.' || char(10) || '' || char(10) || 'GUIDE:' || char(10) || '{guide}'
   WHERE generate_template = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# Chapter {n} · <title>".' || char(10) || '' || char(10) || 'GUIDE:' || char(10) || '{guide}';`,
+  // 21: the editor's cast suggestions: the `cast` generation kind (generations rebuilt as in 19, ids still never reused),
+  // a run per ask, its suggestions, and a snapshot of one character's four texts before a run's first apply to her
+  `
+CREATE TABLE generations_v21 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('brainstorm','draft','check','rewrite','notes','sheet','picture','plan','scene','story_picture','cast')),
+  thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+  story_id INTEGER REFERENCES stories(id) ON DELETE CASCADE,
+  owner_id INTEGER,
+  target_id INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','streaming','done','error','aborted')),
+  request_json TEXT NOT NULL,
+  error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT,
+  CHECK ((thread_id IS NOT NULL) + (story_id IS NOT NULL) + (owner_id IS NOT NULL) = 1));
+INSERT INTO generations_v21 (id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at)
+  SELECT id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at FROM generations;
+DROP TABLE generations;
+ALTER TABLE generations_v21 RENAME TO generations;
+CREATE TABLE cast_snapshots (
+  id INTEGER PRIMARY KEY, story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  personality TEXT NOT NULL, looks TEXT NOT NULL, voice TEXT NOT NULL, layer TEXT NOT NULL,
+  reason TEXT NOT NULL CHECK (reason IN ('suggestions','restore')),
+  texts_after TEXT,                                                       -- JSON of her four texts as the latest apply (or the restore) left them
+  drifted INTEGER NOT NULL DEFAULT 0,                                     -- 1 once a later apply found her texts changed since texts_after
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE cast_runs (
+  id INTEGER PRIMARY KEY, story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('chapter','distill')), chapter_id INTEGER REFERENCES chapters(id) ON DELETE SET NULL,
+  read_to INTEGER NOT NULL,                                               -- the highest chapter number this run read
+  reply TEXT NOT NULL DEFAULT '', reasoning TEXT NOT NULL DEFAULT '', model TEXT, usage_json TEXT,
+  outcome TEXT CHECK (outcome IN ('ok','unreadable','cut')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE TABLE cast_suggestions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL REFERENCES cast_runs(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL, character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  field TEXT NOT NULL CHECK (field IN ('personality','looks','voice','story')),
+  op TEXT NOT NULL CHECK (op IN ('add','replace','remove')),
+  old_text TEXT NOT NULL DEFAULT '', new_text TEXT NOT NULL DEFAULT '', reason TEXT NOT NULL DEFAULT '',
+  chapter INTEGER,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','skipped','applied')),
+  snapshot_id INTEGER REFERENCES cast_snapshots(id) ON DELETE SET NULL);       -- her texts before this run's first apply to her
+`,
 ];
 
 /**

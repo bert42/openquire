@@ -13,7 +13,7 @@ export type RefusalLink = { href: string; label: string };
 
 /**
  * A code the page acts on: 'chapter-changed' (saving a rework would overwrite a newer chapter text, so the page offers
- * to overwrite) or 'pending' (a notes run would replace undecided suggestions, so the page asks to start again).
+ * to overwrite) or 'pending' (a notes or cast run would replace undecided suggestions, so the page asks to start again).
  */
 export type RefusalCode = 'chapter-changed' | 'pending';
 
@@ -64,8 +64,11 @@ export type PlanScope = 'plan' | 'ask';
 /** A chapter's page (/chapters/[id]): the Rework button and the rework callout. */
 export type ChapterScope = 'rework';
 
-/** The cast (/stories/[id]/cast): the picker, a member's panel and the story's point of view. */
-export type CastScope = 'picker' | 'member' | 'pov';
+/**
+ * The cast (/stories/[id]/cast): the picker, a member's panel, the story's point of view, and the "From the chapters"
+ * block's run buttons, its cards as a whole, its history and each card (suggestionScope, as on the notes screen).
+ */
+export type CastScope = 'picker' | 'member' | 'pov' | 'run' | 'cards' | 'history' | ReturnType<typeof suggestionScope>;
 
 /** The import (/stories/[id]/import): the pasted-text card, the chat card and the review table. */
 export type ImportScope = 'text' | 'chat' | 'commit';

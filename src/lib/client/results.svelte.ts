@@ -31,9 +31,15 @@ export function showNotice(data: unknown): void {
   toast(notice);
 }
 
+/** The event a form hears when submitting's before cancelled its post (ActionButton then stops waiting). */
+export const SUBMIT_CANCELLED = 'openquire:submit-cancelled';
+
 /** What happens around one form post; see submitting. */
 export type SubmitOptions = {
-  /** Before the post (save a box first, say); answering false cancels it. */
+  /**
+   * Before the post (save a box first, say); answering false cancels it, and the form hears SUBMIT_CANCELLED so the
+   * button that sent it stops waiting.
+   */
   before?: (input: Parameters<SubmitFunction>[0]) => unknown;
   /** Reset the form after a success (SvelteKit's default); off unless asked, so typed values stay. */
   reset?: boolean;
@@ -55,7 +61,10 @@ export type SubmitOptions = {
 export function submitting(options: SubmitOptions & { refusals?: { note(result: ActionResult): void } } = {}): SubmitFunction {
   const { before, reset = false, stay = false, follow, onResult, after, refusals } = options;
   return async (input) => {
-    if (before && (await before(input)) === false) return input.cancel();
+    if (before && (await before(input)) === false) {
+      input.formElement.dispatchEvent(new CustomEvent(SUBMIT_CANCELLED));
+      return input.cancel();
+    }
     return async ({ result, update }) => {
       refusals?.note(result);
       const id = result.type === 'success' ? result.data?.generationId : undefined;

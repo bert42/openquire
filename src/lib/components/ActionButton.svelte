@@ -9,7 +9,7 @@
 	import { page } from '$app/state';
 	import { Button, type ButtonSize, type ButtonVariant } from '#lib/components/ui/button/index';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
-	import { showNotice } from '#lib/client/results.svelte';
+	import { showNotice, SUBMIT_CANCELLED } from '#lib/client/results.svelte';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { announceModelCall, MODEL_CALL_TEXT } from '#lib/client/model-calls.svelte';
 
@@ -20,7 +20,8 @@
 	 * A button whose action shows on the button itself: disabled with a spinner and busyLabel while it runs, then a
 	 * green ✓ or red flash for FLASH_MS.
 	 * Without onclick it submits its form (to formaction when given): it is busy from the submit until the form's
-	 * result is applied (page.form changes, as the default use:enhance does) or the page navigates; ok when the page
+	 * result is applied (page.form changes, as the default use:enhance does), the page navigates, or the post is
+	 * cancelled before it goes out (SUBMIT_CANCELLED, a red flash); ok when the page
 	 * status is below 400, and a success's `notice` is shown (once: the page may show the same notice). With onclick it is busy until the promise settles: 'ok'
 	 * flashes green, 'fail' or a throw red, nothing no flash. busy keeps it busy from outside (a live stream); disabled turns it off (nothing to do).
 	 * quiet names form results that end the busy state without a flash (a refusal the page asks about instead).
@@ -141,8 +142,16 @@
 		const onSubmit = (e: SubmitEvent) => {
 			if ((e.submitter ?? defaultSubmitter(form)) === ref) start();
 		};
+		// the post was cancelled before it went out (a box it needed could not be saved): no result will come
+		const onCancelled = () => {
+			if (working) finish('fail');
+		};
 		form.addEventListener('submit', onSubmit);
-		return () => form.removeEventListener('submit', onSubmit);
+		form.addEventListener(SUBMIT_CANCELLED, onCancelled);
+		return () => {
+			form.removeEventListener('submit', onSubmit);
+			form.removeEventListener(SUBMIT_CANCELLED, onCancelled);
+		};
 	});
 
 	// The form's result was applied: page.form is a new object (success or failure). SvelteKit clears page.form when

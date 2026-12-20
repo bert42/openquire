@@ -37,7 +37,7 @@ test('migration keeps the stored generate request byte for byte except ## Charac
   stops.push(m.stop);
   const db = buildV8Db(m.url);
   migrate(db);
-  expect(version(db)).toBe(20);
+  expect(version(db)).toBe(21);
   const request = contextFor(db, 1, { kind: 'generate', guide: 'G', template: 'Write {n}.\n\nGUIDE:\n{guide}' }, {});
   const generationId = startGeneration(db, {
     scope: { threadId: 1 },

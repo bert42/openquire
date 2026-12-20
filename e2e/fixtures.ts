@@ -172,6 +172,46 @@ export const NOTES_REPLY = [
   { op: 'add', section: 'SOUNDS', old: '', new: '- the gulls cry over the water', reason: 'The gulls are new.' },
 ];
 
+/** Title of the cast suggestions story (e2e/seed.ts addCastStory): Mara Quill (shared with two other stories) and Ivo Brand. */
+export const CAST_STORY_TITLE = 'The Bell Rope';
+
+/** The cast story's chapters, in position order. */
+export const CAST_CHAPTERS = [
+  '# Chapter One · The Bell\n\nIvo shouted up the tower stair, loud as ever, and Mara rang the bell to drown him out.',
+  '# Chapter Two · The Rope\n\nThe bell rope ran through her hands in the gale and burnt her palm. Afterwards Ivo spoke only in whispers.',
+];
+
+/**
+ * The cast story's members' four texts (story is "In this story"); Mara's holds {{char}}, which the cast is shown with
+ * filled ("Mara Quill", the first member). Tests that change them put these back.
+ */
+export const CAST_TEXTS = {
+  mara: { personality: 'Calm and exact; she counts everything twice.', looks: 'Tall, with grey eyes.', voice: 'Low and slow.', story: '{{char}} keeps the bell rope dry.' },
+  ivo: { personality: 'Restless and quick to laugh.', looks: 'Short and broad.', voice: 'Loud. Quick.', story: '' },
+};
+
+/**
+ * What the mock editor proposes for the cast story, in reply order: Mara's Looks (add), her In this story (a replace
+ * quoting the filled name, under another case and spacing of her name), her Voice (replace); Ivo's Voice (remove) and
+ * his Personality (a replace whose passage is not there); and one for someone not in the cast (dropped).
+ */
+export const CAST_REPLY = [
+  { character: 'Mara Quill', field: 'looks', op: 'add', new: 'A rope burn across her right palm.', reason: 'The bell rope burnt her hand in the gale.', chapter: 2 },
+  {
+    character: '  mara   QUILL ',
+    field: 'story',
+    op: 'replace',
+    old: 'Mara Quill keeps the bell rope dry.',
+    new: 'Mara Quill keeps the bell rope dry and rings the bell alone.',
+    reason: 'Ivo no longer helps with the bell.',
+    chapter: 2,
+  },
+  { character: 'Mara Quill', field: 'voice', op: 'replace', old: 'Low and slow.', new: 'Low and slow, hoarse since the gale.', reason: 'She shouted into the gale.', chapter: 2 },
+  { character: 'Ivo Brand', field: 'voice', op: 'remove', old: 'Loud.', reason: 'He speaks only in whispers now.', chapter: 2 },
+  { character: 'Ivo Brand', field: 'personality', op: 'replace', old: 'Reckless and loud.', new: 'Careful.', reason: 'The gale frightened him.', chapter: 1 },
+  { character: 'The Keeper', field: 'personality', op: 'add', new: 'Gone.', reason: 'Not in the cast.', chapter: 1 },
+];
+
 /** A valid 1×1 PNG the mock images endpoint answers with, so the browser can render a candidate. */
 export const PORTRAIT_PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

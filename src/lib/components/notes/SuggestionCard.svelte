@@ -1,18 +1,51 @@
+<script lang="ts" module>
+	import type { SuggestionView } from '#lib/server/data';
+
+	/** What a card needs of a suggestion: the notes' SuggestionView, or a cast suggestion with its new text as next. */
+	export type CardSuggestion = Pick<SuggestionView, 'id' | 'op' | 'old' | 'next' | 'reason' | 'state' | 'applicable'> & {
+		/** Its number on the screen, shown as a badge when given. */
+		n?: number;
+	};
+</script>
+
 <script lang="ts">
-	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { untrack, type Snippet } from 'svelte';
+	import { enhance, type ActionResult } from '$app/forms';
 	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import { autogrow } from '#lib/client/autogrow';
-	import type { SuggestionView } from '#lib/server/data';
 	import type { RefusalView } from '#lib/results/scopes';
 
 	type Props = {
-		suggestion: SuggestionView;
+		suggestion: CardSuggestion;
 		/** Where an add goes ("under X", "new section X", "at the end"), read by the server from the notes now. */
 		where?: string;
+		/** Where the change lands, shown in the head for every op (the cast's "Looks · every story"). */
+		place?: string;
+		/** What a pending card that cannot be applied says. */
+		goneText?: string;
+		/** A card that cannot be applied shows the new text under goneText, selectable (to copy by hand). */
+		showNextWhenGone?: boolean;
+		/** A card that cannot be applied still offers Apply (the server says why it refuses); off: only Skip. */
+		applyWhenGone?: boolean;
+		/** Edit is offered (the page's apply action takes an edited text). */
+		editable?: boolean;
+		/** The page's actions for Apply and Skip. */
+		applyAction?: string;
+		skipAction?: string;
+		/** More lines under a pending card's reason (the cast's chapter and the other stories it reaches). */
+		details?: Snippet;
+		/**
+		 * Awaited before an Apply goes out (the page saves typing the apply must work on); false cancels the Apply and the
+		 * card shows blockedText.
+		 */
+		beforeApply?: () => Promise<boolean>;
+		/** What the card says when beforeApply cancelled an Apply. */
+		blockedText?: string;
+		/** Called after an Apply's result was applied (the page re-read), whatever it was; not after a cancelled one. */
+		afterApply?: (result: ActionResult) => void;
 		/** The refusal of this card's last action. */
 		refusal?: RefusalView | null;
 		/** The run is still live, or the page is re-reading it. */
@@ -24,14 +57,33 @@
 	};
 
 	/**
-	 * One suggestion on the notes: its number, what it does and where, its reason and the change as a diff (old line
-	 * struck, new line inserted), with Apply and Skip. Edit opens a one-line growing field; Apply sends the edited line.
-	 * A line the notes no longer hold says so and offers only Skip, with the new text shown selectable. An applied one is
-	 * collapsed with a ✓; a skipped one collapsed as skipped.
+	 * One suggestion on the notes (or, with place, goneText and the cast's actions, on a cast member's text): its number,
+	 * what it does and where, its reason and the change as a diff (old line struck, new line inserted), with Apply and
+	 * Skip. Edit opens a one-line growing field; Apply sends the edited line. A line the text no longer holds says so
+	 * (goneText), with the new text shown selectable unless showNextWhenGone is off, and offers Apply only with
+	 * applyWhenGone. An applied or skipped one is collapsed, its state said once in the fold's summary.
 	 */
-	let { suggestion, where = '', refusal = null, disabled = false, onresult, editingInitially = false }: Props = $props();
+	let {
+		suggestion,
+		where = '',
+		place = '',
+		goneText = 'This line is no longer in the notes.',
+		showNextWhenGone = true,
+		applyWhenGone = true,
+		editable = true,
+		applyAction = '?/apply',
+		skipAction = '?/skip',
+		details,
+		beforeApply,
+		blockedText = 'Nothing was applied.',
+		afterApply,
+		refusal = null,
+		disabled = false,
+		onresult,
+		editingInitially = false,
+	}: Props = $props();
 
-	const OP_LABEL: Record<SuggestionView['op'], string> = { add: 'Add', replace: 'Replace', remove: 'Remove' };
+	const OP_LABEL: Record<CardSuggestion['op'], string> = { add: 'Add', replace: 'Replace', remove: 'Remove' };
 
 	const pending = $derived(suggestion.state === 'pending');
 	const applied = $derived(suggestion.state === 'applied');
@@ -49,8 +101,22 @@
 		box?.setSelectionRange(draft.length, draft.length);
 	}
 
-	/** An Apply or Skip form: the result is noted and the page re-read. */
-	const formSubmit = submitting({ onResult: () => onresult?.() });
+	/** beforeApply refused the last Apply: the card says blockedText until the next one. */
+	let blocked = $state(false);
+
+	/** An Apply form: beforeApply is awaited first (false cancels); the result is noted and the page re-read. */
+	const applySubmit = submitting({
+		before: async () => {
+			blocked = false;
+			const ok = (await beforeApply?.()) !== false;
+			blocked = !ok;
+			return ok;
+		},
+		onResult: () => onresult?.(),
+		after: (result) => afterApply?.(result),
+	});
+	/** A Skip form: the result is noted and the page re-read. */
+	const skipSubmit = submitting({ onResult: () => onresult?.() });
 </script>
 
 <article
@@ -62,10 +128,9 @@
 	inert={disabled || undefined}
 >
 	<header class="sc-head">
-		<span class="sc-badge" aria-label="Suggestion {suggestion.n}">{suggestion.n}</span>
+		{#if suggestion.n !== undefined}<span class="sc-badge" aria-label="Suggestion {suggestion.n}">{suggestion.n}</span>{/if}
+		{#if place}<span class="sc-place">{place}</span>{/if}
 		<span class="sc-op">{OP_LABEL[suggestion.op]}{#if suggestion.op === 'add' && where}{' '}<span class="sc-where">{where}</span>{/if}</span>
-		{#if applied}<span class="sc-done" title="Applied">✓ applied</span>{/if}
-		{#if skipped}<span class="sc-skipped">skipped</span>{/if}
 	</header>
 
 	{#if pending}
@@ -80,9 +145,10 @@
 			</div>
 		{/if}
 		{#if suggestion.reason}<p class="sc-reason">{suggestion.reason}</p>{/if}
+		{@render details?.()}
 
 		{#if editing}
-			<form method="post" action="?/apply" use:enhance={formSubmit} class="sc-edit">
+			<form method="post" action={applyAction} use:enhance={applySubmit} class="sc-edit">
 				<input type="hidden" name="suggestion" value={suggestion.id} />
 				<textarea bind:this={box} bind:value={draft} name="text" rows="1" class="story-text" use:autogrow aria-label="The new line"></textarea>
 				<div class="sc-actions">
@@ -92,18 +158,20 @@
 			</form>
 		{:else}
 			{#if !suggestion.applicable}
-				<p class="sc-gone">This line is no longer in the notes.</p>
-				{#if suggestion.next}<p class="sc-next story-text">{suggestion.next}</p>{/if}
+				<p class="sc-gone">{goneText}</p>
+				{#if showNextWhenGone && suggestion.next}<p class="sc-next story-text">{suggestion.next}</p>{/if}
 			{/if}
 			<div class="sc-actions">
-				<form method="post" action="?/apply" use:enhance={formSubmit} class="contents">
-					<input type="hidden" name="suggestion" value={suggestion.id} />
-					<ActionButton label="Apply" busyLabel="Applying…" size="sm" />
-				</form>
-				{#if suggestion.applicable && suggestion.op !== 'remove'}
+				{#if suggestion.applicable || applyWhenGone}
+					<form method="post" action={applyAction} use:enhance={applySubmit} class="contents">
+						<input type="hidden" name="suggestion" value={suggestion.id} />
+						<ActionButton label="Apply" busyLabel="Applying…" size="sm" />
+					</form>
+				{/if}
+				{#if editable && suggestion.applicable && suggestion.op !== 'remove'}
 					<Button variant="outline" size="sm" onclick={() => void edit()}>Edit</Button>
 				{/if}
-				<form method="post" action="?/skip" use:enhance={formSubmit} class="contents">
+				<form method="post" action={skipAction} use:enhance={skipSubmit} class="contents">
 					<input type="hidden" name="suggestion" value={suggestion.id} />
 					<ActionButton label="Skip" busyLabel="Skipping…" variant="ghost" size="sm" />
 				</form>
@@ -120,7 +188,7 @@
 		</details>
 	{/if}
 
-	<ErrorSlot error={refusal?.error} link={refusal?.link} />
+	<ErrorSlot error={blocked ? blockedText : refusal?.error} link={blocked ? undefined : refusal?.link} />
 </article>
 
 <style>
@@ -160,6 +228,10 @@
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
+	.sc-place {
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
 	.sc-op {
 		color: var(--muted-foreground);
 		font-size: 0.68rem;
@@ -172,17 +244,6 @@
 		text-transform: none;
 		letter-spacing: 0;
 		font-weight: 500;
-	}
-	.sc-done {
-		margin-left: auto;
-		color: var(--save-saved);
-		font-size: 0.75rem;
-		font-weight: 600;
-	}
-	.sc-skipped {
-		margin-left: auto;
-		color: var(--muted-foreground);
-		font-size: 0.75rem;
 	}
 	.sc-diff {
 		margin-top: 0.35rem;
@@ -238,6 +299,10 @@
 		cursor: pointer;
 		color: var(--muted-foreground);
 		font-size: 0.78rem;
+	}
+	.suggestion-card[data-state='applied'] .sc-fold summary {
+		color: var(--save-saved);
+		font-weight: 600;
 	}
 	.sc-fold-body {
 		margin-top: 0.25rem;

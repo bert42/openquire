@@ -5,7 +5,7 @@ import { checkPicture, checkRoom, checkRuns, noteRun } from '../policy/limits';
 import type { TrialTicket } from '../policy/trial';
 import { MAX_IMAGE_URL_BYTES, buildImageBody, generateImage, type ImageRequest } from '../pictures/images';
 
-/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), or a story picture candidate (story_picture_drafts: its scene, then its picture). */
+/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), a story picture candidate (story_picture_drafts: its scene, then its picture), or a cast run (cast_runs). */
 export type Target =
   | { kind: 'brainstorm'; messageId: number }
   | { kind: 'draft'; draftId: number }
@@ -16,7 +16,8 @@ export type Target =
   | { kind: 'picture'; draftId: number }
   | { kind: 'plan'; runId: number }
   | { kind: 'scene'; draftId: number }
-  | { kind: 'story_picture'; draftId: number };
+  | { kind: 'story_picture'; draftId: number }
+  | { kind: 'cast'; runId: number };
 /** The kinds a target can be started for. */
 export type TargetKind = Target['kind'];
 /** The kinds of run that send an image request instead of a chat request: a portrait and a story picture. */
@@ -67,14 +68,14 @@ export class BusyError extends Error {
 }
 
 /**
- * Thrown when a story already has a live story-scoped generation (a notes run or a plan ask) and another such run is
+ * Thrown when a story already has a live story-scoped generation (a notes run, a cast run or a plan ask) and another such run is
  * started. A story picture's scene and picture runs neither throw it nor cause it. kind is the live run's kind, so the refusal can name it and point to its page. It does not affect the
  * story's threads: a story-scoped run does not block writing.
  */
 export class StoryBusyError extends Error {
   /**
    * @param storyId the story whose story-scoped run is live
-   * @param kind what the live run is ('notes' or 'plan')
+   * @param kind what the live run is ('notes', 'cast' or 'plan')
    */
   constructor(
     readonly storyId: number,
@@ -182,6 +183,7 @@ const TABLES: Record<ChatKind, { table: string; text: string }> = {
   sheet: { table: 'character_drafts', text: 'reply' },
   plan: { table: 'plan_runs', text: 'reply' },
   scene: { table: 'story_picture_drafts', text: 'reply' },
+  cast: { table: 'cast_runs', text: 'reply' },
 };
 
 /**
@@ -216,8 +218,8 @@ export function liveGenerationId(db: Database, threadId: number): number | null 
 }
 
 /**
- * The id of the story's story-scoped generation that is pending or streaming (a notes run or a plan ask), or null when
- * it has none. A story picture's runs do not count: they never make a notes run or a plan ask wait.
+ * The id of the story's story-scoped generation that is pending or streaming (a notes run, a cast run or a plan ask), or
+ * null when it has none. A story picture's runs do not count: they never make a notes run, a cast run or a plan ask wait.
  * @param db open database
  * @param storyId story id
  */
@@ -262,7 +264,7 @@ export type LiveRun = { id: number; kind: GenerationKind; href: string };
 /**
  * The owner's generations that are pending or streaming, newest first, each with the page where it shows: the story's
  * Workspace for a draft or a brainstorm answer, the draft's review screen for a check or a rewrite, the story's notes
- * suggestions for a notes run, the story's settings for a story picture's scene or picture, and a character draft for a library sheet run. A sheet run whose draft is gone (its
+ * suggestions for a notes run, the story's cast for a cast run, the story's settings for a story picture's scene or picture, and a character draft for a library sheet run. A sheet run whose draft is gone (its
  * character was deleted while it ran) is left out: it has no page.
  * @param db open database
  * @param ownerId whose stories count, and whose library runs count
@@ -304,6 +306,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
     if (g.kind === 'picture') return { id: g.id, kind: g.kind, href: `/characters/${g.picture_character_id}` };
     if (g.kind === 'notes') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/notes` };
     if (g.kind === 'plan') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/plan` };
+    if (g.kind === 'cast') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/cast` };
     if (g.kind === 'scene' || g.kind === 'story_picture') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/settings` };
     return { id: g.id, kind: g.kind, href: g.draft_id !== null ? `/review/${g.draft_id}` : `/stories/${g.story_id}` };
   });
@@ -344,6 +347,7 @@ function targetIdOf(t: Target): number {
     case 'rewrite':
       return t.rewriteId;
     case 'notes':
+    case 'cast':
       return t.runId;
   }
 }

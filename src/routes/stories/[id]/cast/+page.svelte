@@ -8,6 +8,7 @@
 	import CastChips from '#lib/components/cast/CastChips.svelte';
 	import CastPicker from '#lib/components/cast/CastPicker.svelte';
 	import CastMember from '#lib/components/cast/CastMember.svelte';
+	import CastSuggestions from '#lib/components/cast/CastSuggestions.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import { refusalIn, type CastScope } from '#lib/results/scopes';
@@ -15,7 +16,8 @@
 
 	/**
 	 * A story's cast (mockup 3): the members as chips with Add from library, the point of view for the story, and the
-	 * selected member's panel (her sheet, what this story adds to her, Remove from story).
+	 * selected member's panel (her sheet, what this story adds to her, Remove from story), and under them the editor's
+	 * suggestions from the chapters.
 	 */
 	let { data, form }: PageProps = $props();
 
@@ -46,6 +48,36 @@
 	});
 	/** The last point-of-view change was saved; cleared when the next one starts. */
 	let povSaved = $state(false);
+
+	/**
+	 * Bumped after a suggestion's Apply, Apply all or Restore (never a Skip, which writes nothing): the member panel reads
+	 * her text once when it mounts, so it is mounted again to show what was written.
+	 */
+	let textVersion = $state(0);
+	/** The selected member's panel: its pending typing is saved before an apply or restore goes out. */
+	let memberPanel = $state<ReturnType<typeof CastMember> | undefined>();
+	/**
+	 * An Apply, Apply all or Restore is out: the panel's In this story takes no typing, so nothing typed meanwhile (on
+	 * the old text) is saved over the result when the panel is mounted again.
+	 */
+	let writing = $state(false);
+
+	/** Before an apply or restore: hold the panel and save its pending typing; false (and released) when that failed. */
+	async function beforeWrite(): Promise<boolean> {
+		writing = true;
+		const saved = (await memberPanel?.flush()) ?? true;
+		if (!saved) writing = false;
+		return saved;
+	}
+
+	/**
+	 * After an apply or restore came back: mount the panel again when it succeeded, and release it.
+	 * @param changed it succeeded, so a text may have changed
+	 */
+	function afterWrite(changed: boolean): void {
+		if (changed) textVersion++;
+		writing = false;
+	}
 </script>
 
 <svelte:head><title>Cast · {data.story.title} · OpenQuire</title></svelte:head>
@@ -105,8 +137,8 @@
 				</section>
 				<section class="cast-panel">
 					{#if member}
-						{#key member.characterId}
-							<CastMember storyId={data.story.id} {member} />
+						{#key `${member.characterId}:${textVersion}`}
+							<CastMember bind:this={memberPanel} storyId={data.story.id} {member} held={writing} />
 						{/key}
 						<ErrorSlot error={errorOf('member')} />
 					{:else}
@@ -114,6 +146,7 @@
 					{/if}
 				</section>
 			</div>
+			<CastSuggestions view={data.castSuggestions} memberIds={members.map((m) => m.characterId)} {form} {beforeWrite} {afterWrite} />
 		</div>
 	{/snippet}
 </Shell>

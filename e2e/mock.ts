@@ -1,8 +1,9 @@
 import { startMockOpenAI, type MockReply } from '../test/helpers/mock-openai';
 import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
+import { CAST_INSTRUCTION } from '../src/lib/server/castsuggest/prompts';
 import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
-import { EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
+import { CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
 /** Port the e2e mock provider listens on. */
 export const MOCK_PORT = 4398;
@@ -86,6 +87,7 @@ const streamed = (text: string, delayMs = 0): MockReply => ({
 
 const FINDINGS_JSON = JSON.stringify({ findings: EDITOR_FINDINGS }, null, 2);
 const NOTES_JSON = JSON.stringify({ suggestions: NOTES_REPLY }, null, 2);
+const CAST_JSON = JSON.stringify({ suggestions: CAST_REPLY }, null, 2);
 
 /**
  * The editor's check reply for an editor model id, or null for any other model: mock-editor the four EDITOR_FINDINGS,
@@ -111,7 +113,9 @@ function editorReply(model: unknown): MockReply | null {
 }
 
 /**
- * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a notes run (its last user message carries the suggestions instruction) by the editor model
+ * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a cast run (its last user message holds the
+ * cast instruction) by the editor model id (mock-editor the CAST_REPLY suggestions, mock-editor-none none,
+ * mock-editor-garbage prose, mock-editor-slow CAST_REPLY after 3 s); a notes run (its last user message carries the suggestions instruction) by the editor model
  * id (mock-editor the five NOTES_REPLY suggestions, mock-editor-none none after reasoning, mock-editor-garbage prose,
  * mock-editor-slow the five after 3 s); an editor check by its model id (see editorReply); a rewrite request (its last
  * user message holds the <<<REWRITE marker) with REWRITE_REPLY, paused when it also holds SLOW; otherwise by keyword in
@@ -142,6 +146,20 @@ export function replyFor(body: any): MockReply {
     if (lastUserText(body).includes('[prose]')) return streamed('# Chapter Four · Fog\n\n' + 'The fog came in over the causeway and Mara counted the stones by touch. '.repeat(8));
     if (lastUserText(body).includes('[slow]')) return streamed(directions, 6000);
     return streamed(directions);
+  }
+  if (lastUserText(body).includes(CAST_INSTRUCTION)) {
+    if (body?.model === 'mock-editor') return streamed(CAST_JSON);
+    if (body?.model === 'mock-editor-slow') return streamed(CAST_JSON, 3000);
+    if (body?.model === 'mock-editor-garbage') return streamed('I could not do that.');
+    if (body?.model === 'mock-editor-none')
+      return {
+        stream: [
+          { choices: [{ delta: { reasoning_content: 'The sheets already hold what this chapter changes.' } }] },
+          content('{"suggestions":[]}'),
+          { usage: USAGE, choices: [] },
+          '[DONE]',
+        ],
+      };
   }
   const notesRun = lastUserText(body).includes('"suggestions"');
   if (notesRun) {
