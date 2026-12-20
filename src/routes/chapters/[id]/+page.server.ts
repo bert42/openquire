@@ -54,6 +54,25 @@ export const actions: Actions = {
     redirect(303, `/review/${draftId}?check=1`);
   },
 
+  /**
+   * Delete: moves the chapter to the story's trash (an open rework goes with it) and goes to the trash, where it can be
+   * restored.
+   */
+  delete: async ({ params, locals }) => {
+    let storyId: number;
+    try {
+      const { data } = runtime();
+      const chapter = await data.chapters.get(chapterId(params.id));
+      const story = chapter ? await data.stories.get(locals.ownerId, chapter.story_id) : null;
+      if (!chapter || !story) throw new UserError('Chapter not found', 404);
+      await data.chapters.remove(chapter.id);
+      storyId = story.id;
+    } catch (e) {
+      return refuse(e, 'rework');
+    }
+    redirect(303, `/stories/${storyId}/trash`);
+  },
+
   /** Discard (the Rework in progress callout): deletes the open rework and its history; the chapter stays as it is. */
   discardRework: async ({ params, locals }) => {
     try {

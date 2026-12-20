@@ -3,7 +3,7 @@ import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
 import { CAST_INSTRUCTION } from '../src/lib/server/castsuggest/prompts';
 import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
-import { CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
+import { CAST_PEOPLE, CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
 /** Port the e2e mock provider listens on. */
 export const MOCK_PORT = 4398;
@@ -114,7 +114,7 @@ function editorReply(model: unknown): MockReply | null {
 
 /**
  * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a cast run (its last user message holds the
- * cast instruction) by the editor model id (mock-editor the CAST_REPLY suggestions, mock-editor-none none,
+ * cast instruction) by the editor model id (mock-editor the CAST_REPLY suggestions, mock-editor-people the CAST_PEOPLE and no suggestions, mock-editor-none none,
  * mock-editor-garbage prose, mock-editor-slow CAST_REPLY after 3 s); a notes run (its last user message carries the suggestions instruction) by the editor model
  * id (mock-editor the five NOTES_REPLY suggestions, mock-editor-none none after reasoning, mock-editor-garbage prose,
  * mock-editor-slow the five after 3 s); an editor check by its model id (see editorReply); a rewrite request (its last
@@ -149,6 +149,7 @@ export function replyFor(body: any): MockReply {
   }
   if (lastUserText(body).includes(CAST_INSTRUCTION)) {
     if (body?.model === 'mock-editor') return streamed(CAST_JSON);
+    if (body?.model === 'mock-editor-people') return streamed(JSON.stringify({ suggestions: [], people: CAST_PEOPLE }, null, 2));
     if (body?.model === 'mock-editor-slow') return streamed(CAST_JSON, 3000);
     if (body?.model === 'mock-editor-garbage') return streamed('I could not do that.');
     if (body?.model === 'mock-editor-none')

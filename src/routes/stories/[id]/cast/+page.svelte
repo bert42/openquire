@@ -146,7 +146,7 @@
 					{/if}
 				</section>
 			</div>
-			<CastSuggestions view={data.castSuggestions} memberIds={members.map((m) => m.characterId)} {form} {beforeWrite} {afterWrite} />
+			<CastSuggestions view={data.castSuggestions} storyId={data.story.id} memberIds={members.map((m) => m.characterId)} {form} {beforeWrite} {afterWrite} />
 		</div>
 	{/snippet}
 </Shell>

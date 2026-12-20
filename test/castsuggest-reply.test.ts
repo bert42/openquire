@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { nameKey, parseCastSuggestions, type ParsedCastSuggestion } from '../src/lib/server/castsuggest/reply';
+import { nameKey, parseCastPeople, parseCastSuggestions, type ParsedCastSuggestion } from '../src/lib/server/castsuggest/reply';
 
 const one = (over: object = {}) => ({ character: 'Mara', field: 'looks', op: 'add', old: '', new: 'A scar over the left eye.', reason: 'Hurt in the fire.', chapter: 4, ...over });
 const parsed = (over: Partial<ParsedCastSuggestion> = {}): ParsedCastSuggestion => ({ character: 'Mara', field: 'looks', op: 'add', old: '', new: 'A scar over the left eye.', reason: 'Hurt in the fire.', chapter: 4, ...over });
@@ -81,4 +81,25 @@ test('at most 60 suggestions are kept', () => {
 test('nameKey folds case and whitespace so a reply can name a member loosely', () => {
   expect(nameKey('  Mara   QUILL ')).toBe(nameKey('mara quill'));
   expect(nameKey('Mara')).not.toBe(nameKey('Marah'));
+});
+
+const person = (over: object = {}) => ({ name: 'Tom Reed', personality: ' Dry. ', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1, ...over });
+
+test('people: the list is read from an object, a fence or prose; texts are trimmed and a missing text is blank', () => {
+  const expected = [{ name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1 }];
+  const body = JSON.stringify({ suggestions: [], people: [person()] });
+  expect(parseCastPeople(body)).toEqual(expected);
+  expect(parseCastPeople('Here you go:\n```json\n' + body + '\n```')).toEqual(expected);
+  expect(parseCastPeople(JSON.stringify({ people: [{ name: '  Ada   Lune ', chapter: '3', looks: 7 }] }))).toEqual([
+    { name: 'Ada Lune', personality: '', looks: '', voice: '', story: '', reason: '', chapter: 3 },
+  ]);
+});
+
+test('people: a reply without the list proposes nobody; a nameless person and a repeated name are dropped; at most 12', () => {
+  expect(parseCastPeople(JSON.stringify({ suggestions: [one()] }))).toBeNull();
+  expect(parseCastPeople(JSON.stringify([one()]))).toBeNull();
+  expect(parseCastPeople('I could not do that.')).toBeNull();
+  expect(parseCastPeople(JSON.stringify({ people: [person({ name: ' ' }), null, 'Tom', person(), person({ name: 'tom  REED', looks: 'Short.' })] }))!.map((p) => [p.name, p.looks])).toEqual([['Tom Reed', 'Tall.']]);
+  const many = Array.from({ length: 20 }, (_, i) => person({ name: `Person ${i}` }));
+  expect(parseCastPeople(JSON.stringify({ people: many }))).toHaveLength(12);
 });

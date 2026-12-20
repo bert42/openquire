@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { CAST_EARLIER_PROPOSED, CAST_INSTRUCTION, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
+import { CAST_EMPTY, CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_INSTRUCTION, CAST_LIBRARY_HEADING, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
 
 const base: CastSuggestInput = {
   editorPrompt: 'You are the editor.',
@@ -99,8 +99,30 @@ test('the instruction holds the routing rule, the three ops, the exact-quote rul
     '- add:',
     '- replace:',
     '- remove:',
-    '{"suggestions":[{"character":"<name as in the cast>","field":"personality|looks|voice|story","op":"add|replace|remove","old":"<the existing passage, for replace and remove>","new":"<the new text, for add and replace>","reason":"<one sentence>","chapter":<number of the chapter that shows it>}]}',
-    '{"suggestions":[]}',
+    '{"suggestions":[{"character":"<name as in the cast>","field":"personality|looks|voice|story","op":"add|replace|remove","old":"<the existing passage, for replace and remove>","new":"<the new text, for add and replace>","reason":"<one sentence>","chapter":<number of the chapter that shows it>}],"people":[{"name":"<name>","personality":"","looks":"","voice":"","story":"","reason":"<one sentence>","chapter":<number of the chapter they first appear in>}]}',
+    '{"suggestions":[],"people":[]}',
+    'under "people"',
+    'never invent',
   ])
     expect(CAST_INSTRUCTION).toContain(part);
+});
+
+test('the library names outside the cast are listed after the chapters, and an empty list is left out', () => {
+  expect(buildCastMessages({ ...base, laterExist: false, library: ['Tom Reed', 'Ada'] })[1]!.content).toBe(
+    user(NOTES + '\n## People\n- Mara', '# Chapter 2\nChapter two text.', `${CAST_LIBRARY_HEADING}\n- Tom Reed\n- Ada`, CAST_INSTRUCTION),
+  );
+  expect(buildCastMessages({ ...base, library: [] })[1]!.content).not.toContain(CAST_LIBRARY_HEADING);
+});
+
+test('an empty cast sends no cast block and says that everyone in the chapters is missing from it', () => {
+  const messages = buildCastMessages({ ...base, cast: { members: [], povName: null } });
+  expect(messages[0]).toEqual({ role: 'system', content: 'You are the editor.' });
+  expect(messages[1]!.content).toBe(user(NOTES + '\n## People\n- Mara', '# Chapter 2\nChapter two text.', CAST_EMPTY, CAST_LATER_CHAPTERS, CAST_INSTRUCTION));
+  expect(buildCastMessages(base)[1]!.content).not.toContain(CAST_EMPTY);
+});
+
+test('a later part lists the people the earlier parts proposed', () => {
+  const part = buildCastMessages({ ...base, mode: 'distill', partial: true, laterExist: false, earlier: [], earlierPeople: ['Tom Reed', 'Ada'] });
+  expect(part[1]!.content).toContain(`\n\n${CAST_EARLIER_PEOPLE}\n- Tom Reed\n- Ada\n\n`);
+  expect(buildCastMessages({ ...base, mode: 'distill', partial: true, earlierPeople: [] })[1]!.content).not.toContain(CAST_EARLIER_PEOPLE);
 });

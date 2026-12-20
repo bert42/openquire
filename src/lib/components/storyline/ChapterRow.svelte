@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { confirm } from '#lib/client/confirm.svelte';
+	import { deleteChapterConfirm } from '#lib/client/confirm-texts';
 
 	type Props = {
 		storyId: number;
@@ -36,7 +37,7 @@
 
 	/** Asks before moving the chapter to the trash. */
 	async function onDelete(): Promise<void> {
-		const ok = await confirm(`Delete "${chapter.title}"? It moves to the trash and can be restored.`, { ok: 'Delete' });
+		const ok = await confirm(deleteChapterConfirm(chapter.title), { ok: 'Delete' });
 		if (ok) deleteButton?.form?.requestSubmit(deleteButton);
 	}
 </script>

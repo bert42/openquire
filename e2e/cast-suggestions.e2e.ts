@@ -9,6 +9,8 @@ const PORT = 4441;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const block = (page: Page) => page.locator('#cast-suggestions');
+const people = (page: Page) => block(page).locator('[data-person-card]');
+const chips = (page: Page) => page.locator('[data-block="cast"] .cast-chip');
 const cards = (page: Page) => block(page).locator('[data-suggestion-card]');
 const card = (page: Page, n: number) => cards(page).nth(n - 1);
 const reading = (page: Page) => block(page).locator('[data-run-status="reading"]');
@@ -306,7 +308,7 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect.poll(async () => ((await sentLink.count()) > 0 ? idOf(await sentLink.getAttribute('href')) : 0), { timeout: 15_000 }).toBeGreaterThan(before + 1);
     await expect(reading(page)).toHaveCount(0);
     await expect(runError(page)).toHaveText('');
-    await expect(notice(page)).toContainText('The editor has nothing to change in the cast.');
+    await expect(notice(page)).toContainText('The editor has nothing to change in the cast, and found nobody missing from it.');
     await expect(block(page).locator('[data-run-read]')).toHaveText('Read every chapter');
     await sentLink.click();
     await expect(page.locator('body')).toContainText('# Chapters 2 to 2 of the story');
@@ -422,5 +424,68 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(cards(page).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test('the people of the chapters who are not in the cast get a card each: a new one with a drafted sheet, a library one as herself; Add, Skip', async ({ page, request }) => {
+    await setModel(request, 'mock-editor-people');
+    await open(page);
+    await block(page).getByRole('button', { name: 'Read every chapter' }).click();
+    await dialog(page).locator('[data-confirm-ok]').click();
+    await expect(people(page)).toHaveCount(3, { timeout: 15_000 });
+    await expect(reading(page)).toHaveCount(0);
+    await expect(block(page).getByRole('heading', { name: 'New people' })).toBeVisible();
+    await expect(block(page)).toContainText('3 to decide · 0 decided');
+    await expect(cards(page)).toHaveCount(0);
+    await expect(block(page).getByRole('button', { name: /^Apply all/ })).toHaveCount(0);
+
+    const [tess, ewan, brine] = [people(page).nth(0), people(page).nth(1), people(page).nth(2)];
+    await expect(tess).toContainText('Tess Marrow');
+    await expect(tess).toContainText('New character');
+    await expect(tess.locator('dt')).toHaveText(['Personality', 'Looks', 'In this story']);
+    await expect(tess).toContainText("Red-haired, with a ferryman's shoulders.");
+    await expect(tess).toContainText('She argues with Mara on the quay.');
+    await expect(tess).toContainText('chapter 1');
+    await expect(ewan).toContainText('In your library');
+    await expect(ewan.locator('dt')).toHaveText(['In this story']);
+    await expect(ewan).not.toContainText('Not his sheet.');
+    await expect(brine).toContainText('The chapters say too little for a sheet');
+
+    await tess.getByRole('button', { name: 'Add to cast' }).click();
+    await expect(tess).toHaveAttribute('data-state', 'added');
+    await expect(chips(page)).toHaveText([/Mara Quill/, /Ivo Brand/, /Tess Marrow/]);
+    await expect(tess.getByRole('link', { name: 'open the sheet' })).toHaveAttribute('href', /^\/characters\/\d+$/);
+    await tess.getByRole('link', { name: 'show in the cast' }).click();
+    await expect(layer(page)).toHaveValue('She wants the bell rope for her ferry.');
+    await page.getByRole('link', { name: 'open the sheet' }).first().click();
+    await expect(page.getByLabel('Looks')).toHaveValue("Red-haired, with a ferryman's shoulders.");
+    await expect(page.getByLabel('Personality')).toHaveValue('Blunt, and fond of a wager.');
+
+    await open(page);
+    await people(page).nth(1).getByRole('button', { name: 'Add Ewan Hale from your library' }).click();
+    await expect(people(page).nth(1)).toHaveAttribute('data-state', 'added');
+    await expect(chips(page)).toHaveText([/Mara Quill/, /Ivo Brand/, /Tess Marrow/, /Ewan Hale/]);
+    await people(page).nth(2).getByRole('button', { name: 'Skip' }).click();
+    await expect(people(page).nth(2)).toHaveAttribute('data-state', 'skipped');
+    await expect(block(page)).toContainText('0 to decide · 3 decided');
+    await expect(chips(page)).toHaveCount(4);
+  });
+
+  test('an import with "Then build the cast from these chapters" starts the run and lands on the Cast page', async ({ page, request }) => {
+    await setModel(request, 'mock-editor-people');
+    await page.goto(`/stories/${ids.castStoryId}/import`);
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Paste text').fill('# Chapter Three · The Wall\n\nOld Brine shouted from the harbour wall until Tess rowed out to him.');
+    await page.locator('[data-block="text"]').getByRole('button', { name: 'Preview' }).click();
+    const build = page.getByLabel(/Then build the cast from these chapters/);
+    await expect(build).toBeChecked();
+    await page.getByRole('button', { name: 'Import 1 checked chapters' }).click();
+    await expect(page).toHaveURL(new RegExp(`/stories/${ids.castStoryId}/cast`));
+    await expect(page.locator('#toaster li', { hasText: 'Imported 1 chapter. The editor is reading them for the cast.' })).toBeVisible();
+    // Tess and Ewan are in the cast now, so only the third is proposed; the run read all three chapters
+    await expect(people(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(people(page).first()).toContainText('Old Brine');
+    await expect(people(page).first()).toHaveAttribute('data-state', 'pending');
+    await expect(block(page).locator('[data-run-read]')).toHaveText('Read every chapter');
+    await expect(block(page).getByRole('button', { name: 'Suggest from chapter 3' })).toBeVisible();
   });
 });

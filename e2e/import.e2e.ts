@@ -93,6 +93,8 @@ test('pasted text split at headings previews two chapters; the one left unchecke
   await expect(table.nth(1)).toContainText('The Harbour');
   const submit = page.getByRole('button', { name: /checked chapters$/ });
   await expect(submit).toHaveText('Import 2 checked chapters');
+  // no editor is set up here, so building the cast is not offered
+  await expect(page.getByLabel(/Then build the cast/)).toHaveCount(0);
   await page.getByLabel('Import The Harbour').uncheck();
   await expect(submit).toHaveText('Import 1 checked chapters');
   await page.getByLabel('Import The Ferry').uncheck();
@@ -171,4 +173,23 @@ test('an uploaded text far over 512 KB previews and imports', async ({ page }) =
   await expect(titles(page).last()).toHaveText('The Long Tide');
   await titles(page).last().click();
   await expect(page.locator('.chapter-text p').last()).toHaveText(/Line 8999:/);
+});
+
+test('Delete on a chapter page moves the chapter to the trash after a confirmation, and Restore brings it back', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('a.story-card', { hasText: 'Harbour Lights' }).click();
+  await openChapters(page);
+  const before = await titles(page).allTextContents();
+  await titles(page).last().click();
+  await expect(page.getByRole('heading', { name: 'The Long Tide', level: 1 })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  await page.locator('.page-head').getByRole('button', { name: 'Delete' }).click();
+  await expect(page.locator('#confirm-dialog')).toContainText('Delete "The Long Tide"? It moves to the trash and can be restored.');
+  await page.locator('#confirm-dialog [data-confirm-ok]').click();
+  await expect(page).toHaveURL(/\/stories\/\d+\/trash$/);
+  await expect(page.locator('main')).toContainText('The Long Tide');
+  await page.getByRole('button', { name: 'Restore' }).click();
+  await page.locator('a', { hasText: 'Harbour Lights' }).first().click();
+  await openChapters(page);
+  await expect(titles(page)).toHaveText(before);
 });

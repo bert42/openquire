@@ -214,6 +214,17 @@ export const CAST_REPLY = [
   { character: 'The Keeper', field: 'personality', op: 'add', new: 'Gone.', reason: 'Not in the cast.', chapter: 1 },
 ];
 
+/**
+ * The people the mock editor finds in the cast story under the model mock-editor-people (with no changes to the cast):
+ * someone new with a sheet, the seeded library character Ewan Hale under another case (offered as that character), and
+ * someone the chapters say nothing about.
+ */
+export const CAST_PEOPLE = [
+  { name: 'Tess Marrow', personality: 'Blunt, and fond of a wager.', looks: 'Red-haired, with a ferryman\'s shoulders.', voice: '', story: 'She wants the bell rope for her ferry.', reason: 'She argues with Mara on the quay.', chapter: 1 },
+  { name: 'ewan  HALE', personality: 'Not his sheet.', looks: '', voice: '', story: 'He carries messages up the tower stair.', reason: 'He brings the letter.', chapter: 2 },
+  { name: 'Old Brine', personality: '', looks: '', voice: '', story: '', reason: 'He shouts once from the harbour wall.', chapter: 2 },
+];
+
 /** A valid 1×1 PNG the mock images endpoint answers with, so the browser can render a candidate. */
 export const PORTRAIT_PNG_B64 =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

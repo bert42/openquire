@@ -12,8 +12,8 @@ import { cast, castInputFor } from '../src/lib/server/cast/repo';
 import { characters } from '../src/lib/server/characters/repo';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
-import { CAST_EARLIER_PROPOSED, CAST_LATER_CHAPTERS, buildCastMessages } from '../src/lib/server/castsuggest/prompts';
-import { finishCastRun, latestRun, pendingSuggestions } from '../src/lib/server/castsuggest/runs';
+import { CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_LATER_CHAPTERS, CAST_LIBRARY_HEADING, buildCastMessages } from '../src/lib/server/castsuggest/prompts';
+import { finishCastRun, latestRun, pendingPeople, pendingSuggestions } from '../src/lib/server/castsuggest/runs';
 import { distill, stop, suggest } from '../src/lib/server/castsuggest/actions';
 import { startNotesRun } from '../src/lib/server/notes/runs';
 import { startAsk, stopAsk } from '../src/lib/server/plan/runs';
@@ -285,7 +285,7 @@ test('finishCastRun ignores a run that ended error or aborted', async () => {
   expect(pendingSuggestions(db, storyId)).toHaveLength(3);
 });
 
-test('the refusals: foreign story, no chapter, no cast, editor, context and undecided suggestions', async () => {
+test('the refusals: foreign story, no chapter, editor, context and undecided suggestions', async () => {
   const { db, storyId } = setup({ replies: [streamed(SUGGESTIONS_JSON)] });
   expect(await refusal(() => suggest(db, ENV, LOCAL_OWNER_ID + 1, storyId, false))).toMatchObject({ status: 404, message: 'Story not found' });
   expect(await refusal(() => distill(db, ENV, LOCAL_OWNER_ID + 1, storyId, false))).toMatchObject({ status: 404, message: 'Story not found' });
@@ -293,17 +293,6 @@ test('the refusals: foreign story, no chapter, no cast, editor, context and unde
   const empty = stories.create(db, LOCAL_OWNER_ID, { title: 'Empty', newCharacters: ['Nobody'] });
   for (const start of [suggest, distill]) {
     expect(await refusal(() => start(db, ENV, LOCAL_OWNER_ID, empty, false))).toEqual({ status: 409, message: 'There is no chapter to read yet.', code: undefined, count: undefined, link: undefined });
-  }
-  const castless = stories.create(db, LOCAL_OWNER_ID, { title: 'Castless' });
-  chapters.add(db, castless, 'Nobody here.', 'generated');
-  for (const start of [suggest, distill]) {
-    expect(await refusal(() => start(db, ENV, LOCAL_OWNER_ID, castless, false))).toEqual({
-      status: 409,
-      message: 'Add a character to the cast first.',
-      code: undefined,
-      count: undefined,
-      link: { href: `/stories/${castless}/cast?add=1`, label: 'add a character' },
-    });
   }
 
   editorSettings.update(db, editorSettings.global(db).id, { model: null });
@@ -373,4 +362,60 @@ test('one live story-scoped run: a cast run, a notes run and a plan ask refuse e
   expect(await refusal(castRun)).toMatchObject({ status: 409, message: PLAN_BUSY_TEXT, link: { href: `/stories/${storyId}/plan`, label: 'open the plan' } });
   stopAsk(db, storyId);
   await ended(db, liveAsk.generationId);
+});
+
+const TOM = { name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1 };
+
+test('a reply stores the people who are not in the cast; a cast member and a repeated name are dropped, and the library names are sent', async () => {
+  const reply = { suggestions: SUGGESTIONS.suggestions, people: [TOM, { ...TOM, name: ' mara ' }, { ...TOM, name: 'Ada', looks: '' }] };
+  const { db, storyId } = setup({ replies: [streamed(JSON.stringify(reply))] });
+  characters.create(db, LOCAL_OWNER_ID, { name: 'Ada' });
+  characters.create(db, LOCAL_OWNER_ID + 1, { name: 'Someone Else' });
+  const run = suggest(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await ended(db, run.generationId);
+  expect(sent(db, run.runId)[0]).toContain(`${CAST_LIBRARY_HEADING}\n- Ada\n\n`);
+  expect(sent(db, run.runId)[0]).not.toContain('Someone Else');
+  expect(pendingPeople(db, storyId).map((p) => [p.seq, p.name, p.personality, p.looks, p.voice, p.story, p.reason, p.chapter, p.character_id])).toEqual([
+    [1, 'Tom Reed', 'Dry.', 'Tall.', '', 'Owes Mara money.', 'He runs the ferry.', 1, null],
+    [2, 'Ada', 'Dry.', '', '', 'Owes Mara money.', 'He runs the ferry.', 1, null],
+  ]);
+  expect(pendingSuggestions(db, storyId)).toHaveLength(3);
+});
+
+test('a story without a cast can be read: the run finds its people, and a reply with only a people list is readable', async () => {
+  const { db } = setup({ replies: [streamed(JSON.stringify({ people: [TOM] }))] });
+  const castless = stories.create(db, LOCAL_OWNER_ID, { title: 'Castless' });
+  chapters.add(db, castless, 'Tom Reed tied up the ferry.', 'imported');
+  const run = distill(db, ENV, LOCAL_OWNER_ID, castless, false);
+  await ended(db, run.generationId);
+  expect(latestRun(db, castless)).toMatchObject({ outcome: 'ok', read_to: 1 });
+  expect(pendingPeople(db, castless).map((p) => p.name)).toEqual(['Tom Reed']);
+  expect(JSON.parse(getGeneration(db, run.generationId)!.request_json).messages[0].content).not.toContain('## Cast');
+});
+
+test('undecided people count as undecided suggestions, and a newer run skips the older people', async () => {
+  const { db, storyId } = setup({ replies: [streamed(JSON.stringify({ suggestions: [SUGGESTIONS.suggestions[0]], people: [TOM] })), streamed('{"suggestions":[],"people":[]}')] });
+  const first = suggest(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await ended(db, first.generationId);
+  expect(await refusal(() => suggest(db, ENV, LOCAL_OWNER_ID, storyId, false))).toMatchObject({ status: 409, message: 'There are 2 suggestions you have not decided on.', code: 'pending', count: 2 });
+  const second = suggest(db, ENV, LOCAL_OWNER_ID, storyId, true);
+  await ended(db, second.generationId);
+  expect(pendingPeople(db, storyId)).toEqual([]);
+  expect(db.query('SELECT state FROM cast_people WHERE run_id = ?').all(first.runId)).toEqual([{ state: 'skipped' }]);
+});
+
+test('a story read in parts: a later part is told the people already proposed and cannot propose them again', async () => {
+  const one = { suggestions: [], people: [TOM] };
+  const two = { suggestions: [], people: [{ ...TOM, name: 'tom reed', looks: 'Short.' }, { ...TOM, name: 'Ada' }] };
+  const { db, storyId } = setup({ replies: [streamed(JSON.stringify(one)), streamed(JSON.stringify(two))] });
+  makeLong(db, storyId);
+  const run = distill(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await closed(db, run.runId);
+  const requests = sent(db, run.runId);
+  expect(requests[0]).not.toContain(CAST_EARLIER_PEOPLE);
+  expect(requests[1]).toContain(`${CAST_EARLIER_PEOPLE}\n- Tom Reed\n\n`);
+  expect(pendingPeople(db, storyId).map((p) => [p.seq, p.name, p.looks])).toEqual([
+    [1, 'Tom Reed', 'Tall.'],
+    [2, 'Ada', 'Tall.'],
+  ]);
 });

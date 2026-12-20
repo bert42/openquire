@@ -6,11 +6,12 @@
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import When from '#lib/components/When.svelte';
 	import SuggestionCard from '#lib/components/notes/SuggestionCard.svelte';
+	import CastPersonCard from './CastPersonCard.svelte';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
 	import { replaceSuggestionsConfirm, restoreCastConfirm } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { submitting } from '#lib/client/results.svelte';
-	import { refusalIn, suggestionScope, type CastScope } from '#lib/results/scopes';
+	import { personScope, refusalIn, suggestionScope, type CastScope } from '#lib/results/scopes';
 	import type { CastField, CastSuggestState, CastSuggestionView } from '#lib/server/data';
 
 	type Props = {
@@ -18,6 +19,8 @@
 		view: CastSuggestState;
 		/** The ids of the story's cast as it is now: a suggestion for someone else says she left. */
 		memberIds: number[];
+		/** The story the block belongs to. */
+		storyId: number;
 		/** The page's applied form result, for the refusals and the Apply all notice. */
 		form: unknown;
 		/**
@@ -35,9 +38,10 @@
 	 * newest chapter and Read every chapter (model buttons; a start over undecided suggestions asks first), how far
 	 * behind the cast is, the live run with Stop, its outcome, the suggestions grouped by character as cards (where each
 	 * lands, the change, the reason, the chapter and the other stories a sheet change reaches) with Apply, Skip and Apply
-	 * all, and the earlier versions with Restore. A live run (just started, or found by a reload) is followed to its end.
+	 * all, the people of the chapters who are not in the cast yet (each a card with Add to cast and Skip; Apply all never
+	 * adds anyone), and the earlier versions with Restore. It works on an empty cast too: the run then only finds people. A live run (just started, or found by a reload) is followed to its end.
 	 */
-	let { view, memberIds, form, beforeWrite, afterWrite }: Props = $props();
+	let { view, memberIds, storyId, form, beforeWrite, afterWrite }: Props = $props();
 
 	/** Where a field's change lands, as the card's head says it. */
 	const PLACE: Record<CastField, string> = {
@@ -90,7 +94,8 @@
 		return `Read chapters 1 to ${r.readTo} of ${view.newest.number}`;
 	});
 
-	const canRun = $derived(!live && view.newest !== null && view.configured && memberIds.length > 0);
+	const canRun = $derived(!live && view.newest !== null && view.configured);
+	const peoplePending = $derived(view.people.filter((p) => p.state === 'pending').length);
 	const behind = $derived(view.lastRead !== null && view.newest !== null && view.newest.number > view.lastRead);
 	const applicable = $derived(view.suggestions.filter((s) => s.state === 'pending' && s.applicable).length);
 	const sentHref = $derived(generation ? `/generations/${generation.id}/request` : null);
@@ -168,12 +173,12 @@
 <section class="cast-suggestions" id="cast-suggestions" data-block="cast-suggestions" aria-labelledby="cast-suggestions-title">
 	<h2 id="cast-suggestions-title">From the chapters</h2>
 	<div class="cs-run" id="cast-run">
-		<p class="muted cs-hint">The editor reads the chapters and proposes changes to each member's Personality, Looks, Voice and In this story. Nothing changes until you apply a suggestion.</p>
+		<p class="muted cs-hint">
+			The editor reads the chapters and proposes changes to each member's Personality, Looks, Voice and In this story, and the people in them who are not in the cast yet. Nothing changes until you apply a
+			suggestion or add someone.
+		</p>
 		{#if !view.configured}
 			<p class="cs-missing">No editor model is set. <a href={view.settingsHref}>Choose one</a> first.</p>
-		{/if}
-		{#if memberIds.length === 0}
-			<p class="cs-missing">Add someone to the cast first.</p>
 		{/if}
 		{#if view.newest === null}
 			<p class="cs-missing">No chapters yet; import or write one first.</p>
@@ -221,7 +226,7 @@
 	{:else if generation?.status === 'aborted'}
 		<Callout tone="info">Stopped before the editor finished.</Callout>
 	{:else if view.run?.outcome === 'ok' && view.run.found === 0}
-		<Callout tone="success">The editor has nothing to change in the cast.</Callout>
+		<Callout tone="success">The editor has nothing to change in the cast, and found nobody missing from it.</Callout>
 	{/if}
 
 	{#if view.run}
@@ -235,6 +240,18 @@
 				<pre>{view.run.reasoning}</pre>
 			</details>
 		{/if}
+	{/if}
+
+	{#if view.people.length > 0}
+		<div class="cards-head" id="cast-people">
+			<h3>New people</h3>
+			<div class="counts muted">{peoplePending} to decide · {view.people.length - peoplePending} decided</div>
+		</div>
+		<div class="cards">
+			{#each view.people as p (p.id)}
+				<CastPersonCard person={p} {storyId} refusal={refusalIn<CastScope>(form, personScope(p.id))} disabled={live} afterAdd={(result) => afterWrite?.(result.type === 'success')} />
+			{/each}
+		</div>
 	{/if}
 
 	{#if view.suggestions.length > 0}

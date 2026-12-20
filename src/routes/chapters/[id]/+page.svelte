@@ -13,7 +13,7 @@
 	import NotesAction from '#lib/components/notes/NotesAction.svelte';
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
 	import Storyline from '#lib/components/storyline/Storyline.svelte';
-	import { DISCARD_REWORK_CONFIRM } from '#lib/client/confirm-texts';
+	import { DISCARD_REWORK_CONFIRM, deleteChapterConfirm } from '#lib/client/confirm-texts';
 	import { submitting } from '#lib/client/results.svelte';
 	import { refusalIn, type ChapterScope } from '#lib/results/scopes';
 	import { extractTitle, setTitle } from '#lib/text/titles';
@@ -22,7 +22,8 @@
 	/**
 	 * A chapter: its rendered text in the reading measure, or (with ?edit=1) the autosaving editor with a Title box
 	 * above it (the title is the text's heading line; the box rewrites that line). Editor check opens the same working copy and starts the editor's check on it. Rework opens a
-	 * working copy in the review screen; while one is open the page offers Resume and Discard instead of Edit.
+	 * working copy in the review screen; while one is open the page offers Resume and Discard instead of Edit. Delete moves
+	 * the chapter to the story's trash after a confirmation and opens the trash, where Restore brings it back.
 	 */
 	let { data, form }: PageProps = $props();
 
@@ -95,6 +96,9 @@
 						{/if}
 						<NotesAction storyId={data.story.id} chapterId={data.chapter.id} label="Suggest notes updates" />
 						<Button variant="ghost" size="sm" href="/chapters/{data.chapter.id}/revisions">Revisions</Button>
+						<form method="post" action="?/delete" use:enhance class="contents">
+							<ActionButton label="Delete" busyLabel="Deleting…" variant="ghost" size="sm" confirm={deleteChapterConfirm(data.chapter.title)} confirmLabel="Delete" />
+						</form>
 					</span>
 				</div>
 				{#if data.rework}
