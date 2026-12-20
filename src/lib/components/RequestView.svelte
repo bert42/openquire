@@ -21,6 +21,9 @@
 	<div class="page-head">
 		<h1>What was sent</h1>
 	</div>
+	{#if view.clearedText}
+		<p class="sent-cleared">{view.clearedText}</p>
+	{:else}
 	<Card.Root size="sm">
 		<Card.Header><Card.Title>Request</Card.Title></Card.Header>
 		<Card.Content>
@@ -46,8 +49,9 @@
 			<Card.Content><pre class="sent-pre">{m.content}</pre></Card.Content>
 		</Card.Root>
 	{/each}
+	{/if}
 	<footer class="sent-footer muted">
-		<p>Estimated prompt size: ~{view.estimate} tokens</p>
+		{#if !view.clearedText}<p>Estimated prompt size: ~{view.estimate} tokens</p>{/if}
 		<p>{view.usage}</p>
 	</footer>
 </div>

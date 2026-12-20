@@ -16,9 +16,9 @@ export type GuideProgress = {
   /** The free trial as the pages show it; null in local mode and when no trial is configured. */
   trial: TrialStatus | null;
   /**
-   * Whether the person is on the trial's key now: it is active, the account has no connection, and at least one kind is
-   * left or running. Then the connection and models steps count as done; once both kinds are used or spent they follow
-   * the usual rules again.
+   * Whether the person is on the trial's key now: it is active, the account has no connection, and at least one kind
+   * (brainstorm, chapter, editor check) is left or running. Then the connection and models steps count as done; once
+   * every kind is used or spent they follow the usual rules again.
    */
   onTrial: boolean;
 };
@@ -56,7 +56,7 @@ export function progress(db: Database, ownerId: number): GuideProgress {
   const hasConnection = (db.query('SELECT COUNT(*) AS n FROM connections').get() as { n: number }).n > 0;
   // on the trial's key the first two steps need nothing from the person, while something of the trial is left
   const open = (s: TrialStatus['brainstorm']) => s === 'left' || s === 'running';
-  const onTrial = trial !== null && trial.active && !hasConnection && (open(trial.brainstorm) || open(trial.chapter));
+  const onTrial = trial !== null && trial.active && !hasConnection && (open(trial.brainstorm) || open(trial.chapter) || open(trial.check));
   const doneBy: Record<GuideStepKey, boolean> = {
     connection: hasConnection || onTrial,
     models: (writerSet && modelSet(db, 'editor')) || onTrial,

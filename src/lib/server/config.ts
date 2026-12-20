@@ -11,9 +11,12 @@ export type TrialConfig = {
   apiKey: string;
   model: string;
   reasoningEffort: ReasoningEffort;
+  /** The model of the free editor check (OPENQUIRE_TRIAL_EDITOR_MODEL); the trial model when unset. */
+  editorModel: string;
   /** Output caps. */
   brainstormTokens: number;
   chapterTokens: number;
+  checkTokens: number;
   /** The largest request, by estimated tokens. */
   inputTokens: number;
   /** What the shared key may spend per UTC day. */
@@ -254,7 +257,8 @@ function readContact(env: Record<string, string | undefined>): string {
 }
 
 /**
- * Reads the free trial's settings: base URL, model and one key form together, or none of them.
+ * Reads the free trial's settings: base URL, model and one key form together, or none of them. The editor check's model
+ * (OPENQUIRE_TRIAL_EDITOR_MODEL) is optional and defaults to the trial model.
  * @param env environment variables
  * @returns the trial, or null when none of the three is set
  * @throws Error naming the variable(s) when the three are partly set, both key forms are set, the key file cannot be
@@ -271,6 +275,7 @@ function readTrial(env: Record<string, string | undefined>): TrialConfig | null 
   const numbers = {
     brainstormTokens: limit(env, 'OPENQUIRE_TRIAL_BRAINSTORM_TOKENS', 1500),
     chapterTokens: limit(env, 'OPENQUIRE_TRIAL_CHAPTER_TOKENS', 2500),
+    checkTokens: limit(env, 'OPENQUIRE_TRIAL_CHECK_TOKENS', 2000),
     inputTokens: limit(env, 'OPENQUIRE_TRIAL_INPUT_TOKENS', 8000),
     dailyTokens: limit(env, 'OPENQUIRE_TRIAL_DAILY_TOKENS', 2_000_000),
   };
@@ -287,7 +292,8 @@ function readTrial(env: Record<string, string | undefined>): TrialConfig | null 
     }
     if (!apiKey) throw new Error('OPENQUIRE_TRIAL_API_KEY_FILE is empty');
   }
-  return { baseUrl, apiKey, model, reasoningEffort: reasoning as ReasoningEffort, ...numbers };
+  const editorModel = env.OPENQUIRE_TRIAL_EDITOR_MODEL?.trim() || model;
+  return { baseUrl, apiKey, model, editorModel, reasoningEffort: reasoning as ReasoningEffort, ...numbers };
 }
 
 /**

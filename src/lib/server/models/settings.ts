@@ -112,8 +112,20 @@ export class NotConfiguredError extends Error {
   }
 }
 
-/** What a request is for: one of the free trial's kinds (the Ask, a chapter), or anything else. */
+/** What a request is for: one of the free trial's kinds (the Ask, a chapter, the editor's check), or anything else. */
 export type Purpose = TrialKind | 'other';
+
+/**
+ * The trial kind a request of a role may run as: the writer's 'brainstorm' and 'chapter', the editor's 'check'; null for
+ * anything else (an editor's brainstorm purpose, a writer's check purpose, 'other').
+ * @param role the model role
+ * @param purpose what the request is for
+ */
+function trialKindOf(role: Role, purpose: Purpose): TrialKind | null {
+  if (purpose === 'other') return null;
+  if (role === 'editor') return purpose === 'check' ? 'check' : null;
+  return purpose === 'check' ? null : purpose;
+}
 
 /**
  * Whether the database has no connection at all.
@@ -145,16 +157,18 @@ export function refuseWithoutKey(db: Database): void {
 
 /**
  * The settings and the resolved connection a role runs with for a story. When the settings have no usable connection or
- * no model and the database has a trial policy (hosted mode): a writer request for a trial kind runs on the trial when
- * both the story's effective writer settings and the global writer settings name no connection (or one that is gone),
- * while that kind is left (the settings copied with the trial's model, output cap and reasoning effort); a kind that is
- * running, used or spent is refused with its sentence when the account has no connection; anything else is refused with the needs-key sentence when the account has no connection.
+ * no model and the database has a trial policy (hosted mode): a writer request for 'brainstorm' or 'chapter', or an
+ * editor request for 'check', runs on the trial when both the story's effective settings of that role and its global
+ * settings name no connection (or one that is gone), while that kind is left (the settings copied with the trial's
+ * model, or for a check the trial's editor model, the kind's output cap and the trial's reasoning effort); a kind that
+ * is running, used or spent is refused with its sentence when the account has no connection; anything else is refused
+ * with the needs-key sentence when the account has no connection.
  * Otherwise (and always in local mode) it is NotConfiguredError.
  * @param role the model role
  * @param db open database
  * @param storyId story id
  * @param env environment variables, for connections whose key comes from an env var
- * @param purpose what the request is for (only the writer's 'brainstorm' and 'chapter' can use the trial)
+ * @param purpose what the request is for (only the writer's 'brainstorm' and 'chapter' and the editor's 'check' can use the trial)
  * @returns the settings, the connection, and the trial kind and policy when the request runs on the trial (else null)
  * @throws NotConfiguredError when the settings have no connection (or it is gone) or no model
  * @throws UserError a trial refusal or the needs-key sentence (hosted mode only)
@@ -171,13 +185,15 @@ export function resolveModel(
   const row = settings.connection_id === null ? null : connections.get(db, settings.connection_id);
   if (row && settings.model) return { settings, conn: resolveConn(row, env, db), trial: null };
   const policy = trialOf(db);
-  if (policy && role === 'writer' && purpose !== 'other' && !row && !hasGlobalConnection(db, role)) {
-    const state = policy.state()[purpose];
+  const kind = trialKindOf(role, purpose);
+  if (policy && kind && !row && !hasGlobalConnection(db, role)) {
+    const state = policy.state()[kind];
     if (state === 'left' && policy.conn) {
-      const trialSettings: ModelSettingsRow = { ...settings, model: policy.model, max_tokens: policy.maxTokens[purpose], reasoning_effort: policy.reasoningEffort };
-      return { settings: trialSettings, conn: policy.conn, trial: { kind: purpose, policy } };
+      const model = kind === 'check' ? policy.editorModel : policy.model;
+      const trialSettings: ModelSettingsRow = { ...settings, model, max_tokens: policy.maxTokens[kind], reasoning_effort: policy.reasoningEffort };
+      return { settings: trialSettings, conn: policy.conn, trial: { kind, policy } };
     }
-    if (state !== 'left' && state !== 'off' && hasNoConnection(db)) throw trialRefusal(purpose, state);
+    if (state !== 'left' && state !== 'off' && hasNoConnection(db)) throw trialRefusal(kind, state);
   }
   refuseWithoutKey(db);
   throw new NotConfiguredError(role, storyId, settings.story_id !== null);

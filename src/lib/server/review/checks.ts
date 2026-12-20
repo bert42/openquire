@@ -12,6 +12,7 @@ import { pendingRewrite } from './pending';
 import { buildCheckMessages } from './prompts';
 import { parseFindings, type Category, type Confidence } from './reply';
 import { editorSettings, resolveModel } from '../models/settings';
+import { tooLongRefusal, trialEstimate, trialTicket, wrapTrial } from '../policy/trial';
 import { modelRequest } from '../models/request';
 import { steps, type StepRow } from './steps';
 
@@ -148,25 +149,34 @@ export function assertEditable(db: Database, draftId: number): DraftRow {
 
 /**
  * Starts an editor check of the draft's current text (its latest step): inserts the checks row and starts a 'check'
- * generation into it with the editor's settings; finishCheck stores the findings when it ends.
+ * generation into it with the editor's settings; finishCheck stores the findings when it ends. In hosted mode, with no
+ * editor connection, the check may run on the free trial (resolveModel with purpose 'check'): its messages are then
+ * wrapped (wrapTrial), a request whose trialEstimate passes the trial's input cap is refused before anything is counted,
+ * and the run carries a trial ticket.
  * @param db open database
  * @param env environment variables, for connections whose key comes from an env var
  * @param draftId draft id
  * @returns the new check id and the generation id
  * @throws UserError 404 (no draft); 409 (accepted, or busy); 400 (empty text, editor not configured, key unresolved,
- *   request over the editor model's context length)
+ *   request over the editor model's context length); in hosted mode the trial's refusals (used, running, spent, today's
+ *   budget, too long) or the needs-key sentence
  */
 export function startCheck(db: Database, env: Env, draftId: number): { checkId: number; generationId: number } {
   const { id, generationId } = startRun(db, () => {
     const thread = threads.get(db, assertEditable(db, draftId).thread_id)!;
     const step = steps.latest(db, draftId);
     if (step.text.trim() === '') throw new UserError('There is no text to check yet.', 400);
-    const { settings, conn } = resolveModel('editor', db, thread.story_id, env);
+    const { settings, conn, trial } = resolveModel('editor', db, thread.story_id, env, 'check');
+    const built = checkMessages(db, thread, draftId, step.text, settings.prompt);
+    const messages = trial ? wrapTrial(built, trial.kind) : built;
+    const size = trial ? trialEstimate(messages) : 0;
+    if (trial && size > trial.policy.inputTokens) throw tooLongRefusal();
     return {
       scope: { threadId: thread.id },
       kind: 'check',
       conn,
-      request: modelRequest(settings, checkMessages(db, thread, draftId, step.text, settings.prompt)),
+      request: modelRequest(settings, messages),
+      trial: trial ? trialTicket(trial.policy, trial.kind, size) : null,
       insert: () => Number(db.query('INSERT INTO checks (draft_id, step_id) VALUES (?, ?)').run(draftId, step.id).lastInsertRowid),
       finish: (checkId, status) => finishCheck(db, checkId, status),
     };

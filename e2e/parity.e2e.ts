@@ -230,7 +230,7 @@ test.describe('parity with the legacy app', () => {
     expect(m.width).toBeLessThanOrEqual(m.limit + 1);
 
     const card = page.locator('#draft-card');
-    await card.getByRole('button', { name: 'Edit' }).click();
+    await card.getByRole('button', { name: 'Edit', exact: true }).click();
     m = await measure(page, '#draft-card textarea');
     expect(m.width).toBeLessThanOrEqual(m.limit + 1);
     await card.locator('textarea').fill('');

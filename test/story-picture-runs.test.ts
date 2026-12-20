@@ -345,10 +345,11 @@ test('a hosted account whose writer would be the trial is told the story picture
   const hosted: TrialPolicy = {
     conn: null,
     model: '',
+    editorModel: '',
     reasoningEffort: 'off',
-    maxTokens: { brainstorm: 0, chapter: 0 },
+    maxTokens: { brainstorm: 0, chapter: 0, check: 0 },
     inputTokens: 0,
-    state: () => ({ brainstorm: 'off', chapter: 'off' }),
+    state: () => ({ brainstorm: 'off', chapter: 'off', check: 'off' }),
     begin: () => {
       throw new Error('no trial');
     },

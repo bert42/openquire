@@ -1,4 +1,5 @@
 import type { ChatMessage, Usage } from '#lib/server/llm/client';
+import { requestClearedText } from '#lib/server/workbench/generations';
 
 /** "What was sent" for one generation, ready to show: the request parameters, every message verbatim, size and usage. */
 export type RequestView = {
@@ -9,6 +10,8 @@ export type RequestView = {
   messages: { role: ChatMessage['role']; content: string }[];
   estimate: number;
   usage: string;
+  /** The sentence to show instead of the request when its stored copy was cleared, else null. */
+  clearedText: string | null;
 };
 
 /**
@@ -26,7 +29,7 @@ function usageText(u: Usage): string {
  * the texts of the legacy view.
  * @param view the stored request body, its messages, the size estimate and the reported usage
  */
-export function toRequestView(view: { body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage }): RequestView {
+export function toRequestView(view: { body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage; cleared?: boolean }): RequestView {
   const b = view.body as Record<string, unknown> & { reasoning?: { effort?: unknown } };
   return {
     model: String(b.model),
@@ -36,5 +39,6 @@ export function toRequestView(view: { body: Record<string, unknown>; messages: C
     messages: view.messages.map((m) => ({ role: m.role, content: m.content })),
     estimate: view.estimate,
     usage: usageText(view.usage),
+    clearedText: view.cleared ? requestClearedText() : null,
   };
 }

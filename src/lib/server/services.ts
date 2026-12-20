@@ -664,17 +664,17 @@ export function restoreRevision(db: Database, ownerId: number, chapterId: number
 
 /**
  * "What was sent": the stored request body of one generation, its messages, the estimated prompt size and the usage
- * the provider reported.
+ * the provider reported. A request older than REQUEST_KEEP_DAYS was cleared: `cleared` is true and the body is only the stub.
  * @param db open database
  * @param generationId generation id
  * @returns the view, or null when the generation does not exist
  */
-export function requestView(db: Database, generationId: number): { body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage } | null {
+export function requestView(db: Database, generationId: number): { body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage; cleared: boolean } | null {
   const gen = getGeneration(db, generationId);
   if (!gen) return null;
   const body = JSON.parse(gen.request_json) as Record<string, unknown>;
   const messages = Array.isArray(body.messages) ? (body.messages as ChatMessage[]) : [];
-  return { body, messages, estimate: estimateTokens(messages), usage: generationUsage(db, gen) };
+  return { body, messages, estimate: estimateTokens(messages), usage: generationUsage(db, gen), cleared: body.cleared === true };
 }
 
 /**

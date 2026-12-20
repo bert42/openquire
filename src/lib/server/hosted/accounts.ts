@@ -87,6 +87,24 @@ const MIGRATIONS: string[] = [
   );
   CREATE TABLE audit (id INTEGER PRIMARY KEY, at TEXT NOT NULL, action TEXT NOT NULL, account_id TEXT NOT NULL, reason TEXT);
   `,
+  // the free editor check is a third trial kind: trial_use is rebuilt with the wider CHECK, its rows kept
+  `
+  CREATE TABLE trial_use_new (
+    trial_key TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('brainstorm', 'chapter', 'check')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    live_since TEXT,
+    reserved INTEGER NOT NULL DEFAULT 0,
+    reserved_day TEXT,
+    run_token TEXT,
+    used_at TEXT,
+    PRIMARY KEY (trial_key, kind)
+  );
+  INSERT INTO trial_use_new (trial_key, kind, attempts, live_since, reserved, reserved_day, run_token, used_at)
+    SELECT trial_key, kind, attempts, live_since, reserved, reserved_day, run_token, used_at FROM trial_use;
+  DROP TABLE trial_use;
+  ALTER TABLE trial_use_new RENAME TO trial_use;
+  `,
 ];
 
 /**

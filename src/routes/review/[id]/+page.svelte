@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { enhance, type SubmitFunction } from '$app/forms';
 	import { goto, invalidate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -67,6 +67,19 @@
 
 	/** Check / Check again: follows the new check at once. */
 	const checkEnhance = refusals.submit({ follow: (id) => check.follow(id) });
+
+	/**
+	 * Arriving with ?check=1 (the workbench's Editor check): drops it from the address first, so a reload does not start
+	 * another, then presses Check unless the review is closed or the editor already reads. A refusal shows in the bar.
+	 */
+	async function checkOnArrival(): Promise<void> {
+		if (page.url.searchParams.get('check') !== '1') return;
+		const url = new URL(page.url.href);
+		url.searchParams.delete('check');
+		await goto(url, { replace: true, shallow: true });
+		if (!review.closed && !live) bar?.check();
+	}
+	onMount(() => void checkOnArrival());
 
 	// --- findings -------------------------------------------------------------------------------------------------
 

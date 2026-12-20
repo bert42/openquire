@@ -36,7 +36,7 @@ built from.
   (`startPictureGeneration` for a portrait, `startStoryPictureGeneration` for a story picture: an image request, no
   chat request, no outcome) but use `runState`, `stopRun` and `discardRuns`. A story picture's scene run is an
   ordinary chat kind (`scene`) started through `startRun`.
-- `generations.ts` starts, streams and aborts runs, and stores each request exactly as sent. A run is scoped to exactly
+- `generations.ts` starts, streams and aborts runs, and stores each request exactly as sent, for `REQUEST_KEEP_DAYS` (7) days: `clearOldRequests(db, now, days)` replaces the body of every finished generation older than that with the stub `{"cleared":true,"max_tokens":n}` (max_tokens only when the body had a number, so the over-limit messages keep working; the rows stay). `tidyOnOpen(db)` runs it where `markInterrupted` runs (local and hosted runtimes) and VACUUMs when free pages exceed 2 MB (a failure is logged, never stops startup); starting a run repeats the clear at most once an hour per database. `requestView` reports `cleared`, and "what was sent" shows `requestClearedText()` instead of the messages. A run is scoped to exactly
   one of a thread, a story (a notes run, a plan ask, or a story picture's scene and picture) or the owner's library (a
   `sheet` run writing into `character_drafts`, a `picture` run into `picture_drafts`). Kinds are `brainstorm`, `draft`,
   `check`, `rewrite`, `notes`, `sheet`, `picture`, `plan` (writes into `plan_runs`), `scene` and `story_picture` (both

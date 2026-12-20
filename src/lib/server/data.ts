@@ -335,7 +335,7 @@ export interface Data {
   };
   generations: {
     get(id: number): Promise<GenerationRow | null>;
-    requestView(id: number): Promise<{ body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage } | null>;
+    requestView(id: number): Promise<{ body: Record<string, unknown>; messages: ChatMessage[]; estimate: number; usage: Usage; cleared: boolean } | null>;
   };
   account: {
     /** Every file of the owner's download (stories as HTML and JSON, characters.json, portraits); see export/everything. */

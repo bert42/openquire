@@ -114,8 +114,23 @@ function hostnameOf(conn: Conn): string {
   }
 }
 
+/** (base URL, model) pairs that answered HTTP 400 to `reasoning_effort: 'none'`; remembered for the life of the process. */
+const noneRefused = new Set<string>();
+
+/** The key a (connection, model) pair is remembered under: the base URL without trailing slashes, a newline, the model. */
+function pairKey(conn: Conn, model: string): string {
+  return conn.baseUrl.replace(/\/+$/, '') + '\n' + model;
+}
+
+/** Forgets every (base URL, model) pair that refused `reasoning_effort: 'none'`. For tests. */
+export function resetReasoningNoneRefusals(): void {
+  noneRefused.clear();
+}
+
 /**
  * Builds the exact JSON body sent to /chat/completions.
+ * Reasoning "off" per host: openrouter.ai gets `reasoning: {effort: 'none'}`, api.deepseek.com `thinking: {type: 'disabled'}` (and
+ * `{type: 'enabled'}` for low/medium/high), every other host `reasoning_effort: 'none'` unless that (base URL, model) pair answered 400 to it before.
  * @param conn Connection (its host decides the reasoning parameter shape).
  * @param p Chat parameters.
  * @param stream Whether to request streaming (adds stream_options.include_usage).
@@ -131,8 +146,12 @@ export function buildRequestBody(conn: Conn, p: ChatParams, stream: boolean): Re
   if (stream) body.stream_options = { include_usage: true };
   if (hostnameOf(conn) === 'openrouter.ai') {
     body.reasoning = { effort: p.reasoningEffort === 'off' ? 'none' : p.reasoningEffort };
+  } else if (hostnameOf(conn) === 'api.deepseek.com') {
+    body.thinking = { type: p.reasoningEffort === 'off' ? 'disabled' : 'enabled' };
   } else if (p.reasoningEffort !== 'off') {
     body.reasoning_effort = p.reasoningEffort;
+  } else if (!noneRefused.has(pairKey(conn, p.model))) {
+    body.reasoning_effort = 'none';
   }
   return body;
 }
@@ -251,6 +270,40 @@ export async function request(
 }
 
 /**
+ * Posts a chat body to /chat/completions. When a request that carried `reasoning_effort: 'none'` is answered with HTTP 400 (before any of
+ * the answer was read), remembers that the (base URL, model) pair does not take it and sends the request once more without the field;
+ * the retry's error is the one that surfaces.
+ * @param conn Connection to use.
+ * @param p Chat parameters.
+ * @param stream Whether the body asks for streaming.
+ * @param signal Optional abort signal.
+ * @param consume Reads the successful response.
+ * @param db The database the request is made for, or null.
+ */
+async function postChat(
+  conn: Conn,
+  p: ChatParams,
+  stream: boolean,
+  signal: AbortSignal | undefined,
+  consume: (res: Response, touch: () => void) => Promise<void>,
+  db: Database | null,
+): Promise<void> {
+  const body = buildRequestBody(conn, p, stream);
+  let reached = false;
+  const guarded = (res: Response, touch: () => void) => {
+    reached = true;
+    return consume(res, touch);
+  };
+  try {
+    await request(conn, '/chat/completions', { method: 'POST', body: JSON.stringify(body) }, signal, guarded, db);
+  } catch (e) {
+    if (reached || !(e instanceof LlmError) || e.status !== 400 || body.reasoning_effort !== 'none') throw e;
+    noneRefused.add(pairKey(conn, p.model));
+    await request(conn, '/chat/completions', { method: 'POST', body: JSON.stringify(buildRequestBody(conn, p, stream)) }, signal, consume, db);
+  }
+}
+
+/**
  * Lists the models a connection offers.
  * @param conn Connection to query.
  * @param db The database the request is made for (its outbound policy applies), or null.
@@ -291,7 +344,7 @@ export function sortModels(models: ModelInfo[]): ModelInfo[] {
 export async function chatOnce(conn: Conn, p: ChatParams, db: Database | null = null): Promise<{ content: string; reasoning: string; usage: Usage; ms: number }> {
   const t0 = performance.now();
   let result = { content: '', reasoning: '', usage: null as Usage };
-  await request(conn, '/chat/completions', { method: 'POST', body: JSON.stringify(buildRequestBody(conn, p, false)) }, undefined, async (res) => {
+  await postChat(conn, p, false, undefined, async (res) => {
     const text = await readText(res);
     let j: Json;
     try {
@@ -327,7 +380,7 @@ export async function chatStream(
   db: Database | null = null,
 ): Promise<{ usage: Usage }> {
   let usage: Usage = null;
-  await request(conn, '/chat/completions', { method: 'POST', body: JSON.stringify(buildRequestBody(conn, p, true)) }, signal, async (res, touch) => {
+  await postChat(conn, p, true, signal, async (res, touch) => {
     if (!res.body) throw new LlmError(`${conn.name}: stream ended unexpectedly`, conn.name, null, 'no body');
     let finished = false;
     let done = false;

@@ -172,6 +172,7 @@ test('what was sent: parameters, each message in order, the estimate and the usa
     ],
     estimate: 11, // ceil(42 chars / 4)
     usage: 'Usage: 12 prompt tokens, 3 completion tokens',
+    clearedText: null,
   });
   expect(await call(requestLoad as (e: never) => unknown, '999')).toEqual({ status: 404 });
   expect(await call(requestLoad as (e: never) => unknown, 'x')).toEqual({ status: 404 });

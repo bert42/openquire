@@ -131,11 +131,8 @@ test.describe('the review screen', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  test('Check on the workbench draft opens the review screen of that draft', async ({ page }) => {
-    await page.goto(`/stories/${ids.reviewStoryId}`);
-    await page.waitForLoadState('networkidle');
-    await page.locator('#draft-card').getByRole('button', { name: 'Review & rework', exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/review/${ids.reviewDraftId}$`));
+  test('the review screen of a draft never checked says so and waits for Check', async ({ page }) => {
+    await open(page);
     await expect(paragraphs(page)).toHaveCount(6);
     await expect(paragraph(page, 1)).toHaveText(REVIEW_DRAFT_PARAGRAPHS[0]!);
     await expect(pill(page)).toHaveText('not checked yet');
@@ -144,9 +141,27 @@ test.describe('the review screen', () => {
     await expect(cards(page)).toHaveCount(0);
   });
 
+  test('Editor check on the workbench draft opens the review screen of that draft and starts the check in one click', async ({ page }) => {
+    await page.goto(`/stories/${ids.reviewStoryId}`);
+    await page.waitForLoadState('networkidle');
+    const draft = page.locator('#draft-card');
+    await expect(draft.locator('[data-unchecked]')).toHaveText('The editor has not read this draft yet.');
+    await draft.getByRole('button', { name: 'Editor check', exact: true }).click();
+    // the address loses ?check=1 at once, so a reload starts nothing
+    await expect(page).toHaveURL(new RegExp(`/review/${ids.reviewDraftId}$`));
+    await expect(bar(page)).toContainText('Reviewing draft v1 of Chapter 4');
+    await expect(checkButton(page)).toHaveText(/Check again/, { timeout: 15_000 });
+    await expect(cards(page)).toHaveCount(4);
+    await page.reload();
+    await expect(checkButton(page)).toHaveText('Check again');
+    // back on the workbench the draft counts as read
+    await page.goto(`/stories/${ids.reviewStoryId}`);
+    await expect(draft.getByRole('button', { name: 'Review · 4 open' })).toBeVisible();
+    await expect(draft.locator('[data-unchecked]')).toHaveCount(0);
+  });
+
   test('Check shows the findings beside their paragraphs; editor text is shown as text', async ({ page }) => {
     await open(page);
-    await expect(sentLink(page)).toHaveCount(0);
     await watchStates(page, '#check-btn');
     await check(page);
     // a check that read well flashes green; what was sent to the editor is a quiet link in the bar
@@ -296,6 +311,11 @@ test.describe('the review screen', () => {
     await checkButton(page).click();
     await expect(barError(page)).toContainText('Set a connection and model for the editor first');
     await expect(barError(page).getByRole('link')).toHaveAttribute('href', '/settings/editor');
+    // the same refusal when the check starts on arrival (the workbench's Editor check), and the screen stays open
+    await page.goto(`/review/${ids.reviewDraftId}?check=1`);
+    await expect(barError(page)).toContainText('Set a connection and model for the editor first');
+    await expect(page).toHaveURL(new RegExp(`/review/${ids.reviewDraftId}$`));
+    await expect(paragraphs(page)).toHaveCount(6);
   });
 
   test('a reload while the editor reads re-attaches; the findings come when it ends', async ({ page, request }) => {

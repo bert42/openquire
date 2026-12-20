@@ -35,6 +35,7 @@ export function runtime(): Runtime {
   if (config.dbPath !== ':memory:') mkdirSync(dirname(config.dbPath), { recursive: true });
   const db = openDb(config.dbPath);
   generations.markInterrupted(db);
+  generations.tidyOnOpen(db);
   const made: Runtime = { config, data: createData(db, process.env), db };
   slot[KEY] = made;
   return made;

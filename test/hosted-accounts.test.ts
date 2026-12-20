@@ -149,7 +149,7 @@ test('openAccounts is idempotent on a file', () => {
   const path = join(dir, 'accounts.db');
   openAccounts(path).close();
   const db = openAccounts(path);
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
 });
 
 test('the accounts database runs WAL with synchronous = NORMAL', () => {
