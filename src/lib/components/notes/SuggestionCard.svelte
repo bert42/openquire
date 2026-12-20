@@ -10,7 +10,7 @@
 
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
-	import { enhance } from '$app/forms';
+	import { enhance, type ActionResult } from '$app/forms';
 	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
@@ -37,10 +37,15 @@
 		skipAction?: string;
 		/** More lines under a pending card's reason (the cast's chapter and the other stories it reaches). */
 		details?: Snippet;
-		/** Awaited before an Apply goes out (the page saves typing the apply must work on). */
-		beforeApply?: () => Promise<unknown>;
-		/** Called after a successful Apply was applied (the page re-read). */
-		onapplied?: () => void;
+		/**
+		 * Awaited before an Apply goes out (the page saves typing the apply must work on); false cancels the Apply and the
+		 * card shows blockedText.
+		 */
+		beforeApply?: () => Promise<boolean>;
+		/** What the card says when beforeApply cancelled an Apply. */
+		blockedText?: string;
+		/** Called after an Apply's result was applied (the page re-read), whatever it was; not after a cancelled one. */
+		afterApply?: (result: ActionResult) => void;
 		/** The refusal of this card's last action. */
 		refusal?: RefusalView | null;
 		/** The run is still live, or the page is re-reading it. */
@@ -70,7 +75,8 @@
 		skipAction = '?/skip',
 		details,
 		beforeApply,
-		onapplied,
+		blockedText = 'Nothing was applied.',
+		afterApply,
 		refusal = null,
 		disabled = false,
 		onresult,
@@ -95,13 +101,19 @@
 		box?.setSelectionRange(draft.length, draft.length);
 	}
 
-	/** An Apply form: beforeApply is awaited first; the result is noted and the page re-read. */
+	/** beforeApply refused the last Apply: the card says blockedText until the next one. */
+	let blocked = $state(false);
+
+	/** An Apply form: beforeApply is awaited first (false cancels); the result is noted and the page re-read. */
 	const applySubmit = submitting({
-		before: async () => void (await beforeApply?.()),
-		onResult: () => onresult?.(),
-		after: (result) => {
-			if (result.type === 'success') onapplied?.();
+		before: async () => {
+			blocked = false;
+			const ok = (await beforeApply?.()) !== false;
+			blocked = !ok;
+			return ok;
 		},
+		onResult: () => onresult?.(),
+		after: (result) => afterApply?.(result),
 	});
 	/** A Skip form: the result is noted and the page re-read. */
 	const skipSubmit = submitting({ onResult: () => onresult?.() });
@@ -176,7 +188,7 @@
 		</details>
 	{/if}
 
-	<ErrorSlot error={refusal?.error} link={refusal?.link} />
+	<ErrorSlot error={blocked ? blockedText : refusal?.error} link={blocked ? undefined : refusal?.link} />
 </article>
 
 <style>

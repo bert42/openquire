@@ -41,7 +41,7 @@ test('migration 21 makes the cast tables with their checks, defaults and cascade
     db.query("INSERT INTO cast_snapshots (story_id, character_id, personality, looks, voice, layer, reason) VALUES (1, 1, 'p', 'l', 'v', 'y', 'suggestions')").run().lastInsertRowid,
   );
   expect(() => db.query("INSERT INTO cast_snapshots (story_id, character_id, personality, looks, voice, layer, reason) VALUES (1, 1, 'p', 'l', 'v', 'y', 'nope')").run()).toThrow();
-  expect(db.query('SELECT texts_after FROM cast_snapshots WHERE id = ?').get(snap)).toEqual({ texts_after: null });
+  expect(db.query('SELECT texts_after, drifted FROM cast_snapshots WHERE id = ?').get(snap)).toEqual({ texts_after: null, drifted: 0 });
   const run = Number(db.query("INSERT INTO cast_runs (story_id, kind, chapter_id, read_to) VALUES (1, 'chapter', 1, 1)").run().lastInsertRowid);
   expect(() => db.query("INSERT INTO cast_runs (story_id, kind, read_to) VALUES (1, 'other', 1)").run()).toThrow();
   expect(() => db.query("INSERT INTO cast_runs (story_id, kind) VALUES (1, 'distill')").run()).toThrow();

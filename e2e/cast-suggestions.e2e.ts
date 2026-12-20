@@ -242,6 +242,47 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(layer(page)).toHaveValue(expected);
   });
 
+  test('a failed save of In this story stops the apply and says so; the button is ready again', async ({ page }) => {
+    await open(page);
+    await start(page);
+    await page.route('**/api/stories/*/cast/*/autosave', (route) => route.fulfill({ status: 500, body: 'down' }));
+    const typed = `${CAST_TEXTS.mara.story} She hums to the gulls.`;
+    await layer(page).fill(typed);
+    await card(page, 2).getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(card(page, 2).locator('.error-slot')).toContainText('In this story could not be saved, so nothing was applied.');
+    await expect(card(page, 2)).toHaveAttribute('data-state', 'pending');
+    await expect(card(page, 2).getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();
+    await expect(layer(page)).toHaveValue(typed);
+    // Apply all is stopped the same way
+    await block(page).getByRole('button', { name: /Apply all/ }).click();
+    await dialog(page).locator('[data-confirm-ok]').click();
+    await expect(page.locator('#cast-cards-refusal')).toContainText('In this story could not be saved, so nothing was applied.');
+    await expect(block(page)).toContainText('5 pending · 0 applied');
+    await page.unroute('**/api/stories/*/cast/*/autosave');
+    // once it saves, the apply goes out on the saved text
+    await card(page, 2).getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(card(page, 2)).toHaveAttribute('data-state', 'applied');
+    await expect(layer(page)).toHaveValue(`${MARA_STORY_APPLIED} She hums to the gulls.`);
+  });
+
+  test('while an apply is out the In this story box takes no typing, so nothing stale is saved over the result', async ({ page }) => {
+    await open(page);
+    await start(page);
+    await page.route(/\?\/applyCast$/, async (route) => {
+      await new Promise((r) => setTimeout(r, 1000));
+      await route.continue();
+    });
+    await card(page, 2).getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(layer(page)).toHaveAttribute('readonly', '');
+    await expect(card(page, 2)).toHaveAttribute('data-state', 'applied');
+    await expect(layer(page)).not.toHaveAttribute('readonly', '');
+    await expect(layer(page)).toHaveValue(MARA_STORY_APPLIED);
+    await page.unroute(/\?\/applyCast$/);
+    await page.waitForTimeout(1500);
+    await page.reload();
+    await expect(layer(page)).toHaveValue(MARA_STORY_APPLIED);
+  });
+
   test('starting again over undecided suggestions asks first; Cancel keeps the set, Start again replaces it', async ({ page }) => {
     await open(page);
     await start(page);

@@ -306,6 +306,23 @@ test('changedSince follows a hand edit after an apply, and restore still snapsho
   expect((await data.castSuggestions.state(LOCAL_OWNER_ID, storyId)).history[0]!.changedSince).toBe(true);
 });
 
+test('a hand edit between two applies of one run still counts as changed since: restore warns', async () => {
+  for (const viaAll of [false, true]) {
+    const { db, data, storyId, mara, idOf } = await withSuggestions();
+    await data.castSuggestions.apply(LOCAL_OWNER_ID, idOf(1));
+    characters.update(db, mara, { voice: 'Low. Even. Hoarse by hand.' });
+    if (viaAll) await data.castSuggestions.applyAll(LOCAL_OWNER_ID, storyId);
+    else await data.castSuggestions.apply(LOCAL_OWNER_ID, idOf(4));
+    const s = await data.castSuggestions.state(LOCAL_OWNER_ID, storyId);
+    const snap = s.history.find((h) => h.characterId === mara)!;
+    expect(snap.changedSince).toBe(true);
+    // right after the restore her texts equal the snapshot: restoring it again loses nothing
+    await data.castSuggestions.restore(LOCAL_OWNER_ID, snap.id);
+    expect(characters.get(db, mara)!.voice).toBe('Low. Even.');
+    expect((await data.castSuggestions.state(LOCAL_OWNER_ID, storyId)).history.find((h) => h.id === snap.id)!.changedSince).toBe(false);
+  }
+});
+
 test('restore for a member who left the cast writes the sheet back but no layer', async () => {
   const { db, data, storyId, mara, idOf } = await withSuggestions();
   await data.castSuggestions.apply(LOCAL_OWNER_ID, idOf(2));

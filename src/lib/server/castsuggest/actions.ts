@@ -162,12 +162,29 @@ function snapshotFor(db: Database, runId: number, storyId: number, characterId: 
   const used = db
     .query('SELECT snapshot_id FROM cast_suggestions WHERE run_id = ? AND character_id = ? AND snapshot_id IS NOT NULL ORDER BY seq LIMIT 1')
     .get(runId, characterId) as { snapshot_id: number } | null;
-  if (used) return used.snapshot_id;
+  if (used) {
+    // her texts changed since the run's last apply to her (a hand edit, another story's apply): the next texts_after
+    // includes that change, so remember it, or a restore would undo it without a warning
+    const snap = db.query('SELECT texts_after FROM cast_snapshots WHERE id = ?').get(used.snapshot_id) as { texts_after: string | null } | null;
+    if (snap?.texts_after != null && differsFrom(before, JSON.parse(snap.texts_after) as Texts)) {
+      db.query('UPDATE cast_snapshots SET drifted = 1 WHERE id = ?').run(used.snapshot_id);
+    }
+    return used.snapshot_id;
+  }
   return Number(
     db
       .query("INSERT INTO cast_snapshots (story_id, character_id, personality, looks, voice, layer, reason) VALUES (?, ?, ?, ?, ?, ?, 'suggestions')")
       .run(storyId, characterId, before.personality, before.looks, before.voice, before.layer).lastInsertRowid,
   );
+}
+
+/**
+ * Whether two sets of a member's four texts differ.
+ * @param a one set
+ * @param b the other
+ */
+function differsFrom(a: Texts, b: Texts): boolean {
+  return a.personality !== b.personality || a.looks !== b.looks || a.voice !== b.voice || a.layer !== b.layer;
 }
 
 /** A suggestion with its run, or null when the suggestion no longer exists. */
@@ -204,18 +221,19 @@ function editorConfigured(db: Database, storyId: number): boolean {
 
 /**
  * Whether a character's texts were changed since the latest apply or restore that used a snapshot left them: they differ
- * from what it left, and also from the snapshot itself (when they equal the snapshot, a restore loses nothing). Her
- * layer counts only while she is in the story's cast.
+ * from the snapshot itself (when they equal it, a restore loses nothing), and either from what it left or an apply in
+ * between already found them changed (drifted: that change is in texts_after now). Her layer counts only while she is
+ * in the story's cast.
  * @param db open database
- * @param snap the snapshot's story, character, texts, and the stored texts_after JSON (null when nothing has used it yet)
+ * @param snap the snapshot's story, character, texts, the stored texts_after JSON (null when nothing has used it yet) and drifted
  */
-function changedSince(db: Database, snap: Texts & { story_id: number; character_id: number; texts_after: string | null }): boolean {
+function changedSince(db: Database, snap: Texts & { story_id: number; character_id: number; texts_after: string | null; drifted: number }): boolean {
   if (snap.texts_after === null) return false;
   const c = db.query('SELECT personality, looks, voice FROM characters WHERE id = ?').get(snap.character_id) as Omit<Texts, 'layer'> | null;
   if (!c) return false;
   const member = db.query('SELECT layer FROM story_characters WHERE story_id = ? AND character_id = ?').get(snap.story_id, snap.character_id) as { layer: string } | null;
   const differs = (t: Texts) => c.personality !== t.personality || c.looks !== t.looks || c.voice !== t.voice || (member !== null && member.layer !== t.layer);
-  return differs(JSON.parse(snap.texts_after) as Texts) && differs(snap);
+  return differs(snap) && (snap.drifted === 1 || differs(JSON.parse(snap.texts_after) as Texts));
 }
 
 /**
@@ -262,9 +280,9 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
   const history = (
     db
       .query(
-        'SELECT s.id, s.story_id, s.character_id, c.name, s.personality, s.looks, s.voice, s.layer, s.reason, s.created_at, s.texts_after FROM cast_snapshots s JOIN characters c ON c.id = s.character_id WHERE s.story_id = ? ORDER BY s.id DESC LIMIT ?',
+        'SELECT s.id, s.story_id, s.character_id, c.name, s.personality, s.looks, s.voice, s.layer, s.reason, s.created_at, s.texts_after, s.drifted FROM cast_snapshots s JOIN characters c ON c.id = s.character_id WHERE s.story_id = ? ORDER BY s.id DESC LIMIT ?',
       )
-      .all(story.id, HISTORY_LIMIT) as (Texts & { id: number; story_id: number; character_id: number; name: string; reason: 'suggestions' | 'restore'; created_at: string; texts_after: string | null })[]
+      .all(story.id, HISTORY_LIMIT) as (Texts & { id: number; story_id: number; character_id: number; name: string; reason: 'suggestions' | 'restore'; created_at: string; texts_after: string | null; drifted: number })[]
   ).map((h) => ({
     id: h.id,
     characterId: h.character_id,

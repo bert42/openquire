@@ -13,7 +13,16 @@
 	 * Mount it keyed by the member, so the field's text belongs to her. A saved layer reloads the story's cast (the layout
 	 * data), so coming back to her shows what was saved. flush() saves pending typing at once (before an apply).
 	 */
-	let { storyId, member }: { storyId: number; member: CastMember } = $props();
+	let {
+		storyId,
+		member,
+		held = false,
+	}: {
+		storyId: number;
+		member: CastMember;
+		/** An apply or restore is out: In this story takes no typing until it is back (the panel is then mounted again). */
+		held?: boolean;
+	} = $props();
 
 	const url = untrack(() => `/api/stories/${storyId}/cast/${member.characterId}/autosave`);
 	/** The text in the box, typed or saved: whether Remove asks first follows it. */
@@ -42,7 +51,7 @@
 	</div>
 	<div class="grid gap-1.5">
 		<label for="cast-layer" class="label">In this story <span class="muted layer-hint">optional; only this story sees it</span></label>
-		<AutosaveField bind:this={field} {url} field="layer" bind:value={layer} multiline story autogrow rows={4} id="cast-layer" onsaved={() => invalidate('openquire:story')} />
+		<AutosaveField bind:this={field} readonly={held} {url} field="layer" bind:value={layer} multiline story autogrow rows={4} id="cast-layer" onsaved={() => invalidate('openquire:story')} />
 	</div>
 	<p class="muted text-sm">The model gets the sheet, then this.</p>
 </div>

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ActionResult, SubmitFunction } from '$app/forms';
-import { createRefusals, showNotice, submitting } from '#lib/client/results.svelte';
+import { createRefusals, showNotice, submitting, SUBMIT_CANCELLED } from '#lib/client/results.svelte';
 import { onToast, type Toast } from '#lib/client/toast';
 import { findingScope, refusalIn, suggestionScope, type NotesScope, type ReviewScope } from '#lib/results/scopes';
 
@@ -31,7 +31,7 @@ async function run(submit: SubmitFunction, result: ActionResult, calls: Calls = 
   const input = {
     action: new URL('http://x/?/a'),
     formData: new FormData(),
-    formElement: {} as HTMLFormElement,
+    formElement: new EventTarget() as HTMLFormElement,
     controller: new AbortController(),
     submitter: null,
     cancel: () => void (cancelled = true),
@@ -175,6 +175,12 @@ describe('submitting', () => {
     expect(order).toEqual(['before']);
     expect(ok.cancelled).toBe(false);
     expect(ok.update).toHaveLength(1);
+    // the form hears that its post was cancelled, so the button that sent it stops waiting
+    let heard = 0;
+    const listening: Parameters<SubmitFunction>[0] = { formElement: new EventTarget() } as unknown as Parameters<SubmitFunction>[0];
+    listening.formElement.addEventListener(SUBMIT_CANCELLED, () => heard++);
+    await submitting({ before: () => false })({ ...listening, cancel: () => {} } as Parameters<SubmitFunction>[0]);
+    expect(heard).toBe(1);
     const stopped = await run(submitting({ before: () => false }), succeeded());
     expect(stopped.cancelled).toBe(true);
     expect(stopped.update).toEqual([]);

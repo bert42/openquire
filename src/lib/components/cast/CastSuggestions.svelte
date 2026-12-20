@@ -21,12 +21,13 @@
 		/** The page's applied form result, for the refusals and the Apply all notice. */
 		form: unknown;
 		/**
-		 * Saves typing still pending in the member panel; awaited before an Apply, Apply all or Restore goes out, so the
-		 * server applies on the saved text and no late save writes over the result.
+		 * Saves typing still pending in the member panel (and holds the panel until afterWrite); awaited before an Apply,
+		 * Apply all or Restore goes out, so the server applies on the saved text and no late save writes over the result.
+		 * False (the save failed) cancels the post, which then says so.
 		 */
-		beforeWrite?: () => Promise<unknown>;
-		/** Called after an Apply, Apply all or Restore was applied and the page re-read: a member's texts may have changed. */
-		onchanged?: () => void;
+		beforeWrite?: () => Promise<boolean>;
+		/** Called after an Apply, Apply all or Restore was applied and the page re-read; changed: it succeeded. */
+		afterWrite?: (changed: boolean) => void;
 	};
 
 	/**
@@ -36,7 +37,7 @@
 	 * lands, the change, the reason, the chapter and the other stories a sheet change reaches) with Apply, Skip and Apply
 	 * all, and the earlier versions with Restore. A live run (just started, or found by a reload) is followed to its end.
 	 */
-	let { view, memberIds, form, beforeWrite, onchanged }: Props = $props();
+	let { view, memberIds, form, beforeWrite, afterWrite }: Props = $props();
 
 	/** Where a field's change lands, as the card's head says it. */
 	const PLACE: Record<CastField, string> = {
@@ -47,6 +48,8 @@
 	};
 	/** A pending card whose passage is gone (mirrors castsuggest's CANNOT_APPLY_TEXT). */
 	const CANNOT_APPLY = 'This passage is no longer in the text, so the change cannot be applied.';
+	/** An Apply, Apply all or Restore stopped because what was typed in In this story could not be saved. */
+	const NOT_SAVED = 'In this story could not be saved, so nothing was applied. Try again once it saves.';
 	/** A pending card whose character left the cast (mirrors castsuggest's GONE_MEMBER_TEXT). */
 	const GONE_MEMBER = "This character is no longer in the story's cast.";
 
@@ -116,18 +119,31 @@
 		};
 	};
 
-	/**
-	 * Tells the page a member's texts may have changed, after a successful result.
-	 * @param result the action's result
-	 */
-	const changed = (result: { type: string }) => {
-		if (result.type === 'success') onchanged?.();
-	};
-	/** Waits for the member panel's pending typing to be saved. */
-	const saveFirst = async () => void (await beforeWrite?.());
+	/** Where the last Apply all or Restore was stopped by a failed save, or null. */
+	let blockedAt = $state<'cards' | 'history' | null>(null);
 
-	/** Apply all and Restore: the member panel's typing is saved first; the page is re-read, then the panel is told. */
-	const textSubmit = submitting({ before: saveFirst, after: changed });
+	/**
+	 * Waits for the member panel's pending typing to be saved; false when it could not be.
+	 */
+	const saveFirst = async (): Promise<boolean> => (await beforeWrite?.()) !== false;
+
+	/**
+	 * The submit of Apply all or Restore: the member panel's typing is saved first (a failed save cancels the post and
+	 * says so in the block's place), the page is re-read, then the page is told.
+	 * @param place where a failed save is said
+	 */
+	const writeSubmit = (place: 'cards' | 'history') =>
+		submitting({
+			before: async () => {
+				blockedAt = null;
+				const ok = await saveFirst();
+				if (!ok) blockedAt = place;
+				return ok;
+			},
+			after: (result) => afterWrite?.(result.type === 'success'),
+		});
+	const allSubmit = writeSubmit('cards');
+	const restoreSubmit = writeSubmit('history');
 	/** Stop: the page is re-read; the run's own end is followed by the stream. */
 	const stopSubmit = submitting();
 </script>
@@ -209,12 +225,14 @@
 			<h3>Suggestions</h3>
 			<div class="counts muted">{view.counts.pending} pending · {view.counts.applied} applied · {view.counts.skipped} skipped</div>
 			{#if applicable >= 2}
-				<form method="post" action="?/applyAllCast" use:enhance={textSubmit} class="contents">
+				<form method="post" action="?/applyAllCast" use:enhance={allSubmit} class="contents">
 					<ActionButton label="Apply all ({applicable})" busyLabel="Applying…" size="sm" confirm={applyAllCastConfirm(applicable)} disabled={live} />
 				</form>
 			{/if}
 		</div>
-		<ErrorSlot error={cardsRefusal?.error} link={cardsRefusal?.link} />
+		<div id="cast-cards-refusal">
+			<ErrorSlot error={blockedAt === 'cards' ? NOT_SAVED : cardsRefusal?.error} link={blockedAt === 'cards' ? undefined : cardsRefusal?.link} />
+		</div>
 		{#if appliedAll && !cardsRefusal}
 			<Callout tone="success">Applied {appliedAll.applied}. {appliedAll.left === 0 ? 'Nothing is left pending.' : `${appliedAll.left} still pending.`}</Callout>
 		{/if}
@@ -242,7 +260,8 @@
 							skipAction="?/skipCast"
 							{details}
 							beforeApply={saveFirst}
-							onapplied={() => onchanged?.()}
+							blockedText={NOT_SAVED}
+							afterApply={(result) => afterWrite?.(result.type === 'success')}
 							refusal={refusalFor(s.id)}
 							disabled={live}
 						/>
@@ -255,14 +274,14 @@
 	{#if view.history.length > 0}
 		<section class="history" id="cast-history">
 			<h3>Earlier versions</h3>
-			<ErrorSlot error={historyRefusal?.error} link={historyRefusal?.link} />
+			<ErrorSlot error={blockedAt === 'history' ? NOT_SAVED : historyRefusal?.error} link={blockedAt === 'history' ? undefined : historyRefusal?.link} />
 			<ul class="snapshots">
 				{#each view.history as h (h.id)}
 					<li>
 						<span class="who">{h.characterName}</span>
 						<span class="when"><When at={h.createdAt} /></span>
 						<span class="what">{h.reason === 'suggestions' ? 'before suggestions' : 'before a restore'}</span>
-						<form method="post" action="?/restoreCast" use:enhance={textSubmit} class="contents">
+						<form method="post" action="?/restoreCast" use:enhance={restoreSubmit} class="contents">
 							<input type="hidden" name="snapshot" value={h.id} />
 							<ActionButton label="Restore" busyLabel="Restoring…" variant="ghost" size="xs" confirm={restoreCastConfirm(h.characterName, h.changedSince)} confirmLabel="Restore" disabled={live} />
 						</form>
