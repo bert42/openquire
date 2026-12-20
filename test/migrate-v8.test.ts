@@ -105,7 +105,7 @@ test('migration 9 copies characters into the library and casts, and character se
 test('a fresh database gains no writer row yet', () => {
   const db = new Database(':memory:');
   migrate(db);
-  expect(version(db)).toBe(21);
+  expect(version(db)).toBe(22);
   expect((db.query("SELECT COUNT(*) AS n FROM model_settings WHERE role = 'writer'").get() as { n: number }).n).toBe(0);
   db.close();
 });

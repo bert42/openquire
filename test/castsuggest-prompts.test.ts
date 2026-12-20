@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { CAST_INSTRUCTION, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
+import { CAST_EARLIER_PROPOSED, CAST_INSTRUCTION, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
 
 const base: CastSuggestInput = {
   editorPrompt: 'You are the editor.',
@@ -26,6 +26,31 @@ test('chapter mode without later chapters leaves that sentence out', () => {
     role: 'user',
     content: user(NOTES + '\n## People\n- Mara', '# Chapter 2\nChapter two text.', CAST_INSTRUCTION),
   });
+});
+
+test('a part of a story read in parts names its chapters and lists what the earlier parts proposed', () => {
+  const part = buildCastMessages({
+    ...base,
+    mode: 'distill',
+    chapters: [
+      { number: 4, body: 'Four.' },
+      { number: 5, body: 'Five.' },
+    ],
+    laterExist: true,
+    partial: true,
+    earlier: [{ character: 'Mara', field: 'looks', op: 'add', old: '', new: 'A scar.' }],
+  });
+  expect(part[1]!.content).toBe(
+    user(
+      NOTES + '\n## People\n- Mara',
+      '# Chapters 4 to 5 of the story\n\n## Chapter 4\nFour.\n\n## Chapter 5\nFive.',
+      `# Already proposed from the earlier chapters\n${CAST_EARLIER_PROPOSED}\n{"character":"Mara","field":"looks","op":"add","old":"","new":"A scar."}`,
+      CAST_LATER_CHAPTERS,
+      CAST_INSTRUCTION,
+    ),
+  );
+  // the first part has nothing earlier to list
+  expect(buildCastMessages({ ...base, mode: 'distill', partial: true, earlier: [] })[1]!.content).not.toContain('# Already proposed');
 });
 
 test('distill with empty notes says so and sends every chapter', () => {

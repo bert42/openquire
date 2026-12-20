@@ -36,7 +36,7 @@ test.describe('the cast suggestions on the Cast page', () => {
    * @param request the API context
    * @param model the model id
    */
-  async function setModel(request: APIRequestContext, model: string): Promise<void> {
+  async function setModel(request: APIRequestContext, model: string, contextLength: number = SEEDED_EDITOR.contextLength): Promise<void> {
     const res = await request.post('/settings/editor?/saveEditor', {
       form: {
         connection_id: String(ids.connectionId),
@@ -44,7 +44,7 @@ test.describe('the cast suggestions on the Cast page', () => {
         temperature: '0.2',
         max_tokens: '8000',
         reasoning_effort: 'medium',
-        context_length: String(SEEDED_EDITOR.contextLength),
+        context_length: String(contextLength),
         prompt: DEFAULT_EDITOR_PROMPT,
       },
       headers: { origin: BASE },
@@ -279,6 +279,38 @@ test.describe('the cast suggestions on the Cast page', () => {
     await page.waitForTimeout(1500);
     await page.reload();
     await expect(layer(page)).toHaveValue(MARA_STORY_APPLIED);
+  });
+
+  test('a story longer than the editor context is read in parts instead of being refused', async ({ page, request }) => {
+    // a context of 5 holds not even the first chapter: the refusal names what the first chapter alone needs
+    // (the editor that finds nothing, so the second part's request is no longer than the first's)
+    await setModel(request, 'mock-editor-none', 5);
+    await open(page);
+    await block(page).getByRole('button', { name: 'Read every chapter' }).click();
+    await expect(runError(page)).toContainText('but the editor model takes 5.');
+    const first = Number((await runError(page).textContent())!.match(/about ([\d,]+) tokens/)![1]!.replace(/,/g, ''));
+    // room for the first chapter and no more: the two chapters no longer fit one request
+    await setModel(request, 'mock-editor-none', first);
+    await page.reload();
+    const sentLink = block(page).getByRole('link', { name: 'what was sent' });
+    const idOf = (href: string | null): number => Number(href?.match(/generations\/(\d+)/)?.[1] ?? 0);
+    const before = (await sentLink.count()) > 0 ? idOf(await sentLink.getAttribute('href')) : 0;
+    await block(page).getByRole('button', { name: 'Read every chapter' }).click();
+    try {
+      await dialog(page).waitFor({ state: 'visible', timeout: 1500 });
+      await dialog(page).locator('[data-confirm-ok]').click();
+    } catch {
+      // no undecided suggestions: it started at once
+    }
+    // two requests went out after the one shown before: the newest is the second part's
+    await expect.poll(async () => ((await sentLink.count()) > 0 ? idOf(await sentLink.getAttribute('href')) : 0), { timeout: 15_000 }).toBeGreaterThan(before + 1);
+    await expect(reading(page)).toHaveCount(0);
+    await expect(runError(page)).toHaveText('');
+    await expect(notice(page)).toContainText('The editor has nothing to change in the cast.');
+    await expect(block(page).locator('[data-run-read]')).toHaveText('Read every chapter');
+    await sentLink.click();
+    await expect(page.locator('body')).toContainText('# Chapters 2 to 2 of the story');
+    await expect(page.locator('body')).not.toContainText('## Chapter 1');
   });
 
   test('starting again over undecided suggestions asks first; Cancel keeps the set, Start again replaces it', async ({ page }) => {

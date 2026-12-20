@@ -23,6 +23,13 @@ export const CAST_INSTRUCTION = [
   'When the cast needs no change, reply {"suggestions":[]}.',
 ].join('\n');
 
+/** Told to the editor in a later part of a run that reads the story in parts, above the changes the earlier parts proposed. */
+export const CAST_EARLIER_PROPOSED =
+  'These changes were already proposed from the earlier chapters, which you are not shown now. Do not propose them again. The cast above does not show them yet, so quote only text that is in the cast as shown. If these chapters overtake one of them, propose the newer change and say so in the reason.';
+
+/** A change an earlier part of the same run proposed, as the later parts are told it. */
+export type EarlierProposal = { character: string; field: string; op: string; old: string; new: string };
+
 /** Everything a cast request is built from. */
 export type CastSuggestInput = {
   editorPrompt: string;
@@ -36,12 +43,17 @@ export type CastSuggestInput = {
   chapters: { number: number; body: string }[];
   /** Whether a chapter after the one under review exists. */
   laterExist: boolean;
+  /** distill only: true when the chapters given are not the whole story (a run that reads the story in parts). */
+  partial?: boolean;
+  /** distill only: what the earlier parts of the run proposed; they are not proposed again. */
+  earlier?: EarlierProposal[];
 };
 
 /**
  * Builds the exact messages of a cast run: one system message (the editor prompt and the cast, each member's sheet and
- * "In this story") and one user message (the story notes, read-only; the chapter or the story so far; the
- * later-chapters sentence when it applies; the fixed instruction). Blank parts are left out; names are filled as in a
+ * "In this story") and one user message (the story notes, read-only; the chapter or the story so far, or "Chapters A
+ * to B" for one part of a story read in parts; what the earlier parts proposed; the later-chapters sentence when it
+ * applies; the fixed instruction). Blank parts are left out; names are filled as in a
  * check. Pure.
  * @param input the story state and what to read from
  * @returns the system message and the user message
@@ -61,7 +73,11 @@ export function buildCastMessages(input: CastSuggestInput): ChatMessage[] {
     const c = input.chapters[0]!;
     user.push(`# Chapter ${c.number}\n${c.body}`);
   } else {
-    user.push(['# The story so far', ...input.chapters.map((c) => `## Chapter ${c.number}\n${c.body}`)].join('\n\n'));
+    const heading = input.partial ? `# Chapters ${input.chapters[0]!.number} to ${input.chapters.at(-1)!.number} of the story` : '# The story so far';
+    user.push([heading, ...input.chapters.map((c) => `## Chapter ${c.number}\n${c.body}`)].join('\n\n'));
+    if (input.earlier && input.earlier.length > 0) {
+      user.push(['# Already proposed from the earlier chapters', CAST_EARLIER_PROPOSED, ...input.earlier.map((e) => JSON.stringify(e))].join('\n'));
+    }
   }
   if (input.laterExist) user.push(CAST_LATER_CHAPTERS);
   user.push(CAST_INSTRUCTION);

@@ -476,6 +476,9 @@ CREATE TABLE cast_suggestions (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','skipped','applied')),
   snapshot_id INTEGER REFERENCES cast_snapshots(id) ON DELETE SET NULL);       -- her texts before this run's first apply to her
 `,
+  // 22: a cast run that reads every chapter may read them in parts (a story longer than the editor's context):
+  // read_from is the first chapter number of the part it reads now (or read last), read_to its last
+  `ALTER TABLE cast_runs ADD COLUMN read_from INTEGER NOT NULL DEFAULT 1;`,
 ];
 
 /**

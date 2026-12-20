@@ -176,9 +176,11 @@ export const NOTES_REPLY = [
 export const CAST_STORY_TITLE = 'The Bell Rope';
 
 /** The cast story's chapters, in position order. */
+/** Filler that makes each cast chapter long enough (about 300 tokens) for a test to choose an editor context one chapter fits and two do not. */
+const CAST_FILLER = '\n\n' + 'The tide kept its own count against the harbour wall. '.repeat(22).trim();
 export const CAST_CHAPTERS = [
-  '# Chapter One · The Bell\n\nIvo shouted up the tower stair, loud as ever, and Mara rang the bell to drown him out.',
-  '# Chapter Two · The Rope\n\nThe bell rope ran through her hands in the gale and burnt her palm. Afterwards Ivo spoke only in whispers.',
+  '# Chapter One · The Bell\n\nIvo shouted up the tower stair, loud as ever, and Mara rang the bell to drown him out.' + CAST_FILLER,
+  '# Chapter Two · The Rope\n\nThe bell rope ran through her hands in the gale and burnt her palm. Afterwards Ivo spoke only in whispers.' + CAST_FILLER,
 ];
 
 /**

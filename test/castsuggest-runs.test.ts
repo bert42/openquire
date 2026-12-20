@@ -12,9 +12,9 @@ import { cast, castInputFor } from '../src/lib/server/cast/repo';
 import { characters } from '../src/lib/server/characters/repo';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
-import { buildCastMessages } from '../src/lib/server/castsuggest/prompts';
+import { CAST_EARLIER_PROPOSED, CAST_LATER_CHAPTERS, buildCastMessages } from '../src/lib/server/castsuggest/prompts';
 import { finishCastRun, latestRun, pendingSuggestions } from '../src/lib/server/castsuggest/runs';
-import { distill, suggest } from '../src/lib/server/castsuggest/actions';
+import { distill, stop, suggest } from '../src/lib/server/castsuggest/actions';
 import { startNotesRun } from '../src/lib/server/notes/runs';
 import { startAsk, stopAsk } from '../src/lib/server/plan/runs';
 import { abortGeneration, getGeneration, liveRuns, subscribe } from '../src/lib/server/workbench/generations';
@@ -71,6 +71,26 @@ function setup(opts: { replies?: MockReply[] } = {}) {
   return { db, storyId, mara, ivo, chapterTwo: two.id };
 }
 
+/** Three more chapters of about 600 tokens each: with the editor's context of 2000, the story no longer fits one request. */
+function makeLong(db: Database, storyId: number): void {
+  for (const n of [3, 4, 5]) chapters.add(db, storyId, `Chapter ${n}: ` + 'the sea keeps its own ledger. '.repeat(80), 'generated');
+}
+
+/** Resolves once the run has an outcome (every part ended), or fails after 10 s. */
+async function closed(db: Database, runId: number): Promise<void> {
+  for (let i = 0; i < 500; i++) {
+    if ((db.query('SELECT outcome FROM cast_runs WHERE id = ?').get(runId) as { outcome: string | null }).outcome !== null) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('the cast run did not close');
+}
+
+/** The user message of every request a run sent, in order. */
+function sent(db: Database, runId: number): string[] {
+  const rows = db.query("SELECT request_json FROM generations WHERE kind = 'cast' AND target_id = ? ORDER BY id").all(runId) as { request_json: string }[];
+  return rows.map((r) => (JSON.parse(r.request_json).messages as { content: string }[]).at(-1)!.content);
+}
+
 /** Resolves once the generation has ended (its onEnd has run by then). */
 function ended(db: Database, id: number): Promise<string> {
   return new Promise((resolve) => {
@@ -123,6 +143,78 @@ test('distill reads every chapter in order; read_to is the highest number read',
   const user = (JSON.parse(getGeneration(db, run.generationId)!.request_json).messages as { content: string }[]).at(-1)!.content;
   expect(user).toContain('# The story so far\n\n## Chapter 1\nChapter one: the keeper has two lamps.\n\n## Chapter 2\nChapter two: the rope burns.');
   expect(latestRun(db, storyId)).toMatchObject({ kind: 'distill', chapter_id: null, read_to: 2 });
+});
+
+test('a story over the editor context is read in parts: each part is told what the earlier ones proposed, and the run closes once after the last', async () => {
+  const one = { suggestions: [{ character: 'Mara', field: 'looks', op: 'add', new: 'A scar on her left hand.', reason: 'The rope.', chapter: 2 }] };
+  const two = {
+    suggestions: [
+      { character: 'Mara', field: 'looks', op: 'add', new: 'A scar on her left hand.', reason: 'Said again.', chapter: 4 },
+      { character: 'Ivo Brand', field: 'voice', op: 'remove', old: 'Loud.', reason: 'He whispers now.', chapter: 4 },
+    ],
+  };
+  const old = { suggestions: [{ character: 'Mara', field: 'voice', op: 'add', new: 'Hoarse.', reason: 'Smoke.', chapter: 2 }] };
+  const { db, storyId, mara, ivo } = setup({ replies: [streamed(JSON.stringify(old)), streamed(JSON.stringify(one)), streamed(JSON.stringify(two))] });
+  const earlier = suggest(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await ended(db, earlier.generationId);
+  makeLong(db, storyId);
+
+  const run = distill(db, ENV, LOCAL_OWNER_ID, storyId, true);
+  expect(latestRun(db, storyId)).toMatchObject({ id: run.runId, read_from: 1, read_to: 3, outcome: null });
+  await ended(db, run.generationId);
+  // the older set stays on screen until the whole run has closed
+  expect(pendingSuggestions(db, storyId).map((s) => s.new_text)).toEqual(['Hoarse.']);
+  await closed(db, run.runId);
+
+  const requests = sent(db, run.runId);
+  expect(requests).toHaveLength(3);
+  expect(requests[0]).toContain('# Chapters 1 to 3 of the story\n\n## Chapter 1\n');
+  expect(requests[0]).not.toContain('# Already proposed');
+  expect(requests[0]).toContain(CAST_LATER_CHAPTERS);
+  expect(requests[1]).toContain('# Chapters 4 to 4 of the story\n\n## Chapter 4\n');
+  expect(requests[1]).not.toContain('## Chapter 3\n');
+  expect(requests[1]).toContain(`# Already proposed from the earlier chapters\n${CAST_EARLIER_PROPOSED}\n{"character":"Mara","field":"looks","op":"add","old":"","new":"A scar on her left hand."}`);
+  expect(requests[2]).toContain('# Chapters 5 to 5 of the story');
+  expect(requests[2]).toContain('{"character":"Ivo Brand","field":"voice","op":"remove","old":"Loud.","new":""}');
+  expect(requests[2]).not.toContain(CAST_LATER_CHAPTERS);
+
+  expect(latestRun(db, storyId)).toMatchObject({ id: run.runId, kind: 'distill', read_to: 5, outcome: 'ok' });
+  // the repeated change is stored once; the third part found nothing
+  expect(pendingSuggestions(db, storyId).map((s) => [s.seq, s.character_id, s.field, s.op, s.chapter])).toEqual([
+    [1, mara, 'looks', 'add', 2],
+    [2, ivo, 'voice', 'remove', 4],
+  ]);
+  expect((db.query('SELECT state FROM cast_suggestions WHERE run_id = ?').all(earlier.runId) as { state: string }[]).map((s) => s.state)).toEqual(['skipped']);
+  expect(liveRuns(db, LOCAL_OWNER_ID)).toEqual([]);
+});
+
+test('a later part that fails or is stopped closes the run with what the earlier parts found', async () => {
+  const one = { suggestions: [{ character: 'Mara', field: 'looks', op: 'add', new: 'A scar on her left hand.', reason: 'The rope.', chapter: 2 }] };
+  for (const second of [{ status: 500, json: { error: { message: 'boom' } } } as MockReply, streamed('not json at all'), slow]) {
+    const { db, storyId } = setup({ replies: [streamed(JSON.stringify(one)), second] });
+    makeLong(db, storyId);
+    const run = distill(db, ENV, LOCAL_OWNER_ID, storyId, false);
+    await ended(db, run.generationId);
+    if (second === slow) {
+      // the second part is live: Stop keeps the first part's suggestions
+      for (let i = 0; i < 200 && liveRuns(db, LOCAL_OWNER_ID).length === 0; i++) await new Promise((r) => setTimeout(r, 10));
+      stop(db, LOCAL_OWNER_ID, storyId);
+    }
+    await closed(db, run.runId);
+    expect(sent(db, run.runId)).toHaveLength(2);
+    expect(latestRun(db, storyId)).toMatchObject({ outcome: 'ok', read_to: 3 });
+    expect(pendingSuggestions(db, storyId).map((s) => s.new_text)).toEqual(['A scar on her left hand.']);
+  }
+});
+
+test('a first part that fails leaves nothing, like a run in one request', async () => {
+  const { db, storyId } = setup({ replies: [{ status: 500, json: { error: { message: 'boom' } } }] });
+  makeLong(db, storyId);
+  const run = distill(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await ended(db, run.generationId);
+  expect(sent(db, run.runId)).toHaveLength(1);
+  expect(latestRun(db, storyId)).toMatchObject({ outcome: null, read_from: 1, read_to: 3 });
+  expect(pendingSuggestions(db, storyId)).toEqual([]);
 });
 
 test('a readable reply stores suggestions per cast member by name (case and spaces folded), drops strangers, and skips the older set', async () => {

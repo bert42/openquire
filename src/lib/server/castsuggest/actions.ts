@@ -12,7 +12,7 @@ import { genInfo, type GenInfo } from '../workbench/actions';
 import { latestGenerationFor } from '../workbench/generations';
 import { stopRun } from '../workbench/runs';
 import { applyChange, type CastChange, type CastField } from './apply';
-import { SUGGESTION_COLS, latestRun, newestOkRun, startCastRun, type CastRunRow, type CastSuggestionRow } from './runs';
+import { RUN_COLS, SUGGESTION_COLS, latestRun, newestOkRun, startCastRun, type CastRunRow, type CastSuggestionRow } from './runs';
 
 type Env = Record<string, string | undefined>;
 
@@ -73,6 +73,8 @@ export type CastSuggestState = {
     id: number;
     kind: 'chapter' | 'distill';
     chapter: { id: number; number: number } | null;
+    /** The chapter numbers the run reads now (a story read in parts) or, once it has ended, readTo is the highest it read. */
+    readFrom: number;
     readTo: number;
     outcome: 'ok' | 'unreadable' | 'cut' | null;
     generation: GenInfo | null;
@@ -191,7 +193,7 @@ function differsFrom(a: Texts, b: Texts): boolean {
 function suggestionWithRun(db: Database, suggestionId: number): { suggestion: CastSuggestionRow; run: CastRunRow } | null {
   const suggestion = db.query(`SELECT ${SUGGESTION_COLS} FROM cast_suggestions WHERE id = ?`).get(suggestionId) as CastSuggestionRow | null;
   if (!suggestion) return null;
-  const run = db.query('SELECT id, story_id, kind, chapter_id, read_to, reply, reasoning, outcome, created_at FROM cast_runs WHERE id = ?').get(suggestion.run_id) as CastRunRow | null;
+  const run = db.query(`SELECT ${RUN_COLS} FROM cast_runs WHERE id = ?`).get(suggestion.run_id) as CastRunRow | null;
   return run ? { suggestion, run } : null;
 }
 
@@ -305,6 +307,7 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
           id: run.id,
           kind: run.kind,
           chapter: chapter ? { id: chapter.id, number: chapter.position } : null,
+          readFrom: run.read_from,
           readTo: run.read_to,
           outcome: run.outcome,
           generation: genInfo(latestGenerationFor(db, 'cast', run.id)),
