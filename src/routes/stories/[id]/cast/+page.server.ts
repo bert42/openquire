@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
-import { suggestionScope, type CastScope } from '#lib/results/scopes';
+import { personScope, suggestionScope, type CastScope } from '#lib/results/scopes';
 import { UserError } from '#lib/server/data';
 
 const refuse = refuser<CastScope>();
@@ -156,6 +156,30 @@ export const actions: Actions = {
     } catch (e) {
       return refuse(e, 'cards');
     }
+  },
+
+  /** Adds a proposed person to the cast: the library character of that name, else a new one with the drafted sheet. */
+  addPerson: async ({ request, locals }) => {
+    const id = idOf(await request.formData(), 'person');
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
+    try {
+      const { characterId } = await runtime().data.castSuggestions.addPerson(locals.ownerId, id);
+      return { ok: true as const, scope: personScope(id), characterId };
+    } catch (e) {
+      return refuse(e, personScope(id));
+    }
+  },
+
+  /** Skips a proposed person. */
+  skipPerson: async ({ request, locals }) => {
+    const id = idOf(await request.formData(), 'person');
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
+    try {
+      await runtime().data.castSuggestions.skipPerson(locals.ownerId, id);
+    } catch (e) {
+      return refuse(e, personScope(id));
+    }
+    return { scope: personScope(id) };
   },
 
   /** Puts one character's four texts back to an earlier version (her texts now are kept as a version first). */

@@ -18,7 +18,8 @@
 
 	/**
 	 * Import: pasted or uploaded text and SillyTavern chats are previewed as a review table (include checkboxes), then
-	 * committed as chapters; a SillyTavern character card becomes a library character in this story's cast (the library's
+	 * committed as chapters (with "Then build the cast from these chapters" the editor then reads them for the cast and the
+	 * page goes to the Cast page); a SillyTavern character card becomes a library character in this story's cast (the library's
 	 * import, then her sheet).
 	 */
 	let { data, form }: PageProps = $props();
@@ -41,8 +42,8 @@
 				review = f.candidates;
 				checked = f.candidates.map((c) => c.include);
 			} else if (f && 'imported' in f) {
-				// the button has shown "Imported N chapters"; the storyline is on the story page
-				void goto(`/stories/${data.story.id}`);
+				// the button has shown "Imported N chapters"; the storyline is on the story page, a started cast run on the Cast page
+				void goto('castStarted' in f && f.castStarted ? `/stories/${data.story.id}/cast#cast-suggestions` : `/stories/${data.story.id}`);
 			}
 		});
 	});
@@ -97,6 +98,15 @@
 										</tbody>
 									</table>
 								</div>
+								{#if data.canBuildCast}
+									<label class="build-cast">
+										<input type="checkbox" name="buildCast" value="1" checked />
+										<span>
+											Then build the cast from these chapters
+											<span class="muted build-cast-hint">The editor reads them and proposes the people in them; you choose who to add.</span>
+										</span>
+									</label>
+								{/if}
 								<ErrorSlot error={errorOf('commit')} />
 								<div><ActionButton label="Import {count} checked chapters" busyLabel="Importing…" disabled={count === 0} /></div>
 							</form>
@@ -150,6 +160,16 @@
 </Shell>
 
 <style>
+	.build-cast {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		font-size: 0.875rem;
+	}
+	.build-cast-hint {
+		display: block;
+		font-size: 0.8rem;
+	}
 	.scroll-box {
 		overflow: auto;
 		border: 1px solid var(--border);

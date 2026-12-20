@@ -5,6 +5,7 @@ import { editorSettings } from '../models/settings';
 import { castInputFor, cast } from '../cast/repo';
 import { charName } from '../cast/block';
 import { characters } from '../characters/repo';
+import * as characterService from '../characters/service';
 import { stories, type StoryRow } from '../stories/repo';
 import { chapters } from '../storyline/repo';
 import { fillNames } from '../workbench/context';
@@ -12,7 +13,8 @@ import { genInfo, type GenInfo } from '../workbench/actions';
 import { latestGenerationFor } from '../workbench/generations';
 import { stopRun } from '../workbench/runs';
 import { applyChange, type CastChange, type CastField } from './apply';
-import { RUN_COLS, SUGGESTION_COLS, latestRun, newestOkRun, startCastRun, type CastRunRow, type CastSuggestionRow } from './runs';
+import { nameKey } from './reply';
+import { PEOPLE_COLS, RUN_COLS, SUGGESTION_COLS, latestRun, newestOkRun, startCastRun, type CastPersonRow, type CastRunRow, type CastSuggestionRow } from './runs';
 
 type Env = Record<string, string | undefined>;
 
@@ -47,6 +49,26 @@ export type CastSuggestionView = {
   alsoIn: string[];
 };
 
+/** One person the editor proposes for the cast, as the Cast page shows them. */
+export type CastPersonView = {
+  id: number;
+  name: string;
+  /** The drafted sheet; any of them may be blank (the chapters showed nothing for it). */
+  personality: string;
+  looks: string;
+  voice: string;
+  /** Where they stand in this story: their "In this story" once added. */
+  story: string;
+  reason: string;
+  /** The chapter they first appear in, or null. */
+  chapter: number | null;
+  state: 'pending' | 'added' | 'skipped';
+  /** The author's library character of that name (case and spaces folded), whom an Add adds instead of creating one; inCast: she is in this cast already. */
+  existing: { id: number; name: string; inCast: boolean } | null;
+  /** The character an Add created or added, while she still exists. */
+  characterId: number | null;
+};
+
 /** One snapshot in the story's history: a character's four texts before a run's first apply to her, or before a restore. */
 export type CastHistoryEntry = {
   id: number;
@@ -68,7 +90,7 @@ export type CastSuggestState = {
   newest: { id: number; number: number } | null;
   /** The highest chapter number the newest run that ended ok read, or null. */
   lastRead: number | null;
-  /** The newest run. reply only when unreadable or cut; found (suggestions stored) only when ok. */
+  /** The newest run. reply only when unreadable or cut; found (suggestions and new people stored) only when ok. */
   run: {
     id: number;
     kind: 'chapter' | 'distill';
@@ -85,6 +107,8 @@ export type CastSuggestState = {
   /** Of the newest run that ended ok, in seq order. */
   suggestions: CastSuggestionView[];
   counts: { pending: number; applied: number; skipped: number };
+  /** The people of the chapters who are not in the cast, of the newest run that ended ok, in seq order. */
+  people: CastPersonView[];
   /** The story's snapshots, newest first, at most 10. */
   history: CastHistoryEntry[];
 };
@@ -209,6 +233,43 @@ function ownSuggestion(db: Database, ownerId: number, suggestionId: number): { s
   return { ...found, story };
 }
 
+/**
+ * The author's library character a proposed name stands for: the one whose name is the same once case and spaces are
+ * folded, or null when there is none (or, among characters that shared a name before names were unique, more than one).
+ * @param db open database
+ * @param ownerId owning user
+ * @param name the proposed name
+ */
+function libraryMatch(db: Database, ownerId: number, name: string): { id: number; name: string } | null {
+  const key = nameKey(name);
+  const same = characters.list(db, ownerId).filter((c) => nameKey(c.name) === key);
+  return same.length === 1 ? { id: same[0]!.id, name: same[0]!.name } : null;
+}
+
+/** Whether a character is in a story's cast. */
+function inCast(db: Database, storyId: number, characterId: number): boolean {
+  return db.query('SELECT 1 FROM story_characters WHERE story_id = ? AND character_id = ?').get(storyId, characterId) !== null;
+}
+
+/**
+ * A proposed person with the run and the story, refused with a 404 unless the story is the owner's. A missing one (its
+ * run went with the story) is a 409.
+ */
+function ownPerson(db: Database, ownerId: number, personId: number): { person: CastPersonRow; run: CastRunRow; story: StoryRow } {
+  const person = db.query(`SELECT ${PEOPLE_COLS} FROM cast_people WHERE id = ?`).get(personId) as CastPersonRow | null;
+  const run = person ? (db.query(`SELECT ${RUN_COLS} FROM cast_runs WHERE id = ?`).get(person.run_id) as CastRunRow | null) : null;
+  if (!person || !run) throw new UserError('This suggestion is gone; reload the page', 409);
+  const story = stories.get(db, ownerId, run.story_id);
+  if (!story) throw new UserError('Suggestion not found', 404);
+  return { person, run, story };
+}
+
+/** The refusal for a proposed person already decided on. */
+function refuseDecidedPerson(person: CastPersonRow): void {
+  if (person.state === 'added') throw new UserError(`${person.name} was already added.`, 409);
+  if (person.state === 'skipped') throw new UserError('This suggestion was skipped.', 409);
+}
+
 /** The refusal for a suggestion whose state is no longer pending. */
 function refuseDecided(state: CastSuggestionRow['state']): void {
   if (state === 'applied') throw new UserError('This suggestion was already applied.', 409);
@@ -279,6 +340,22 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
     };
   });
   const count = (state: CastSuggestionRow['state']) => suggestions.filter((s) => s.state === state).length;
+  const people: CastPersonView[] = (ok ? (db.query(`SELECT ${PEOPLE_COLS} FROM cast_people WHERE run_id = ? ORDER BY seq`).all(ok.id) as CastPersonRow[]) : []).map((p) => {
+    const match = libraryMatch(db, ownerId, p.name);
+    return {
+      id: p.id,
+      name: p.name,
+      personality: p.personality,
+      looks: p.looks,
+      voice: p.voice,
+      story: p.story,
+      reason: p.reason,
+      chapter: p.chapter,
+      state: p.state,
+      existing: match ? { ...match, inCast: inCast(db, story.id, match.id) } : null,
+      characterId: p.character_id,
+    };
+  });
   const history = (
     db
       .query(
@@ -296,7 +373,10 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
   const all = chapters.list(db, story.id);
   const newest = all.at(-1);
   const chapter = run?.chapter_id != null ? chapters.get(db, run.chapter_id) : null;
-  const found = run?.outcome === 'ok' ? (db.query('SELECT COUNT(*) AS n FROM cast_suggestions WHERE run_id = ?').get(run.id) as { n: number }).n : null;
+  const found =
+    run?.outcome === 'ok'
+      ? (db.query('SELECT (SELECT COUNT(*) FROM cast_suggestions WHERE run_id = ?) + (SELECT COUNT(*) FROM cast_people WHERE run_id = ?) AS n').get(run.id, run.id) as { n: number }).n
+      : null;
   return {
     configured: editorConfigured(db, story.id),
     settingsHref: editorSettings.effective(db, story.id).story_id !== null ? `/stories/${story.id}/editor` : '/settings/editor',
@@ -318,6 +398,7 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
       : null,
     suggestions,
     counts: { pending: count('pending'), applied: count('applied'), skipped: count('skipped') },
+    people,
     history,
   };
 }
@@ -405,6 +486,57 @@ export function skip(db: Database, ownerId: number, suggestionId: number): void 
     const { suggestion: s } = ownSuggestion(db, ownerId, suggestionId);
     refuseDecided(s.state);
     db.query("UPDATE cast_suggestions SET state = 'skipped' WHERE id = ?").run(s.id);
+  })();
+}
+
+/**
+ * Adds a proposed person to the story's cast. A name the author's library already has adds that character and leaves her
+ * sheet alone; the drafted "In this story" becomes hers only while hers is blank. Any other name creates a library
+ * character with the drafted Personality, Looks and Voice (the library's own name and limit rules apply) and adds her
+ * with the drafted "In this story". One transaction.
+ * @param db open database
+ * @param ownerId owning user
+ * @param personId the proposed person
+ * @returns the character now in the cast
+ * @throws UserError 404 when it is not the owner's; 409 (gone, already added or skipped, replaced by a newer run, or the
+ *   name is taken by more than one of the author's characters); as characters.create on a hosted account at its limit
+ */
+export function addPerson(db: Database, ownerId: number, personId: number): { characterId: number } {
+  return db.transaction(() => {
+    const { person: p, run, story } = ownPerson(db, ownerId, personId);
+    refuseDecidedPerson(p);
+    const newest = newestOkRun(db, story.id);
+    if (!newest || newest.id !== run.id) throw new UserError(REPLACED_TEXT, 409);
+    const match = libraryMatch(db, ownerId, p.name);
+    let characterId: number;
+    if (match) {
+      characterId = match.id;
+      cast.add(db, story.id, characterId);
+      const layer = (db.query('SELECT layer FROM story_characters WHERE story_id = ? AND character_id = ?').get(story.id, characterId) as { layer: string }).layer;
+      if (layer.trim() === '' && p.story !== '') cast.setLayer(db, story.id, characterId, p.story);
+    } else {
+      characterId = characterService.create(db, ownerId, p.name);
+      characters.update(db, characterId, { personality: p.personality, looks: p.looks, voice: p.voice });
+      cast.add(db, story.id, characterId);
+      if (p.story !== '') cast.setLayer(db, story.id, characterId, p.story);
+    }
+    db.query("UPDATE cast_people SET state = 'added', character_id = ? WHERE id = ?").run(characterId, p.id);
+    return { characterId };
+  })();
+}
+
+/**
+ * Skips one proposed person.
+ * @param db open database
+ * @param ownerId owning user
+ * @param personId the proposed person
+ * @throws UserError 404 when it is not the owner's; 409 when it is gone, or was already added or skipped
+ */
+export function skipPerson(db: Database, ownerId: number, personId: number): void {
+  db.transaction(() => {
+    const { person } = ownPerson(db, ownerId, personId);
+    refuseDecidedPerson(person);
+    db.query("UPDATE cast_people SET state = 'skipped' WHERE id = ?").run(person.id);
   })();
 }
 

@@ -104,7 +104,7 @@ const GONE_MEMBER = "This character is no longer in the story's cast.";
 test('state: configured, newest chapter, last read, the run, the suggestions with where they land, counts and history', async () => {
   const before = setup();
   const empty = await before.data.castSuggestions.state(LOCAL_OWNER_ID, before.storyId);
-  expect(empty).toEqual({ configured: true, settingsHref: '/settings/editor', newest: { id: expect.any(Number), number: 2 }, lastRead: null, run: null, suggestions: [], counts: { pending: 0, applied: 0, skipped: 0 }, history: [] });
+  expect(empty).toEqual({ configured: true, settingsHref: '/settings/editor', newest: { id: expect.any(Number), number: 2 }, lastRead: null, run: null, suggestions: [], counts: { pending: 0, applied: 0, skipped: 0 }, people: [], history: [] });
   editorSettings.setOverride(before.db, before.storyId, true);
   expect((await before.data.castSuggestions.state(LOCAL_OWNER_ID, before.storyId)).settingsHref).toBe(`/stories/${before.storyId}/editor`);
 
@@ -377,4 +377,89 @@ test('a character owned by someone else is refused even in the owner\'s story', 
   const { db, data, mara, idOf } = await withSuggestions();
   db.query('UPDATE characters SET owner_id = ? WHERE id = ?').run(OTHER, mara);
   expect(await refusal(data.castSuggestions.apply(LOCAL_OWNER_ID, idOf(2)))).toEqual({ status: 404, message: 'Suggestion not found' });
+});
+
+const TOM = { name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1 };
+
+/** A story whose newest cast run proposes the given people (and Mara's first SET change), and its state. */
+async function withPeople(people: object[], before?: (env: ReturnType<typeof setup>) => void) {
+  const env = setup({ replies: [streamed(JSON.stringify({ suggestions: [{ reason: 'Because.', chapter: 2, ...SET[0] }], people }))] });
+  before?.(env);
+  const run = await env.data.castSuggestions.suggest(LOCAL_OWNER_ID, env.storyId, false);
+  await ended(env.db, run.generationId);
+  return { ...env, state: await env.data.castSuggestions.state(LOCAL_OWNER_ID, env.storyId) };
+}
+
+test('state lists the proposed people; a name the library has is marked as that character', async () => {
+  let ada = 0;
+  const { state } = await withPeople([TOM, { ...TOM, name: 'ADA' }], (env) => {
+    ada = characters.create(env.db, LOCAL_OWNER_ID, { name: 'Ada', looks: 'Small.' });
+  });
+  expect(state.run).toMatchObject({ outcome: 'ok', found: 3 });
+  expect(state.counts).toEqual({ pending: 1, applied: 0, skipped: 0 });
+  expect(state.people).toEqual([
+    { id: expect.any(Number), name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1, state: 'pending', existing: null, characterId: null },
+    { id: expect.any(Number), name: 'ADA', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1, state: 'pending', existing: { id: ada, name: 'Ada', inCast: false }, characterId: null },
+  ]);
+});
+
+test('addPerson creates a library character with the drafted sheet and adds them to the cast with the drafted In this story', async () => {
+  const { db, data, storyId, state } = await withPeople([TOM]);
+  const { characterId } = await data.castSuggestions.addPerson(LOCAL_OWNER_ID, state.people[0]!.id);
+  expect(characters.get(db, characterId)).toMatchObject({ owner_id: LOCAL_OWNER_ID, name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '' });
+  expect(cast.list(db, storyId).map((m) => [m.name, m.layer])).toEqual([
+    ['Mara', 'Keeps the light.'],
+    ['Ivo Brand', ''],
+    ['Tom Reed', 'Owes Mara money.'],
+  ]);
+  const after = await data.castSuggestions.state(LOCAL_OWNER_ID, storyId);
+  expect(after.people[0]).toMatchObject({ state: 'added', characterId, existing: { id: characterId, name: 'Tom Reed', inCast: true } });
+  // decided once; Apply all never touched it and leaves people alone
+  expect(await refusal(data.castSuggestions.addPerson(LOCAL_OWNER_ID, state.people[0]!.id))).toEqual({ status: 409, message: 'Tom Reed was already added.' });
+  expect(await refusal(data.castSuggestions.skipPerson(LOCAL_OWNER_ID, state.people[0]!.id))).toEqual({ status: 409, message: 'Tom Reed was already added.' });
+});
+
+test('addPerson adds the library character of that name and leaves the sheet alone; In this story is filled only while blank', async () => {
+  let ada = 0;
+  const { db, data, storyId, otherStory, state } = await withPeople([{ ...TOM, name: 'ada' }], (env) => {
+    ada = characters.create(env.db, LOCAL_OWNER_ID, { name: 'Ada', personality: 'Kind.', looks: 'Small.', voice: 'Soft.' });
+    cast.add(env.db, env.otherStory, ada);
+    cast.setLayer(env.db, env.otherStory, ada, 'Mends nets.');
+  });
+  expect(await data.castSuggestions.addPerson(LOCAL_OWNER_ID, state.people[0]!.id)).toEqual({ characterId: ada });
+  expect(characters.get(db, ada)).toMatchObject({ name: 'Ada', personality: 'Kind.', looks: 'Small.', voice: 'Soft.' });
+  expect(texts(db, storyId, ada).layer).toBe('Owes Mara money.');
+  expect(texts(db, otherStory, ada).layer).toBe('Mends nets.');
+  expect(characters.list(db, LOCAL_OWNER_ID).filter((c) => c.name.toLowerCase() === 'ada')).toHaveLength(1);
+
+  // already in the cast with her own text: the Add only marks the card
+  let ivoLike = 0;
+  const second = await withPeople([{ ...TOM, name: 'Bea' }], (env) => {
+    ivoLike = characters.create(env.db, LOCAL_OWNER_ID, { name: 'Bea' });
+  });
+  cast.add(second.db, second.storyId, ivoLike);
+  cast.setLayer(second.db, second.storyId, ivoLike, 'Her own words.');
+  await second.data.castSuggestions.addPerson(LOCAL_OWNER_ID, second.state.people[0]!.id);
+  expect(texts(second.db, second.storyId, ivoLike).layer).toBe('Her own words.');
+});
+
+test('skipPerson, Apply all and the refusals: another owner, decided twice, a newer run', async () => {
+  const { db, data, storyId, state } = await withPeople([TOM, { ...TOM, name: 'Ada' }]);
+  const [tom, ada] = state.people.map((p) => p.id) as [number, number];
+  expect(await refusal(data.castSuggestions.addPerson(OTHER, tom))).toEqual({ status: 404, message: 'Suggestion not found' });
+  expect(await refusal(data.castSuggestions.skipPerson(OTHER, tom))).toEqual({ status: 404, message: 'Suggestion not found' });
+  expect(await refusal(data.castSuggestions.addPerson(LOCAL_OWNER_ID, 99999))).toEqual({ status: 409, message: 'This suggestion is gone; reload the page' });
+
+  expect(await data.castSuggestions.applyAll(LOCAL_OWNER_ID, storyId)).toEqual({ applied: 1, left: 0 });
+  expect((await data.castSuggestions.state(LOCAL_OWNER_ID, storyId)).people.map((p) => p.state)).toEqual(['pending', 'pending']);
+  expect(cast.list(db, storyId)).toHaveLength(2);
+
+  await data.castSuggestions.skipPerson(LOCAL_OWNER_ID, tom);
+  expect(await refusal(data.castSuggestions.skipPerson(LOCAL_OWNER_ID, tom))).toEqual({ status: 409, message: 'This suggestion was skipped.' });
+  expect(await refusal(data.castSuggestions.addPerson(LOCAL_OWNER_ID, tom))).toEqual({ status: 409, message: 'This suggestion was skipped.' });
+
+  const newer = await data.castSuggestions.suggest(LOCAL_OWNER_ID, storyId, true);
+  await ended(db, newer.generationId);
+  expect(await refusal(data.castSuggestions.addPerson(LOCAL_OWNER_ID, ada))).toEqual({ status: 409, message: 'This suggestion was skipped.' });
+  expect(characters.list(db, LOCAL_OWNER_ID).map((c) => c.name).sort()).toEqual(['Ivo Brand', 'Mara']);
 });

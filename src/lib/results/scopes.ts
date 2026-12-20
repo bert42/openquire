@@ -55,6 +55,12 @@ export type ReviewScope = 'bar' | 'rewrite' | 'history' | ReturnType<typeof find
  */
 export const suggestionScope = (id: number) => `suggestion-${id}` as const;
 
+/**
+ * The scope of one proposed person's card on the Cast page.
+ * @param id the proposed person
+ */
+export const personScope = (id: number) => `person-${id}` as const;
+
 /** The suggestions screen (/stories/[id]/notes): the run panel, the cards as a whole, the history and each card. */
 export type NotesScope = 'run' | 'cards' | 'history' | ReturnType<typeof suggestionScope>;
 
@@ -66,9 +72,10 @@ export type ChapterScope = 'rework';
 
 /**
  * The cast (/stories/[id]/cast): the picker, a member's panel, the story's point of view, and the "From the chapters"
- * block's run buttons, its cards as a whole, its history and each card (suggestionScope, as on the notes screen).
+ * block's run buttons, its cards as a whole, its history, each card (suggestionScope, as on the notes screen) and each
+ * proposed person's card (personScope).
  */
-export type CastScope = 'picker' | 'member' | 'pov' | 'run' | 'cards' | 'history' | ReturnType<typeof suggestionScope>;
+export type CastScope = 'picker' | 'member' | 'pov' | 'run' | 'cards' | 'history' | ReturnType<typeof suggestionScope> | ReturnType<typeof personScope>;
 
 /** The import (/stories/[id]/import): the pasted-text card, the chat card and the review table. */
 export type ImportScope = 'text' | 'chat' | 'commit';

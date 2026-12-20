@@ -1,4 +1,4 @@
-import { rawList } from '../review/reply';
+import { rawList, rawObject } from '../review/reply';
 import type { CastChange, CastField } from './apply';
 
 /** One suggestion as read from a reply: who, which text, the change, the editor's reason and the chapter it came from. */
@@ -60,6 +60,36 @@ export function parseCastSuggestions(reply: string): ParsedCastSuggestion[] | nu
     if (op === 'replace' && old.trim() === next.trim()) continue;
     out.push({ character, field, op: op as CastChange['op'], old, new: next, reason: trimmed(r.reason), chapter: chapterOf(r.chapter) });
     if (out.length === MAX_SUGGESTIONS) break;
+  }
+  return out;
+}
+
+/** One person a reply proposes for the cast: a name, a drafted sheet (any text may be blank) and where they stand in this story. */
+export type ParsedCastPerson = { name: string; personality: string; looks: string; voice: string; story: string; reason: string; chapter: number | null };
+
+/** People beyond this many are dropped. */
+const MAX_PEOPLE = 12;
+
+/**
+ * Reads the people a cast reply proposes for the cast (its `people` list). A reply without the list proposes nobody. A
+ * person without a name is dropped, as is a second one with the same name (`nameKey`); texts are trimmed and a text that
+ * is not a string is blank. At most 12 are kept.
+ * @param reply the model's whole reply
+ * @returns the people in reply order, or null when the reply holds no object with a people list
+ */
+export function parseCastPeople(reply: string): ParsedCastPerson[] | null {
+  const obj = rawObject(reply);
+  if (!obj || !Array.isArray(obj.people)) return null;
+  const out: ParsedCastPerson[] = [];
+  const seen = new Set<string>();
+  for (const raw of obj.people) {
+    if (!raw || typeof raw !== 'object') continue;
+    const r = raw as Record<string, unknown>;
+    const name = trimmed(r.name).replace(/\s+/g, ' ');
+    if (name === '' || seen.has(nameKey(name))) continue;
+    seen.add(nameKey(name));
+    out.push({ name, personality: trimmed(r.personality), looks: trimmed(r.looks), voice: trimmed(r.voice), story: trimmed(r.story), reason: trimmed(r.reason), chapter: chapterOf(r.chapter) });
+    if (out.length === MAX_PEOPLE) break;
   }
   return out;
 }

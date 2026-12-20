@@ -41,7 +41,7 @@ built from.
   `sheet` run writing into `character_drafts`, a `picture` run into `picture_drafts`). Kinds are `brainstorm`, `draft`,
   `check`, `rewrite`, `notes`, `sheet`, `picture`, `plan` (writes into `plan_runs`), `scene` and `story_picture` (both
   write into `story_picture_drafts`) and `cast` (writes into `cast_runs`; migration 21 allows the kind and creates `cast_runs`, `cast_suggestions` and
-  `cast_snapshots`; the run is started by `castsuggest/runs.ts`, which may start several generations into one run when it reads a long story in parts). Generation ids are never reused (migration 19, `AUTOINCREMENT`; migration 21 rebuilds the table the same way), so a run that was
+  `cast_snapshots`, migration 23 `cast_people`; the run is started by `castsuggest/runs.ts`, which may start several generations into one run when it reads a long story in parts). Generation ids are never reused (migration 19, `AUTOINCREMENT`; migration 21 rebuilds the table the same way), so a run that was
   discarded and ends later can never write over a newer run's row. One live story-scoped run: an ask, a notes run and a cast run
   block each other, but not a draft being written in a thread, and the `scene` and `story_picture` kinds stand outside
   the rule (they neither wait nor make anyone wait); `StoryBusyError` carries the live run's kind, and `toUserError` answers with that kind's

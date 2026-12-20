@@ -479,6 +479,16 @@ CREATE TABLE cast_suggestions (
   // 22: a cast run that reads every chapter may read them in parts (a story longer than the editor's context):
   // read_from is the first chapter number of the part it reads now (or read last), read_to its last
   `ALTER TABLE cast_runs ADD COLUMN read_from INTEGER NOT NULL DEFAULT 1;`,
+  // 23: a cast run also proposes the people of the chapters who are not in the cast, each with a drafted sheet;
+  // character_id is the character an Add created or added
+  `CREATE TABLE cast_people (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL REFERENCES cast_runs(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL, name TEXT NOT NULL,
+  personality TEXT NOT NULL DEFAULT '', looks TEXT NOT NULL DEFAULT '', voice TEXT NOT NULL DEFAULT '', story TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT '', chapter INTEGER,
+  state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','skipped','added')),
+  character_id INTEGER REFERENCES characters(id) ON DELETE SET NULL);
+CREATE INDEX cast_people_run ON cast_people(run_id);`,
 ];
 
 /**

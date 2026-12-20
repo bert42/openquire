@@ -23,7 +23,7 @@ test('migration 5 keeps the generations rows, marks existing threads as next and
   const db = buildV4Db();
   const before = db.query('SELECT id, kind, thread_id, target_id, status, request_json, error, created_at, finished_at FROM generations ORDER BY id').all();
   migrate(db);
-  expect(version(db)).toBe(22);
+  expect(version(db)).toBe(23);
   expect(db.query('SELECT id, kind, thread_id, target_id, status, request_json, error, created_at, finished_at FROM generations ORDER BY id').all()).toEqual(before);
   expect(before.length).toBe(2);
   expect((db.query('SELECT kind FROM threads').get() as { kind: string }).kind).toBe('next');

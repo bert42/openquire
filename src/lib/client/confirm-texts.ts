@@ -68,3 +68,11 @@ export const RESTORE_SNAPSHOT_CONFIRM = 'Put the story notes back to this versio
 export function restoreCastConfirm(name: string, changedSince: boolean): string {
   return `Put ${name}'s texts back to this version? The texts as they are now are kept in the list below.${changedSince ? ` ${name}'s texts were changed since; those changes are undone too.` : ''}`;
 }
+
+/**
+ * Asked before a chapter is moved to the trash (the chapter page's Delete and the storyline's ✕).
+ * @param title the chapter's title
+ */
+export function deleteChapterConfirm(title: string): string {
+  return `Delete "${title}"? It moves to the trash and can be restored.`;
+}

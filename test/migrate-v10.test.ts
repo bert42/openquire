@@ -37,7 +37,7 @@ test('migration 11 gives chapters the story point of view and reworks their chap
 
   migrate(db);
 
-  expect(version(db)).toBe(22);
+  expect(version(db)).toBe(23);
   expect(columns(db, 'threads')).toEqual(expect.arrayContaining(['pov_mode', 'pov_character_id']));
   expect(columns(db, 'chapters')).toContain('pov_character_id');
   // both chapters of the member story hold her; the narrator story holds null
@@ -70,7 +70,7 @@ test('a v10 narrator story migrates to null chapters and a narrator rework, and 
     INSERT INTO threads (id, story_id, kind, chapter_id) VALUES (1, 1, 'next', NULL), (2, 1, 'rework', 1);
   `);
   migrate(db);
-  expect(version(db)).toBe(22);
+  expect(version(db)).toBe(23);
   expect(db.query('SELECT pov_character_id FROM chapters WHERE id = 1').get()).toEqual({ pov_character_id: null });
   expect(db.query('SELECT id, pov_mode, pov_character_id FROM threads ORDER BY id').all()).toEqual([
     { id: 1, pov_mode: 'story', pov_character_id: null },

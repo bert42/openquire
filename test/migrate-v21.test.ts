@@ -23,7 +23,7 @@ test('migration 21 keeps every generation row, takes the cast kind and never reu
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(22);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(23);
   expect(db.query(`SELECT ${COLS} FROM generations ORDER BY id`).all()).toEqual(before);
   db.query("INSERT INTO generations (kind, story_id, target_id, status, request_json) VALUES ('cast', 1, 1, 'done', '{}')").run();
   expect(() => db.query("INSERT INTO generations (kind, story_id, target_id, status, request_json) VALUES ('bogus', 1, 1, 'done', '{}')").run()).toThrow();
@@ -59,5 +59,29 @@ test('migration 21 makes the cast tables with their checks, defaults and cascade
   expect(db.query('SELECT COUNT(*) AS n FROM cast_suggestions').get()).toEqual({ n: 0 });
   db.query('DELETE FROM stories WHERE id = 1').run();
   expect(db.query('SELECT (SELECT COUNT(*) FROM cast_runs) + (SELECT COUNT(*) FROM cast_snapshots) AS n').get()).toEqual({ n: 0 });
+  db.close();
+});
+
+test('migration 23 adds cast_people with its state check, defaults and cascades', () => {
+  const db = v20();
+  migrate(db);
+  const run = Number(db.query("INSERT INTO cast_runs (story_id, kind, read_to) VALUES (1, 'distill', 1)").run().lastInsertRowid);
+  const id = Number(db.query("INSERT INTO cast_people (run_id, seq, name) VALUES (?, 1, 'Tom Reed')").run(run).lastInsertRowid);
+  expect(db.query('SELECT personality, looks, voice, story, reason, chapter, state, character_id FROM cast_people WHERE id = ?').get(id)).toEqual({
+    personality: '',
+    looks: '',
+    voice: '',
+    story: '',
+    reason: '',
+    chapter: null,
+    state: 'pending',
+    character_id: null,
+  });
+  expect(() => db.query("UPDATE cast_people SET state = 'applied' WHERE id = ?").run(id)).toThrow();
+  db.query("UPDATE cast_people SET state = 'added', character_id = 1 WHERE id = ?").run(id);
+  db.query('DELETE FROM characters WHERE id = 1').run();
+  expect(db.query('SELECT state, character_id FROM cast_people WHERE id = ?').get(id)).toEqual({ state: 'added', character_id: null });
+  db.query('DELETE FROM stories WHERE id = 1').run();
+  expect(db.query('SELECT COUNT(*) AS n FROM cast_people').get()).toEqual({ n: 0 });
   db.close();
 });

@@ -45,7 +45,7 @@ import type { ConnectionStatusView, FormFields, MaskedConnection, TestVerdict } 
 export type { WorkbenchState, GenInfo } from './workbench/actions';
 export type { FindingView, ReviewState } from './review/actions';
 export type { NotesState, SuggestionView } from './notes/actions';
-export type { CastSuggestState, CastSuggestionView, CastHistoryEntry } from './castsuggest/actions';
+export type { CastSuggestState, CastSuggestionView, CastPersonView, CastHistoryEntry } from './castsuggest/actions';
 export type { CastField } from './castsuggest/apply';
 export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, TestVerdict } from './services';
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
@@ -373,6 +373,9 @@ export interface Data {
     applyAll(ownerId: number, storyId: number): Promise<{ applied: number; left: number }>;
     /** Puts one character's four texts back to a snapshot (snapshotting them first). */
     restore(ownerId: number, snapshotId: number): Promise<void>;
+    /** Adds a proposed person to the cast: the library character of that name, else a new one with the drafted sheet. */
+    addPerson(ownerId: number, personId: number): Promise<{ characterId: number }>;
+    skipPerson(ownerId: number, personId: number): Promise<void>;
   };
 }
 
@@ -592,6 +595,8 @@ export function createData(db: Database, env: Env): Data {
       skip: (ownerId, suggestionId) => run(() => castSuggest.skip(db, ownerId, suggestionId)),
       applyAll: (ownerId, storyId) => run(() => castSuggest.applyAll(db, ownerId, storyId)),
       restore: (ownerId, snapshotId) => run(() => castSuggest.restore(db, ownerId, snapshotId)),
+      addPerson: (ownerId, personId) => run(() => castSuggest.addPerson(db, ownerId, personId)),
+      skipPerson: (ownerId, personId) => run(() => castSuggest.skipPerson(db, ownerId, personId)),
     },
   };
 }
