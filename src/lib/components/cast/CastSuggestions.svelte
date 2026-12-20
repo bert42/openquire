@@ -7,7 +7,7 @@
 	import When from '#lib/components/When.svelte';
 	import SuggestionCard from '#lib/components/notes/SuggestionCard.svelte';
 	import { confirm as ask } from '#lib/client/confirm.svelte';
-	import { applyAllCastConfirm, replaceSuggestionsConfirm, restoreCastConfirm } from '#lib/client/confirm-texts';
+	import { replaceSuggestionsConfirm, restoreCastConfirm } from '#lib/client/confirm-texts';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { submitting } from '#lib/client/results.svelte';
 	import { refusalIn, suggestionScope, type CastScope } from '#lib/results/scopes';
@@ -226,7 +226,7 @@
 			<div class="counts muted">{view.counts.pending} pending · {view.counts.applied} applied · {view.counts.skipped} skipped</div>
 			{#if applicable >= 2}
 				<form method="post" action="?/applyAllCast" use:enhance={allSubmit} class="contents">
-					<ActionButton label="Apply all ({applicable})" busyLabel="Applying…" size="sm" confirm={applyAllCastConfirm(applicable)} disabled={live} />
+					<ActionButton label="Apply all ({applicable})" busyLabel="Applying…" size="sm" disabled={live} />
 				</form>
 			{/if}
 		</div>

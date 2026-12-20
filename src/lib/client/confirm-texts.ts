@@ -61,14 +61,6 @@ export function restoreNotesConfirm(changedSince: boolean): string {
 export const RESTORE_SNAPSHOT_CONFIRM = 'Put the story notes back to this version? The notes as they are now are kept in the list below.';
 
 /**
- * Applying every applicable cast suggestion of the shown set at once.
- * @param n how many would be applied
- */
-export function applyAllCastConfirm(n: number): string {
-  return `Apply all ${n} suggestions to the cast?`;
-}
-
-/**
  * The question a cast history entry's Restore asks; with changedSince, a sentence says the changes made since go too.
  * @param name the character's name
  * @param changedSince her texts were changed since the version was left

@@ -298,6 +298,26 @@ test.describe('accept from review; rework on the chapter page', () => {
     await expect(chapterText(page)).toHaveText(text);
   });
 
+  test('Editor check on a chapter page opens a rework of the chapter and starts the check in one click', async ({ page }) => {
+    await open(page, `/chapters/${ids.chapterOneId}`);
+    const button = page.getByRole('button', { name: 'Editor check', exact: true });
+    await expect(button).toHaveAttribute('data-model', '');
+    await button.click();
+    // the address loses ?check=1 at once, so a reload starts nothing
+    await page.waitForURL(/\/review\/\d+$/);
+    await expect(bar(page).locator('h1')).toHaveText('Reworking Chapter 1');
+    await expect(checkButton(page)).toHaveText(/Check again/, { timeout: 15_000 });
+    await expect(cards(page).first()).toBeVisible();
+
+    // the chapter page then shows the rework, and the button is gone until it is saved or discarded
+    await open(page, `/chapters/${ids.chapterOneId}`);
+    await expect(callout(page)).toContainText('Rework in progress');
+    await expect(page.getByRole('button', { name: 'Editor check', exact: true })).toHaveCount(0);
+    await callout(page).getByRole('button', { name: 'Discard' }).click();
+    await confirmWith(page, DISCARD_TEXT);
+    await expect(callout(page)).toHaveCount(0);
+  });
+
   test('a chapter moved to the trash takes its rework with it', async ({ page }) => {
     const url = await rework(page, ids.chapterTwoId);
     await open(page, `/chapters/${ids.chapterOneId}`);

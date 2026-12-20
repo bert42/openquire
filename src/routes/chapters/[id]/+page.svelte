@@ -21,7 +21,7 @@
 
 	/**
 	 * A chapter: its rendered text in the reading measure, or (with ?edit=1) the autosaving editor with a Title box
-	 * above it (the title is the text's heading line; the box rewrites that line). Rework opens a
+	 * above it (the title is the text's heading line; the box rewrites that line). Editor check opens the same working copy and starts the editor's check on it. Rework opens a
 	 * working copy in the review screen; while one is open the page offers Resume and Discard instead of Edit.
 	 */
 	let { data, form }: PageProps = $props();
@@ -90,6 +90,7 @@
 							<Button variant="outline" size="sm" href="/chapters/{data.chapter.id}?edit=1">Edit</Button>
 							<form method="post" action="?/rework" use:enhance class="contents">
 								<ActionButton label="Rework" busyLabel="Opening…" variant="outline" size="sm" />
+								<ActionButton model label="Editor check" busyLabel="Opening…" variant="outline" size="sm" formaction="?/check" />
 							</form>
 						{/if}
 						<NotesAction storyId={data.story.id} chapterId={data.chapter.id} label="Suggest notes updates" />

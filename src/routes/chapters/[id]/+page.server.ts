@@ -40,6 +40,20 @@ export const actions: Actions = {
     redirect(303, `/review/${draftId}`);
   },
 
+  /**
+   * Editor check: opens a working copy of the chapter like Rework (the editor reads a draft, and what it finds is
+   * fixed there), and goes to its review screen with ?check=1, which starts the check as the screen opens.
+   */
+  check: async ({ params, locals }) => {
+    let draftId: number;
+    try {
+      ({ draftId } = await runtime().data.review.openRework(locals.ownerId, chapterId(params.id)));
+    } catch (e) {
+      return refuse(e, 'rework');
+    }
+    redirect(303, `/review/${draftId}?check=1`);
+  },
+
   /** Discard (the Rework in progress callout): deletes the open rework and its history; the chapter stays as it is. */
   discardRework: async ({ params, locals }) => {
     try {

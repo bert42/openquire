@@ -193,8 +193,7 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(block(page)).toContainText('2 pending · 2 applied · 1 skipped');
 
     await block(page).getByRole('button', { name: /Apply all/ }).click();
-    await expect(dialog(page)).toContainText('Apply all 2 suggestions to the cast?');
-    await dialog(page).locator('[data-confirm-ok]').click();
+    await expect(dialog(page)).toHaveCount(0);
     await expect(block(page)).toContainText('0 pending · 4 applied · 1 skipped');
     await expect(notice(page)).toContainText('Applied 2. Nothing is left pending.');
 
@@ -255,7 +254,6 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(layer(page)).toHaveValue(typed);
     // Apply all is stopped the same way
     await block(page).getByRole('button', { name: /Apply all/ }).click();
-    await dialog(page).locator('[data-confirm-ok]').click();
     await expect(page.locator('#cast-cards-refusal')).toContainText('In this story could not be saved, so nothing was applied.');
     await expect(block(page)).toContainText('5 pending · 0 applied');
     await page.unroute('**/api/stories/*/cast/*/autosave');
