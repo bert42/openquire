@@ -7,6 +7,19 @@ export const ACCEPT_CONFIRM = 'Accept this draft as the next chapter? This close
 export const INCOMPLETE_CONFIRM =
   'This draft is incomplete: the co-author stopped before finishing it. Accept it as the next chapter anyway? This closes the current brainstorm thread.';
 
+/** Put in front of Accept's question on the workbench when the editor never checked the draft. */
+export const UNCHECKED_NOTE = 'The editor has not read this draft.';
+
+/**
+ * The question the workbench's Accept as chapter asks: the incomplete-draft one or the plain one, with UNCHECKED_NOTE
+ * in front when the editor never checked the draft.
+ * @param opts incomplete: the writer stopped before finishing; checked: an editor check of the draft read well
+ */
+export function draftAcceptConfirm(opts: { incomplete: boolean; checked: boolean }): string {
+  const question = opts.incomplete ? INCOMPLETE_CONFIRM : ACCEPT_CONFIRM;
+  return opts.checked ? question : `${UNCHECKED_NOTE} ${question}`;
+}
+
 /** Discard a rework (from the review bar or the chapter page). */
 export const DISCARD_REWORK_CONFIRM = 'Discard this rework? Its changes and history are deleted; the chapter stays as it is.';
 

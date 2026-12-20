@@ -377,11 +377,14 @@ test.describe('the guide and draft block', () => {
     await generate(page, 'Bring Mara home.');
     await settled(page);
     const stale = await otherTab(browser);
+    // the editor has not read it: a quiet line says so, the door to the editor is Editor check, and Accept says it first
+    await expect(card(page).locator('[data-unchecked]')).toHaveText('The editor has not read this draft yet.');
+    await expect(card(page).getByRole('button', { name: 'Editor check', exact: true })).toHaveAttribute('data-model', '');
     await editButton(page).click();
     await editBox(page).fill('# Chapter Four · Home\n\nTyped right before Accept.');
     await accept(page).click();
     const dialog = page.locator('#confirm-dialog');
-    await expect(dialog).toContainText('Accept this draft as the next chapter? This closes the current brainstorm thread.');
+    await expect(dialog).toContainText('The editor has not read this draft. Accept this draft as the next chapter? This closes the current brainstorm thread.');
     await dialog.locator('[data-confirm-ok]').click();
 
     await expect(page.locator('#toaster li', { hasText: 'Chapter 4 accepted' })).toBeVisible();

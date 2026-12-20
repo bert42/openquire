@@ -50,6 +50,13 @@
 	let { backHref, backLabel, title, storyTitle, status, staleNote = null, meter, checkLabel, live, checkDisabled = false, sentHref = null, canStop, stop, checkEnhance, refusal = null, message = null, note = null, closed = false, actions }: Props = $props();
 
 	let checkButton = $state<ActionButton | null>(null);
+	let checkForm = $state<HTMLFormElement | null>(null);
+
+	/** Presses Check as a click would (nothing when it is off or busy): the page's check enhance handles the result. */
+	export function check(): void {
+		const button = checkForm?.querySelector<HTMLButtonElement>('#check-btn');
+		if (button && !button.disabled) checkForm?.requestSubmit(button);
+	}
 
 	/**
 	 * Flashes the outcome of a check on the Check button once it has ended.
@@ -80,7 +87,7 @@
 				<span class="bar-meter" title="What the editor reads"><MeterBar {...meter} /></span>
 			</div>
 			<div class="bar-actions">
-				<form method="post" action="?/check" use:enhance={checkEnhance} class="contents">
+				<form bind:this={checkForm} method="post" action="?/check" use:enhance={checkEnhance} class="contents">
 					{#if live && canStop}
 						<ActionButton label="■ Stop" busyLabel="Stopping…" variant="outline" size="sm" onclick={stop} />
 					{/if}

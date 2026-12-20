@@ -525,10 +525,8 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(draft).toContainText('That was the free chapter. Add your own key to write more.');
     await expect(draft.getByRole('link', { name: connections.name })).toHaveAttribute('href', connections.href);
 
-    // one editor check is free: it reads the draft and its findings show
-    await pc.locator('#draft-card').getByRole('button', { name: 'Review & rework', exact: true }).click();
-    await pc.waitForLoadState('networkidle');
-    await pc.locator('#check-btn').click();
+    // one editor check is free: Editor check opens the review, reads the draft and its findings show
+    await pc.locator('#draft-card').getByRole('button', { name: 'Editor check', exact: true }).click();
     await expect(pc.locator('[data-finding-card]')).toHaveCount(4, { timeout: 20_000 });
     await expect(pc.locator('#check-btn')).toHaveText('Check again');
     // the second is refused with its sentence and link
