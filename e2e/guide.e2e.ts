@@ -120,6 +120,11 @@ test.describe('the getting-started guide', () => {
     const starters = page.locator('#starters');
     await expect(starters).toHaveAttribute('data-guide-active', '');
     await expect(starters).toHaveJSProperty('open', true);
+    // the tall block is shown from its top with the hint over it, not opened in its middle with the hint on a card
+    await expect.poll(async () => (await starters.boundingBox())!.y).toBeGreaterThan(100);
+    await expect.poll(async () => (await starters.boundingBox())!.y).toBeLessThan(200);
+    const hintBox = (await page.locator('#guide-hint').boundingBox())!;
+    expect(hintBox.y + hintBox.height).toBeLessThanOrEqual((await starters.boundingBox())!.y);
     await starters.locator('[data-starter]').first().getByRole('button', { name: 'Add to my characters' }).click();
     await expect(page.locator('.character-card')).toHaveCount(1);
     // the confirmation names her where the Add was pressed, and leads on to a story; it stays until dismissed

@@ -13,7 +13,8 @@
 	 * (`<html data-stories-view="posters">`) the picture is on top at full strength, or a plain panel with the title's first
 	 * letter, and the text and faces are under it.
 	 * With `preview` it is the same card as a plain box (no link) showing the given picture at the given position, for the
-	 * Story picture card on the story's settings: what the Stories page will show.
+	 * Story picture card on the story's settings: what the Stories page will show, in the view chosen there (a poster
+	 * preview is held to about the width a poster has on the Stories page).
 	 */
 	let { card, preview = null }: { card: StoryCardRow; preview?: { src: string; position: number } | null } = $props();
 	const hasPicture = $derived(preview !== null || card.pictureVersion > 0);
@@ -209,7 +210,7 @@
 		}
 	}
 	/* Posters: the picture on top at full strength, the text and the faces in a strip under it (the faces drop under the text when the strip is narrow). */
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) {
+	:global(:root[data-stories-view='posters']) .story-card {
 		flex-direction: column;
 		align-items: stretch;
 		justify-content: flex-start;
@@ -218,8 +219,8 @@
 		min-height: 0;
 		padding: 0;
 	}
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-bg,
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-blank {
+	:global(:root[data-stories-view='posters']) .story-card .story-card-bg,
+	:global(:root[data-stories-view='posters']) .story-card .story-card-blank {
 		position: static;
 		display: block;
 		width: 100%;
@@ -227,7 +228,7 @@
 		aspect-ratio: 2 / 1;
 		opacity: 1;
 	}
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-blank {
+	:global(:root[data-stories-view='posters']) .story-card .story-card-blank {
 		display: grid;
 		place-items: center;
 		background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, var(--card)), var(--muted));
@@ -236,7 +237,7 @@
 		font-weight: 600;
 		line-height: 1;
 	}
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-foot {
+	:global(:root[data-stories-view='posters']) .story-card .story-card-foot {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -244,12 +245,15 @@
 		gap: 0.9rem 1.5rem;
 		padding: 1.1rem 1.5rem 1.25rem;
 	}
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-text {
+	:global(:root[data-stories-view='posters']) .story-card .story-card-text {
 		flex: 1 1 14rem;
 		max-width: 100%;
 	}
-	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-text::before {
+	:global(:root[data-stories-view='posters']) .story-card .story-card-text::before {
 		display: none;
+	}
+	:global(:root[data-stories-view='posters']) .story-card.is-preview {
+		max-width: 46rem;
 	}
 	/* Phones: five faces and the "+N" circle are about 361px at full size and would clip, so they overlap more and may wrap to a second row. */
 	@media (max-width: 26rem) {

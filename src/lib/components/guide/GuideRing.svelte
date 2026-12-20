@@ -6,7 +6,7 @@
 
 	/**
 	 * The ring and hint of "Show me": after a page opens with `?guide=<step>`, the element marked `data-guide` with that
-	 * step is scrolled into view, ringed (an outline in the brand colour, pulsing unless the user prefers reduced motion)
+	 * step is scrolled into view (centred, or from its top when it is taller than the window), ringed (an outline in the brand colour, pulsing unless the user prefers reduced motion)
 	 * and a one-line hint shows beside it. It ends on the first click or key press inside the element, on Escape, and on
 	 * leaving the page; the `guide` parameter then leaves the address. With no such element nothing happens. Mounted
 	 * once in the Shell; it adds nothing that covers the element.
@@ -67,7 +67,10 @@
 		el.setAttribute('data-guide-active', '');
 		hint = { text: step.hint, top: 0, left: 0, pinned: false };
 		const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-		el.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+		// An element taller than the window (the starter characters) is shown from its top, with room for the hint over it:
+		// centred, the page would open in its middle with the hint pinned over its content.
+		const tall = el.offsetHeight > window.innerHeight - 160;
+		el.scrollIntoView({ block: tall ? 'start' : 'center', behavior: reduced ? 'auto' : 'smooth' });
 		await tick();
 		if (mine !== run) return;
 		place();
@@ -122,9 +125,11 @@
 	.guide-hint.pinned {
 		bottom: 1rem;
 	}
+	/* The scroll margin leaves room for the top bar and the hint over an element that is shown from its top. */
 	:global([data-guide-active]) {
 		outline: 3px solid var(--brand);
 		outline-offset: 3px;
+		scroll-margin-top: 8.5rem;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		:global([data-guide-active]) {
