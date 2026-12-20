@@ -276,21 +276,23 @@ host. Rotating it (re-sealing every stored key) is not built yet.
 
 ## Trial (policy/trial.ts, hosted/trial.ts)
 
-A free trial on the operator's key: one brainstorm answer (`'brainstorm'`) and one chapter (`'chapter'`) per person.
+A free trial on the operator's key: one brainstorm answer (`'brainstorm'`), one chapter (`'chapter'`) and one editor
+check (`'check'`) per person.
 The config, the counters, the per-database policy, its use at model resolution and in a run, and the pages that show it
 are described below.
 
 - Config (all hosted mode): `OPENQUIRE_TRIAL_BASE_URL`, `OPENQUIRE_TRIAL_MODEL` and exactly one of
   `OPENQUIRE_TRIAL_API_KEY` / `OPENQUIRE_TRIAL_API_KEY_FILE` (a file holding the key, trimmed): all set, or none (then
   `hosted.trial` is null and every state is `off`). Optional positive whole numbers: `OPENQUIRE_TRIAL_BRAINSTORM_TOKENS`
-  1500 and `OPENQUIRE_TRIAL_CHAPTER_TOKENS` 2500 (output caps), `OPENQUIRE_TRIAL_INPUT_TOKENS` 8000 (largest request),
-  `OPENQUIRE_TRIAL_DAILY_TOKENS` 2000000; `OPENQUIRE_TRIAL_REASONING` off (default), low, medium or high. A partial set
+  1500, `OPENQUIRE_TRIAL_CHAPTER_TOKENS` 2500 and `OPENQUIRE_TRIAL_CHECK_TOKENS` 2000 (output caps), `OPENQUIRE_TRIAL_INPUT_TOKENS` 8000 (largest request),
+  `OPENQUIRE_TRIAL_DAILY_TOKENS` 2000000; `OPENQUIRE_TRIAL_REASONING` off (default), low, medium or high; `OPENQUIRE_TRIAL_EDITOR_MODEL`, the editor
+  check's model (default the trial model; same connection and reasoning effort). A partial set
   stops the start. The key is never passed to a user's data layer (`dataEnv`).
 - `policy/trial.ts` knows nothing about accounts: `TrialPolicy` (the shared `conn`, model, caps, `state`, `begin`,
   `finish`) is attached to a user's database with `setTrial` and read with `trialOf` (null: local mode). It also holds
   the refusal sentences (each with a link to the Connections page), `TRIAL_WRAPPING` and `TRIAL_LENGTH_LINE`.
 - `hosted/trial.ts` keeps the counters in `accounts.db` (migration 2: `trial_use` per trial key and kind, `trial_days` per
-  UTC day). `trialKey(email)` makes one person one key: lower-case, the local part cut at the first `+`, and for gmail.com /
+  UTC day; migration 4 rebuilt `trial_use` so its `kind` CHECK allows `'check'`, keeping its rows). `trialKey(email)` makes one person one key: lower-case, the local part cut at the first `+`, and for gmail.com /
   googlemail.com the dots removed and the domain written gmail.com. `beginTrial` is one `BEGIN IMMEDIATE` transaction: it
   refuses a used, running (a `live_since` older than 15 minutes is ignored) or spent kind (3 attempts), then a day whose
   budget the reserve would pass, and otherwise counts the attempt and reserves the tokens. `finishTrial` clears running,
@@ -311,22 +313,31 @@ are described below.
 
 **At model resolution** (`models/settings.ts`). Only when the database has a trial policy and the role's settings have
 no usable connection or no model; a database without one (local mode) resolves exactly as before.
-`resolveModel(role, db, storyId, env, purpose)` takes a `Purpose` (`'brainstorm'`, `'chapter'` or `'other'`):
+`resolveModel(role, db, storyId, env, purpose)` takes a `Purpose` (`'brainstorm'`, `'chapter'`, `'check'` or `'other'`):
 
 1. The writer, a trial purpose, and both the story's effective writer settings and the global writer settings name no
    connection (or one that is gone): while that kind is `left`
    the request runs on the trial (the settings copied with the trial's model, the kind's output cap and the trial's
    reasoning effort; the temperature stays the writer's; `conn` is the trial's, and `trial` names kind and policy). A
    kind that is `running`, `used` or `spent` is refused with its sentence when the account has no connection row.
+   The same rule, read for the editor: the editor's `'check'` (and nothing else the editor does: notes suggestions,
+   distill, rewrite, plan stay on rule 2) runs on the trial when the story's effective editor settings and the global
+   editor settings name no connection (or one that is gone) and the check is `left`, with the trial's editor model, the
+   check cap, the trial's reasoning effort and the editor's temperature; used: "That was the free editor check. Add your
+   own key to check more." (409, linked to the Connections page). An account whose editor has its own connection never
+   checks on the trial.
 2. Otherwise, with no connection row at all: the needs-key sentence (400). `resolveGlobalModel` (the character builder)
    and `resolvePictureModel` do the same (`refuseWithoutKey`).
 3. Otherwise the error of today (`NotConfiguredError`, `PicturesNotConfiguredError`).
 
-So an account whose global writer has a connection never uses the trial, not even through a story's own settings with
+So an account whose global writer has a connection never uses the trial for a brainstorm or a chapter, not even through a story's own settings with
 no connection (that story gets `NotConfiguredError` for its settings), and with a connection but no writer model the editor
 and the plan ask say "not configured" while the Ask and Generate still use the trial.
 
-**In a run** (`workbench/threads.ts`, `workbench/generations.ts`). `contextFor` passes `brainstorm` for an Ask and
+**In a run** (`workbench/threads.ts`, `review/checks.ts`, `workbench/generations.ts`). `startCheck` passes `check`; on the
+trial its messages are wrapped (no length line), the too-long sentence applies, and its ticket goes with the run like
+the writer's (no empty-story refusal: a check needs a draft with text). A check reply cut at the check cap is recorded
+as `cut`, as any check. `contextFor` passes `brainstorm` for an Ask and
 `chapter` for Generate (`other` for a plan ask; a partial rewrite is always `other`). On the trial `writerRequest`
 wraps the messages (`wrapTrial`: `TRIAL_WRAPPING` and a blank line before the system message's text, and for a
 chapter `TRIAL_LENGTH_LINE` after the last user message), refuses a story with nothing in it (`storyIsEmpty`: no cast,
@@ -354,12 +365,12 @@ trial is configured; otherwise it holds each kind's state and `active`: the writ
 (or one that is gone). `GuideProgress.trial` carries it. `GuideProgress.onTrial` is true while the trial is active, the
 account has no connection of its own, and at least one kind is left or running; then the guide's connection and models
 steps are done, so the next step is the character, and the Getting started card reads "Try it on our key: 1 brainstorm
-answer and 1 chapter, free." with a link "or add your own connection", and "The trial picks the model.". Once both kinds
-are used or spent, or with a connection of its own, the steps and the card are as in local mode (the next step is adding
+answer, 1 chapter and 1 editor check, free." with a link "or add your own connection", and "The trial picks the model.".
+Once every kind is used or spent, or with a connection of its own, the steps and the card are as in local mode (the next step is adding
 a connection).
 The global writer settings page shows, while `active`, a notice (`data-testid="trial-notice"`, text from
-`client/trial.ts`): "Using the free trial: 1 brainstorm answer and 1 chapter. Left: <what is left>." (a running kind counts
-as left), or "The free trial is used. Add a connection to keep writing." when neither is left, with an "Add a connection"
+`client/trial.ts`): "Using the free trial: 1 brainstorm answer, 1 chapter and 1 editor check. Left: <what is left>." (a
+running kind counts as left), or "The free trial is used. Add a connection to keep writing." when none is left, with an "Add a connection"
 link. A refusal's link is shown wherever a refusal is (the workspace's Ask and Generate, the editor's Check).
 
 ## Wording not fixed by the plan

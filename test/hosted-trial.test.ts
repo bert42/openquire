@@ -1,4 +1,5 @@
 import { afterEach, expect, setDefaultTimeout, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,7 +25,7 @@ afterEach(() => {
 
 const HOSTED = { OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test', OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY, ...OPERATOR_ENV };
 const TRIAL_ENV = { OPENQUIRE_TRIAL_BASE_URL: 'https://llm.test/v1', OPENQUIRE_TRIAL_MODEL: 'tiny', OPENQUIRE_TRIAL_API_KEY: 'sk-trial' };
-const TRIAL: TrialConfig = { baseUrl: 'https://llm.test/v1', apiKey: 'sk-trial', model: 'tiny', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, inputTokens: 8000, dailyTokens: 2_000_000 };
+const TRIAL: TrialConfig = { baseUrl: 'https://llm.test/v1', apiKey: 'sk-trial', model: 'tiny', editorModel: 'tiny', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, checkTokens: 2000, inputTokens: 8000, dailyTokens: 2_000_000 };
 const BIG = 2_000_000;
 const MIN = 60_000;
 
@@ -73,9 +74,9 @@ test('trialKey: one person behind plus-addressing and gmail dots; an emptied loc
 
 test('a fresh key has both kinds left; begin runs one, a second begin is refused running and counts nothing', () => {
   const adb = openAccounts(':memory:');
-  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   beginTrial(adb, 'k', 'chapter', 100, BIG);
-  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'running' });
+  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'running', check: 'left' });
   const r = refusal(() => beginTrial(adb, 'k', 'chapter', 100, BIG));
   expect(r.message).toBe('The free trial is already writing for you. Wait for it to finish.');
   expect(r.status).toBe(409);
@@ -148,11 +149,13 @@ test('trialPolicyFor: no trial is all off; a trial is a trusted connection actin
   const adb = openAccounts(':memory:');
   const off = trialPolicyFor(adb, null, 'a@example.org');
   expect(off.conn).toBeNull();
-  expect(off.state()).toEqual({ brainstorm: 'off', chapter: 'off' });
+  expect(off.state()).toEqual({ brainstorm: 'off', chapter: 'off', check: 'off' });
   const p = trialPolicyFor(adb, TRIAL, 'A.B+x@Gmail.com');
   expect(p.conn).toEqual({ name: 'Free trial', baseUrl: 'https://llm.test/v1', apiKey: 'sk-trial', timeoutMs: 120000, extraHeaders: {}, trusted: true });
-  expect(p.maxTokens).toEqual({ brainstorm: 1500, chapter: 2500 });
-  expect(p.state()).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(p.maxTokens).toEqual({ brainstorm: 1500, chapter: 2500, check: 2000 });
+  expect(p.model).toBe('tiny');
+  expect(p.editorModel).toBe('tiny');
+  expect(p.state()).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   const tok = p.begin('chapter', 100);
   expect(p.state().chapter).toBe('running');
   expect(trialState(adb, trialFingerprint('ab@gmail.com')).chapter).toBe('running');
@@ -181,7 +184,7 @@ test('userRuntime attaches a trial policy, with or without a configured trial', 
   expect(trialOf(none.db)?.conn).toBeNull();
   const some = userRuntime(config(true), 'abcdefghij0123456780', 'a@example.org', accounts);
   expect(trialOf(some.db)?.conn?.name).toBe('Free trial');
-  expect(trialOf(some.db)?.state()).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(trialOf(some.db)?.state()).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   expect(() => userRuntime(config(true), 'abcdefghij0123456781', '  ', accounts)).toThrow("A user runtime needs the account's email");
   closeAccounts(accounts);
 });
@@ -291,7 +294,7 @@ test('a start gives back the runs the last stop cut off: no attempt counted, the
   beginTrial(adb, 'k', 'chapter', 500, BIG, now);
   expect(trialToday(adb, now).tokens).toBe(700);
   expect(releaseTrialRuns(adb)).toBe(2);
-  expect(trialState(adb, 'k', now)).toEqual({ brainstorm: 'left', chapter: 'left' });
+  expect(trialState(adb, 'k', now)).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left' });
   expect(trialState(adb, 'other', now).chapter).toBe('used');
   expect(attempts(adb, 'k', 'brainstorm')).toBe(1);
   expect(attempts(adb, 'k', 'chapter')).toBe(0);
@@ -301,4 +304,69 @@ test('a start gives back the runs the last stop cut off: no attempt counted, the
   beginTrial(adb, 'k', 'chapter', 500, BIG, now);
   expect(attempts(adb, 'k', 'chapter')).toBe(1);
   expect(trialToday(adb, now).tokens).toBe(600);
+});
+
+test('config: the editor check has its own output cap (default 2000) and model (default the trial model)', () => {
+  const t = loadConfig({ ...HOSTED, ...TRIAL_ENV, OPENQUIRE_TRIAL_CHECK_TOKENS: '1200', OPENQUIRE_TRIAL_EDITOR_MODEL: ' tiny-editor ' }).hosted?.trial;
+  expect(t?.checkTokens).toBe(1200);
+  expect(t?.editorModel).toBe('tiny-editor');
+  expect(t?.model).toBe('tiny');
+  const blank = loadConfig({ ...HOSTED, ...TRIAL_ENV, OPENQUIRE_TRIAL_EDITOR_MODEL: '  ', OPENQUIRE_TRIAL_CHECK_TOKENS: '' }).hosted?.trial;
+  expect(blank?.editorModel).toBe('tiny');
+  expect(blank?.checkTokens).toBe(2000);
+  for (const bad of ['0', '-5', '1.5', 'many']) {
+    expect(() => loadConfig({ ...HOSTED, ...TRIAL_ENV, OPENQUIRE_TRIAL_CHECK_TOKENS: bad })).toThrow(`OPENQUIRE_TRIAL_CHECK_TOKENS must be a positive whole number (got "${bad}")`);
+  }
+  const p = trialPolicyFor(openAccounts(':memory:'), loadConfig({ ...HOSTED, ...TRIAL_ENV, OPENQUIRE_TRIAL_EDITOR_MODEL: 'tiny-editor' }).hosted!.trial, 'a@example.org');
+  expect(p.editorModel).toBe('tiny-editor');
+  expect(p.maxTokens.check).toBe(2000);
+});
+
+test('the editor check is a kind of its own: used, running and spent like the others, with its own sentence', () => {
+  const adb = openAccounts(':memory:');
+  const tok = beginTrial(adb, 'k', 'check', 100, BIG);
+  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'left', check: 'running' });
+  expect(refusal(() => beginTrial(adb, 'k', 'check', 100, BIG)).message).toBe('The free trial is already writing for you. Wait for it to finish.');
+  finishTrial(adb, 'k', 'check', tok, { text: true, tokens: 40 });
+  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'left', chapter: 'left', check: 'used' });
+  const r = refusal(() => beginTrial(adb, 'k', 'check', 100, BIG));
+  expect(r.message).toBe('That was the free editor check. Add your own key to check more.');
+  expect(r.status).toBe(409);
+  expect(r.extra?.link).toEqual({ href: '/settings/connections', label: 'add a connection' });
+  for (let i = 0; i < 3; i++) finishTrial(adb, 's', 'check', beginTrial(adb, 's', 'check', 10, BIG), { text: false, tokens: 0 });
+  expect(trialState(adb, 's').check).toBe('spent');
+  expect(refusal(() => beginTrial(adb, 's', 'check', 10, BIG)).message).toBe('The free trial did not get an answer in 3 tries. Add your own key to go on.');
+  // the day's budget holds for it too, without an attempt
+  expect(refusal(() => beginTrial(adb, 'b', 'check', 600, 5)).status).toBe(429);
+  expect(attempts(adb, 'b', 'check')).toBe(0);
+});
+
+test('a start gives back an editor check the last stop cut off', () => {
+  const adb = openAccounts(':memory:');
+  const now = new Date('2026-12-20T10:00:00Z');
+  beginTrial(adb, 'k', 'check', 300, BIG, now);
+  expect(releaseTrialRuns(adb)).toBe(1);
+  expect(trialState(adb, 'k', now).check).toBe('left');
+  expect(attempts(adb, 'k', 'check')).toBe(0);
+  expect(trialToday(adb, now).tokens).toBe(0);
+});
+
+test('accounts migration 4 widens trial_use to the check kind and keeps its rows', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'oq-acc-v3-')), 'accounts.db');
+  const old = new Database(path, { create: true });
+  // the trial tables as migrations 1 to 3 left them, with a row of each old kind
+  old.exec(`CREATE TABLE trial_use (trial_key TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('brainstorm', 'chapter')), attempts INTEGER NOT NULL DEFAULT 0,
+    live_since TEXT, reserved INTEGER NOT NULL DEFAULT 0, reserved_day TEXT, run_token TEXT, used_at TEXT, PRIMARY KEY (trial_key, kind))`);
+  old.exec('CREATE TABLE trial_days (day TEXT PRIMARY KEY, tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0)');
+  old.exec("INSERT INTO trial_use (trial_key, kind, attempts, used_at) VALUES ('k', 'brainstorm', 1, '2026-12-01T00:00:00Z'), ('k', 'chapter', 2, NULL)");
+  old.exec('PRAGMA user_version = 3');
+  old.close();
+  const adb = openAccounts(path);
+  expect((adb.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
+  expect(trialState(adb, 'k')).toEqual({ brainstorm: 'used', chapter: 'left', check: 'left' });
+  expect(attempts(adb, 'k', 'chapter')).toBe(2);
+  beginTrial(adb, 'k', 'check', 10, BIG);
+  expect(trialState(adb, 'k').check).toBe('running');
+  expect(() => adb.query("INSERT INTO trial_use (trial_key, kind) VALUES ('k', 'picture')").run()).toThrow();
+  closeAccounts(adb);
 });

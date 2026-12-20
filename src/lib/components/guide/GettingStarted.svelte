@@ -58,7 +58,7 @@
 						{#if done}<span class="sr-only">done: </span>{:else if isNext}<span class="sr-only">next: </span>{/if}
 						<span class="gs-text">
 							{#if trial && step.key === 'connection'}
-								<span class="gs-label"><strong>Try it on our key</strong>: 1 brainstorm answer and 1 chapter, free.</span>
+								<span class="gs-label"><strong>Try it on our key</strong>: 1 brainstorm answer, 1 chapter and 1 editor check, free.</span>
 								<a class="gs-own" href="/settings/connections?guide=connection">or add your own connection</a>
 							{:else if trial && step.key === 'models'}
 								<span class="gs-label">The trial picks the model.</span>

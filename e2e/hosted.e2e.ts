@@ -134,6 +134,8 @@ test.describe('hosted mode: two accounts in a browser', () => {
         OPENQUIRE_TRIAL_BASE_URL: 'http://127.0.0.1:4398/v1',
         OPENQUIRE_TRIAL_MODEL: 'mock-large',
         OPENQUIRE_TRIAL_API_KEY: TRIAL_KEY,
+        // the free editor check answers with the mock editor's four findings
+        OPENQUIRE_TRIAL_EDITOR_MODEL: 'mock-editor',
         HOST: '127.0.0.1',
         PORT: String(PORT),
         OPENQUIRE_PORT: String(PORT),
@@ -189,7 +191,7 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Chapter thirty should remember chapter one.');
     await expect(page.getByRole('heading', { level: 2, name: 'Coming from SillyTavern?' })).toBeVisible();
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', 'A writing workbench for long stories with an LLM. Imports SillyTavern cards and chats. Open source, runs locally or hosted.');
-    await expect(page.getByText('One brainstorm answer and one short chapter are free. After that, bring your own API key (OpenRouter, OpenAI or any compatible provider).')).toBeVisible();
+    await expect(page.getByText('One brainstorm answer, one short chapter and one editor check are free. After that, bring your own API key (OpenRouter, OpenAI or any compatible provider).')).toBeVisible();
     await expect(page.getByText('Open source, AGPL-3.0. Runs on your own machine with your own models.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Install it yourself' })).toHaveAttribute('href', 'https://github.com/bert42/openquire');
     const pictures = page.locator('main img');
@@ -456,10 +458,10 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(pa.getByLabel('Title', { exact: true })).toHaveValue('Third story');
   });
 
-  test('a new account on the trial sees "Try it on our key", the character as next step, and the notice with both left', async () => {
+  test('a new account on the trial sees "Try it on our key", the character as next step, and the notice with all three left', async () => {
     await signIn(pc, C_MAIL);
     const card = pc.locator('#getting-started');
-    await expect(card).toContainText('Try it on our key: 1 brainstorm answer and 1 chapter, free.');
+    await expect(card).toContainText('Try it on our key: 1 brainstorm answer, 1 chapter and 1 editor check, free.');
     await expect(card).toContainText('The trial picks the model.');
     await expect(card.locator('[data-step="connection"][data-done]')).toHaveCount(1);
     await expect(card.locator('[data-step="models"][data-done]')).toHaveCount(1);
@@ -467,7 +469,7 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(card.getByRole('link', { name: 'or add your own connection' })).toHaveAttribute('href', '/settings/connections?guide=connection');
     await open(pc, '/settings/writer');
     const notice = pc.getByTestId('trial-notice');
-    await expect(notice).toHaveText('Using the free trial: 1 brainstorm answer and 1 chapter. Left: 1 brainstorm answer and 1 chapter. Add a connection');
+    await expect(notice).toHaveText('Using the free trial: 1 brainstorm answer, 1 chapter and 1 editor check. Left: 1 brainstorm answer, 1 chapter and 1 editor check. Add a connection');
     await expect(notice.getByRole('link', { name: 'Add a connection' })).toHaveAttribute('href', '/settings/connections');
   });
 
@@ -480,10 +482,10 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(ask).toContainText('Add a character or a premise first, so your free answer has something to work with.');
     await expect(ask.getByRole('link', { name: 'add a character' })).toHaveAttribute('href', /^\/stories\/\d+\/cast\?add=1$/);
     await open(pc, '/settings/writer');
-    await expect(pc.getByTestId('trial-notice')).toContainText('Left: 1 brainstorm answer and 1 chapter.');
+    await expect(pc.getByTestId('trial-notice')).toContainText('Left: 1 brainstorm answer, 1 chapter and 1 editor check.');
   });
 
-  test('on the trial: one Ask, one Generate, then each is refused with its sentence and link; Check needs a key', async () => {
+  test('on the trial: one Ask, one Generate and one Check, then each is refused with its sentence and link', async () => {
     const connections = { name: 'add a connection', href: '/settings/connections' };
     // the first run as a new user walks it: a starter, the confirmation, Start a story with her
     await open(pc, '/characters');
@@ -523,12 +525,14 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(draft).toContainText('That was the free chapter. Add your own key to write more.');
     await expect(draft.getByRole('link', { name: connections.name })).toHaveAttribute('href', connections.href);
 
-    // the editor is never on the trial
-    await pc.locator('#draft-card').getByRole('button', { name: 'Review & rework', exact: true }).click();
-    await pc.waitForLoadState('networkidle');
+    // one editor check is free: Editor check opens the review, reads the draft and its findings show
+    await pc.locator('#draft-card').getByRole('button', { name: 'Editor check', exact: true }).click();
+    await expect(pc.locator('[data-finding-card]')).toHaveCount(4, { timeout: 20_000 });
+    await expect(pc.locator('#check-btn')).toHaveText('Check again');
+    // the second is refused with its sentence and link
     await pc.locator('#check-btn').click();
-    const check = pc.locator('.error-slot').filter({ hasText: 'This needs your own key.' });
-    await expect(check).toContainText('This needs your own key. Add a connection to use it.');
+    const check = pc.locator('.error-slot').filter({ hasText: 'free editor check' });
+    await expect(check).toContainText('That was the free editor check. Add your own key to check more.');
     await expect(check.getByRole('link', { name: connections.name })).toHaveAttribute('href', connections.href);
   });
 

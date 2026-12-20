@@ -6,7 +6,7 @@ import { TRIAL_ATTEMPTS, budgetRefusal, needsKeyRefusal, trialRefusal, type Tria
 
 /** A run whose live_since is older than this is ignored: the process that held it died. */
 const LIVE_MS = 15 * 60_000;
-const KINDS: TrialKind[] = ['brainstorm', 'chapter'];
+const KINDS: TrialKind[] = ['brainstorm', 'chapter', 'check'];
 
 type Row = { attempts: number; live_since: string | null; reserved: number; reserved_day: string | null; used_at: string | null; run_token: string | null };
 
@@ -83,7 +83,11 @@ function stateOf(row: Row | null, now: Date): Exclude<TrialState, 'off'> {
  * @param now the current time
  */
 export function trialState(adb: Database, key: string, now: Date = new Date()): Record<TrialKind, Exclude<TrialState, 'off'>> {
-  return { brainstorm: stateOf(readRow(adb, key, 'brainstorm'), now), chapter: stateOf(readRow(adb, key, 'chapter'), now) };
+  return {
+    brainstorm: stateOf(readRow(adb, key, 'brainstorm'), now),
+    chapter: stateOf(readRow(adb, key, 'chapter'), now),
+    check: stateOf(readRow(adb, key, 'check'), now),
+  };
 }
 
 /**
@@ -193,10 +197,11 @@ export function trialPolicyFor(adb: Database, trial: TrialConfig | null, email: 
     return {
       conn: null,
       model: '',
+      editorModel: '',
       reasoningEffort: 'off',
-      maxTokens: { brainstorm: 0, chapter: 0 },
+      maxTokens: { brainstorm: 0, chapter: 0, check: 0 },
       inputTokens: 0,
-      state: () => ({ brainstorm: 'off', chapter: 'off' }),
+      state: () => ({ brainstorm: 'off', chapter: 'off', check: 'off' }),
       begin: () => {
         throw needsKeyRefusal();
       },
@@ -207,8 +212,9 @@ export function trialPolicyFor(adb: Database, trial: TrialConfig | null, email: 
   return {
     conn,
     model: trial.model,
+    editorModel: trial.editorModel,
     reasoningEffort: trial.reasoningEffort,
-    maxTokens: { brainstorm: trial.brainstormTokens, chapter: trial.chapterTokens },
+    maxTokens: { brainstorm: trial.brainstormTokens, chapter: trial.chapterTokens, check: trial.checkTokens },
     inputTokens: trial.inputTokens,
     state: () => trialState(adb, key),
     begin: (kind, reserve) => beginTrial(adb, key, kind, reserve, trial.dailyTokens),

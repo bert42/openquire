@@ -279,7 +279,8 @@ test('a chapter point of view is chosen beside the guide, survives a reload and 
   await expect(sent).toContainText('Mara Quill');
 
   // the review screen's selection bar says whose eyes the draft was written through
-  await page.locator('#draft-card').getByRole('button', { name: /^Review/ }).click();
+  // opened by address: Editor check on the card would start a check as well
+  await page.goto(`/review/${await page.locator('#draft-card').getAttribute('data-draft')}`);
   await expect(page).toHaveURL(/\/review\/\d+$/);
   await page.getByRole('button', { name: 'Select paragraph 1', exact: true }).click();
   await expect(page.locator('#selection-bar')).toContainText("from Mara Quill's point of view");

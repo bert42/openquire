@@ -43,9 +43,9 @@ function hostedConfig(extra: Record<string, string> = {}): HostedModeConfig {
   }));
 }
 
-test('migration 3 leaves version 3 and the four tables', () => {
+test('migration 3 adds the four tables (the latest migration, 4, leaves version 4)', () => {
   const db = openAccounts(':memory:');
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(3);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(4);
   const tables = (db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name);
   for (const t of ['events', 'usage', 'usage_days', 'audit']) expect(tables).toContain(t);
 });

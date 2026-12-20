@@ -13,7 +13,7 @@ import { setTrial, trialStatus, type TrialKind, type TrialStatus } from '../src/
 import { testDb } from './helpers/db';
 
 const EMAIL = 'ann@example.org';
-const TRIAL: TrialConfig = { baseUrl: 'https://llm.test/v1', apiKey: 'sk-trial', model: 'tiny', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, inputTokens: 8000, dailyTokens: 2_000_000 };
+const TRIAL: TrialConfig = { baseUrl: 'https://llm.test/v1', apiKey: 'sk-trial', model: 'tiny', editorModel: 'tiny', reasoningEffort: 'off', brainstormTokens: 1500, chapterTokens: 2500, checkTokens: 2000, inputTokens: 8000, dailyTokens: 2_000_000 };
 
 /** A database with the trial policy of Ann attached (a null config is an unconfigured trial). */
 function setup(config: TrialConfig | null = TRIAL) {
@@ -42,7 +42,7 @@ test('trialStatus is null without a policy and with an unconfigured one', () => 
 
 test('with the trial left and no connection, connection and models are done and the trial is active', () => {
   const { db } = setup();
-  expect(trialStatus(db)).toEqual({ brainstorm: 'left', chapter: 'left', active: true });
+  expect(trialStatus(db)).toEqual({ brainstorm: 'left', chapter: 'left', check: 'left', active: true });
   const p = progress(db, LOCAL_OWNER_ID);
   expect(p.trial?.active).toBe(true);
   expect(done(db)).toEqual(['connection', 'models']);
@@ -72,9 +72,11 @@ test('with a connection set as the writer, the trial is not active and the steps
 test('the status follows what is used', () => {
   const { db, adb } = setup();
   use(adb, 'brainstorm');
-  expect(trialStatus(db)).toEqual({ brainstorm: 'used', chapter: 'left', active: true });
+  expect(trialStatus(db)).toEqual({ brainstorm: 'used', chapter: 'left', check: 'left', active: true });
   use(adb, 'chapter');
-  expect(trialStatus(db)).toEqual({ brainstorm: 'used', chapter: 'used', active: true });
+  expect(trialStatus(db)).toEqual({ brainstorm: 'used', chapter: 'used', check: 'left', active: true });
+  use(adb, 'check');
+  expect(trialStatus(db)).toEqual({ brainstorm: 'used', chapter: 'used', check: 'used', active: true });
 });
 
 test('data.trial.status returns the same', async () => {
@@ -84,16 +86,22 @@ test('data.trial.status returns the same', async () => {
 });
 
 test('the notice says what is left', () => {
-  const s = (brainstorm: TrialStatus['brainstorm'], chapter: TrialStatus['chapter']): TrialStatus => ({ brainstorm, chapter, active: true });
+  const s = (brainstorm: TrialStatus['brainstorm'], chapter: TrialStatus['chapter'], check: TrialStatus['check'] = 'used'): TrialStatus => ({ brainstorm, chapter, check, active: true });
+  expect(trialLeft(s('left', 'left', 'left'))).toBe('1 brainstorm answer, 1 chapter and 1 editor check');
   expect(trialLeft(s('left', 'left'))).toBe('1 brainstorm answer and 1 chapter');
   expect(trialLeft(s('left', 'used'))).toBe('1 brainstorm answer');
   expect(trialLeft(s('used', 'running'))).toBe('1 chapter');
+  expect(trialLeft(s('used', 'left', 'running'))).toBe('1 chapter and 1 editor check');
+  expect(trialLeft(s('used', 'used', 'left'))).toBe('1 editor check');
   expect(trialLeft(s('spent', 'used'))).toBeNull();
-  expect(trialNotice(s('left', 'left'))).toBe('Using the free trial: 1 brainstorm answer and 1 chapter. Left: 1 brainstorm answer and 1 chapter.');
+  expect(trialLeft(s('spent', 'used', 'spent'))).toBeNull();
+  expect(trialNotice(s('left', 'left', 'left'))).toBe(
+    'Using the free trial: 1 brainstorm answer, 1 chapter and 1 editor check. Left: 1 brainstorm answer, 1 chapter and 1 editor check.',
+  );
   expect(trialNotice(s('used', 'spent'))).toBe('The free trial is used. Add a connection to keep writing.');
 });
 
-test('once both kinds are used or spent, the steps follow the usual rules and the card is off the trial', () => {
+test('once every kind is used or spent, the steps follow the usual rules and the card is off the trial', () => {
   const { db, adb } = setup();
   use(adb, 'brainstorm');
   let p = progress(db, LOCAL_OWNER_ID);
@@ -101,9 +109,14 @@ test('once both kinds are used or spent, the steps follow the usual rules and th
   expect(p.onTrial).toBe(true);
   use(adb, 'chapter');
   p = progress(db, LOCAL_OWNER_ID);
+  // the editor check is still left: the card stays on the trial
+  expect(done(db)).toEqual(['connection', 'models']);
+  expect(p.onTrial).toBe(true);
+  use(adb, 'check');
+  p = progress(db, LOCAL_OWNER_ID);
   expect(done(db)).toEqual([]);
   expect(p.onTrial).toBe(false);
-  expect(p.trial).toEqual({ brainstorm: 'used', chapter: 'used', active: true });
+  expect(p.trial).toEqual({ brainstorm: 'used', chapter: 'used', check: 'used', active: true });
 });
 
 test('a kind still running keeps the card on the trial', () => {

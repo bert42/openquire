@@ -9,7 +9,7 @@
 	import Markdown from '#lib/components/Markdown.svelte';
 	import Reasoning from '#lib/components/workbench/Reasoning.svelte';
 	import SentView from '#lib/components/workbench/SentView.svelte';
-	import { ACCEPT_CONFIRM, INCOMPLETE_CONFIRM } from '#lib/client/confirm-texts';
+	import { draftAcceptConfirm } from '#lib/client/confirm-texts';
 	import { showNotice } from '#lib/client/results.svelte';
 	import type { WorkbenchState } from '#lib/server/data';
 
@@ -33,8 +33,9 @@
 	/**
 	 * One finished draft version: its version among the thread's drafts with ‹ ›, the "edited" badge, the model, the
 	 * guide it was written from, its thinking and how it ended, the text rendered from Markdown (or, while Edit is on,
-	 * the autosaving edit box), and Revert to generated, what was sent, Check (opens the review screen), Edit/Done,
-	 * Regenerate and Accept as chapter.
+	 * the autosaving edit box), a quiet line while the editor has not read it, and Revert to generated, what was sent,
+	 * Editor check (opens the review screen and starts the check; once checked, Review · n open only opens it), Edit/Done,
+	 * Regenerate and Accept as chapter (which says so when the editor has not read the draft).
 	 */
 	let { storyId, draft, threadId, guide, savedGuide, regenerate, waiting = false, onresult, onsaved }: Props = $props();
 
@@ -96,13 +97,18 @@
 		}
 	}
 
+	/** The editor has never read this draft (no check of it read well). */
+	const unchecked = $derived(!draft.review.checked);
+
 	/**
-	 * Review & rework (or Review · n open): saves the edit box first, as Done does, then opens the review screen of this draft. A
-	 * failed save keeps the box open with the reason under it, and the button flashes red.
+	 * Editor check (or Review · n open): saves the edit box first, as Done does, then opens the review screen of this
+	 * draft; with check, the screen starts the editor's check as it opens (?check=1, which it then drops from the address),
+	 * and shows a refusal in its bar. A failed save keeps the box open with the reason under it, and the button flashes red.
+	 * @param check start the check on arrival
 	 */
-	async function openReview(): Promise<'fail' | void> {
+	async function openReview(check: boolean): Promise<'fail' | void> {
 		if (editing && !(await (editField?.flush() ?? Promise.resolve(true)))) return 'fail';
-		await goto(`/review/${draft.id}`);
+		await goto(`/review/${draft.id}${check ? '?check=1' : ''}`);
 	}
 
 	/** What a SubmitFunction hands back: the function that applies the action's result. */
@@ -217,6 +223,7 @@
 	{:else}
 		<Markdown html={draft.html} class="draft-prose" />
 	{/if}
+	{#if unchecked && !generation?.live && draft.text.trim() !== ''}<p class="muted text-sm unchecked" data-unchecked>The editor has not read this draft yet.</p>{/if}
 	<div class="block-actions">
 		{#if draft.edited}
 			<form method="post" action="?/revert" use:enhance={revertEnhance} class="contents">
@@ -228,11 +235,11 @@
 			<Button variant="ghost" href="/generations/{generation.id}/request" onclick={(e: MouseEvent) => sentView?.open(e)}>what was sent</Button>
 		{/if}
 		{#if !generation?.live && !blank}
-			<ActionButton
-				label={draft.review.checked ? `Review · ${draft.review.open} open` : 'Review & rework'}				busyLabel="Opening…"
-				variant="outline"
-				onclick={openReview}
-			/>
+			{#if unchecked}
+				<ActionButton label="Editor check" busyLabel="Opening…" variant="outline" model onclick={() => openReview(true)} />
+			{:else}
+				<ActionButton label={`Review · ${draft.review.open} open`} busyLabel="Opening…" variant="outline" onclick={() => openReview(false)} />
+			{/if}
 		{/if}
 		<Button
 			variant="outline"
@@ -252,7 +259,7 @@
 			<input type="hidden" name="draft" value={draft.id} />
 			<!-- the edit box's text travels with the click, so what was typed just before is part of the chapter -->
 			{#if editing}<input type="hidden" name="text" value={text} /><input type="hidden" name="base" value={base} />{/if}
-			<ActionButton label="✓ Accept as chapter" busyLabel="Accepting…" variant="accent" confirm={incomplete ? INCOMPLETE_CONFIRM : ACCEPT_CONFIRM} confirmLabel="Accept" />
+			<ActionButton label="✓ Accept as chapter" busyLabel="Accepting…" variant="accent" confirm={draftAcceptConfirm({ incomplete, checked: !unchecked })} confirmLabel="Accept" />
 		</form>
 		{/if}
 	</div>
@@ -280,6 +287,9 @@
 	}
 	.draft-editor {
 		margin-bottom: 0.75rem;
+	}
+	.unchecked {
+		margin: 0;
 	}
 	.draft-editor :global(textarea) {
 		max-width: 70ch;

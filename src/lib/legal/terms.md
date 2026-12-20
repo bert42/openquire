@@ -14,7 +14,7 @@ What you write here, and what a model writes for you here, belongs to you as far
 
 ## The free trial and your own key
 
-A new account gets one brainstorm answer and one short chapter on our model key. Trial requests are for general-audience fiction only: nothing sexually explicit, no graphic gore.
+A new account gets one brainstorm answer, one short chapter and one editor check on our model key. Trial requests are for general-audience fiction only: nothing sexually explicit, no graphic gore.
 
 Everything else runs on a model connection and API key that you add yourself. You pay your provider directly; we charge nothing. Your requests then go to the provider you chose, under that provider's terms, and what you write with your own key is your business within the limits below.
 

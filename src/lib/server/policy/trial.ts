@@ -2,8 +2,8 @@ import type { Database } from 'bun:sqlite';
 import { UserError } from '../errors';
 import type { ChatMessage, Conn, ReasoningEffort, Usage } from '../llm/client';
 
-/** What the free trial may be used for: the Ask on the workspace, and Generate/Regenerate. Nothing else is ever on it. */
-export type TrialKind = 'brainstorm' | 'chapter';
+/** What the free trial may be used for: the Ask on the workspace, Generate/Regenerate, and the editor's Check of a draft. Nothing else is ever on it. */
+export type TrialKind = 'brainstorm' | 'chapter' | 'check';
 /** Where one kind stands for one person: off (no trial here), left, running, used (it wrote text) or spent (3 tries, no text). */
 export type TrialState = 'off' | 'left' | 'running' | 'used' | 'spent';
 /** How many tries one kind gets when its runs end without any text. */
@@ -24,6 +24,8 @@ export type TrialPolicy = {
   /** The shared connection; null when the operator configured no trial: every state is 'off'. */
   conn: Conn | null;
   model: string;
+  /** The model of the editor check ('check'). */
+  editorModel: string;
   reasoningEffort: ReasoningEffort;
   /** The output cap per kind. */
   maxTokens: Record<TrialKind, number>;
@@ -61,7 +63,7 @@ export function trialOf(db: Database): TrialPolicy | null {
 }
 
 /** What the pages say about the trial; null in local mode and when no trial is configured. active: the writer's global settings name no connection, so the trial is what a brainstorm or a chapter would use. */
-export type TrialStatus = { brainstorm: Exclude<TrialState, 'off'>; chapter: Exclude<TrialState, 'off'>; active: boolean };
+export type TrialStatus = { brainstorm: Exclude<TrialState, 'off'>; chapter: Exclude<TrialState, 'off'>; check: Exclude<TrialState, 'off'>; active: boolean };
 
 /**
  * What the pages say about the trial for a database: null without a trial policy (local mode) or with one that has no
@@ -72,11 +74,11 @@ export type TrialStatus = { brainstorm: Exclude<TrialState, 'off'>; chapter: Exc
 export function trialStatus(db: Database): TrialStatus | null {
   const policy = trialOf(db);
   if (!policy || !policy.conn) return null;
-  const { brainstorm, chapter } = policy.state();
-  if (brainstorm === 'off' || chapter === 'off') return null;
+  const { brainstorm, chapter, check } = policy.state();
+  if (brainstorm === 'off' || chapter === 'off' || check === 'off') return null;
   const row = db.query("SELECT connection_id FROM model_settings WHERE role = 'writer' AND story_id IS NULL").get() as { connection_id: number | null } | null;
   const named = row?.connection_id != null && db.query('SELECT 1 FROM connections WHERE id = ?').get(row.connection_id) !== null;
-  return { brainstorm, chapter, active: !named };
+  return { brainstorm, chapter, check, active: !named };
 }
 
 /**
@@ -87,9 +89,9 @@ export function trialStatus(db: Database): TrialStatus | null {
 export function trialRefusal(kind: TrialKind, state: 'running' | 'used' | 'spent'): UserError {
   if (state === 'running') return new UserError('The free trial is already writing for you. Wait for it to finish.', 409, { link: CONNECTIONS_LINK });
   if (state === 'spent') return new UserError('The free trial did not get an answer in 3 tries. Add your own key to go on.', 409, { link: CONNECTIONS_LINK });
-  return kind === 'chapter'
-    ? new UserError('That was the free chapter. Add your own key to write more.', 409, { link: CONNECTIONS_LINK })
-    : new UserError('That was the free brainstorm answer. Add your own key to ask more.', 409, { link: CONNECTIONS_LINK });
+  if (kind === 'chapter') return new UserError('That was the free chapter. Add your own key to write more.', 409, { link: CONNECTIONS_LINK });
+  if (kind === 'check') return new UserError('That was the free editor check. Add your own key to check more.', 409, { link: CONNECTIONS_LINK });
+  return new UserError('That was the free brainstorm answer. Add your own key to ask more.', 409, { link: CONNECTIONS_LINK });
 }
 
 /** The refusal when today's shared budget is gone. */
@@ -120,7 +122,7 @@ export function needsKeyRefusal(): UserError {
 
 /**
  * One trial run as the run sees it: begin when it is about to start (it may refuse), finish once when it has ended. Made
- * by the writer's request (trialTicket); startGeneration calls it.
+ * by the writer's request or the editor's check (trialTicket); startGeneration calls it.
  */
 export type TrialTicket = {
   /** Starts the trial call: counts the attempt and reserves tokens. Throws the matching refusal. */
@@ -131,8 +133,9 @@ export type TrialTicket = {
 
 /**
  * A request's messages as the trial sends them: the trial's rules before the system message's text (a request without
- * one gets one), and for a chapter the length line after the last user message. The given list is not changed.
- * @param messages the request as built for the writer
+ * one gets one), and for a chapter the length line after the last user message (a brainstorm or a check gets none). The
+ * given list is not changed.
+ * @param messages the request as built for the writer or the editor
  * @param kind what the trial is used for
  */
 export function wrapTrial(messages: ChatMessage[], kind: TrialKind): ChatMessage[] {
