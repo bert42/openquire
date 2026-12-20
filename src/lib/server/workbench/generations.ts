@@ -375,6 +375,7 @@ export function startGeneration(
   const threadId = 'threadId' in opts.scope ? opts.scope.threadId : null;
   const storyId = 'storyId' in opts.scope ? opts.scope.storyId : null;
   const ownerId = 'ownerId' in opts.scope ? opts.scope.ownerId : null;
+  clearOldRequestsHourly(db);
   const id = db.transaction(() => {
     if (kind === 'sheet' && liveGenerationFor(db, 'sheet', targetId) !== null) throw new DraftBusyError(targetId);
     if (threadId !== null) {
@@ -443,6 +444,7 @@ function startImageRun(
 ): number {
   const ownerId = 'ownerId' in scope ? scope.ownerId : null;
   const storyId = 'storyId' in scope ? scope.storyId : null;
+  clearOldRequestsHourly(db);
   const id = db.transaction(() => {
     if (liveGenerationFor(db, kind, opts.draftId) !== null) throw new PictureBusyError(opts.draftId);
     checkRuns(db, runsOf(db).size);
@@ -700,4 +702,90 @@ export function generationUsage(db: Database, gen: GenerationRow): Usage {
  */
 export function markInterrupted(db: Database): void {
   db.query("UPDATE generations SET status = 'error', error = ?, finished_at = datetime('now') WHERE status IN ('pending','streaming')").run(INTERRUPTED);
+}
+
+/** How many days the stored copy of a model request is kept before its body is cleared. */
+export const REQUEST_KEEP_DAYS = 7;
+
+/** Free pages above this many bytes make opening a database worth a VACUUM. */
+const VACUUM_FREE_BYTES = 2 * 1024 * 1024;
+
+/** How often a running server clears old request bodies when a run starts, per database. */
+const CLEAR_EVERY_MS = 60 * 60 * 1000;
+
+/** When each database last had its old request bodies cleared by a run start. */
+const lastCleared = new WeakMap<Database, number>();
+
+/**
+ * The sentence "what was sent" shows for a request whose stored copy was cleared.
+ * @param days how long requests are kept
+ */
+export function requestClearedText(days: number = REQUEST_KEEP_DAYS): string {
+  return `The copy of this request was cleared. Requests are kept for ${days} days.`;
+}
+
+/**
+ * Replaces the stored request body of every finished generation older than `days` days with the stub
+ * `{"cleared":true,"max_tokens":n}` (max_tokens only when the body had a numeric one). The rows stay, as other code
+ * looks them up by kind and target. Rows already cleared, pending or streaming rows and newer rows are left alone; a
+ * body that is not valid JSON is cleared to a stub without max_tokens.
+ * @param db open database
+ * @param now the current time
+ * @param days the age in days past which a body is cleared
+ * @returns how many bodies were cleared
+ */
+export function clearOldRequests(db: Database, now: Date = new Date(), days: number = REQUEST_KEEP_DAYS): number {
+  const cutoff = new Date(now.getTime() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+  const rows = db
+    .query("SELECT id, request_json FROM generations WHERE status NOT IN ('pending','streaming') AND created_at < ? AND request_json NOT LIKE '{\"cleared\":true%'")
+    .all(cutoff) as { id: number; request_json: string }[];
+  const update = db.query('UPDATE generations SET request_json = ? WHERE id = ?');
+  db.transaction(() => {
+    for (const row of rows) {
+      let max: unknown;
+      try {
+        max = (JSON.parse(row.request_json) as { max_tokens?: unknown } | null)?.max_tokens;
+      } catch {
+        max = undefined;
+      }
+      update.run(JSON.stringify(typeof max === 'number' ? { cleared: true, max_tokens: max } : { cleared: true }), row.id);
+    }
+  })();
+  return rows.length;
+}
+
+/**
+ * Clears old request bodies when a run starts, at most once an hour per database (so a server that runs for weeks
+ * still cleans up). A failure is logged and never stops the run.
+ * @param db open database
+ * @param now the current time
+ */
+function clearOldRequestsHourly(db: Database, now: Date = new Date()): void {
+  const last = lastCleared.get(db);
+  if (last !== undefined && now.getTime() - last < CLEAR_EVERY_MS) return;
+  lastCleared.set(db, now.getTime());
+  try {
+    clearOldRequests(db, now);
+  } catch (e) {
+    console.error('Could not clear old request copies:', e);
+  }
+}
+
+/**
+ * What a database does when the app opens it: clears request bodies older than REQUEST_KEEP_DAYS and, when that leaves
+ * more than 2 MB of free pages, runs VACUUM so the file shrinks. A failure (the database being busy, say) is logged and
+ * never stops startup.
+ * @param db open database
+ * @param now the current time
+ */
+export function tidyOnOpen(db: Database, now: Date = new Date()): void {
+  try {
+    clearOldRequests(db, now);
+    lastCleared.set(db, now.getTime());
+    const free = (db.query('PRAGMA freelist_count').get() as { freelist_count: number }).freelist_count;
+    const size = (db.query('PRAGMA page_size').get() as { page_size: number }).page_size;
+    if (free * size > VACUUM_FREE_BYTES) db.exec('VACUUM');
+  } catch (e) {
+    console.error('Could not tidy the database on open:', e);
+  }
 }
