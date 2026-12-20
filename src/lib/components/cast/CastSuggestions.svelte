@@ -73,6 +73,23 @@
 	const run = createFollower({ stored: () => generation, refresh: () => invalidate('openquire:cast-suggestions') });
 	const live = $derived(run.live);
 
+	/** True while or after a distill that covers only some of the chapters: a story read in parts, or one that stopped part-way. */
+	const inParts = $derived(view.run?.kind === 'distill' && view.newest !== null && (view.run.readFrom > 1 || view.run.readTo < view.newest.number));
+	/** The line shown while the editor reads; a story read in parts names the chapters of the part. */
+	const readingLine = $derived(
+		inParts && view.run && view.newest
+			? `the editor is reading chapters ${view.run.readFrom} to ${view.run.readTo} of ${view.newest.number}…`
+			: 'the editor is reading…',
+	);
+	/** What the newest run read, once it is not live: a distill that did not reach the newest chapter says how far it got. */
+	const readLine = $derived.by(() => {
+		const r = view.run;
+		if (!r) return '';
+		if (r.kind !== 'distill') return r.chapter ? `Read chapter ${r.chapter.number}` : 'Read one chapter';
+		if (live || r.outcome !== 'ok' || !view.newest || r.readTo >= view.newest.number) return 'Read every chapter';
+		return `Read chapters 1 to ${r.readTo} of ${view.newest.number}`;
+	});
+
 	const canRun = $derived(!live && view.newest !== null && view.configured && memberIds.length > 0);
 	const behind = $derived(view.lastRead !== null && view.newest !== null && view.newest.number > view.lastRead);
 	const applicable = $derived(view.suggestions.filter((s) => s.state === 'pending' && s.applicable).length);
@@ -180,7 +197,7 @@
 
 	{#if live}
 		<div class="run-line" data-run-status="reading">
-			<span class="reading">the editor is reading…</span>
+			<span class="reading" data-reading>{readingLine}</span>
 			{#if generation}
 				<form method="post" action="?/stopCast" use:enhance={stopSubmit} class="contents">
 					<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" />
@@ -209,7 +226,7 @@
 
 	{#if view.run}
 		<div class="run-meta">
-			<span>{view.run.kind === 'distill' ? 'Read every chapter' : view.run.chapter ? `Read chapter ${view.run.chapter.number}` : 'Read one chapter'}</span>
+			<span data-run-read>{readLine}</span>
 			{#if sentHref}<a class="sent" href={sentHref}>what was sent</a>{/if}
 		</div>
 		{#if !live && view.run.reasoning.trim()}
