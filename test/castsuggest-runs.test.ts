@@ -12,7 +12,7 @@ import { cast, castInputFor } from '../src/lib/server/cast/repo';
 import { characters } from '../src/lib/server/characters/repo';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
-import { CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_LATER_CHAPTERS, CAST_LIBRARY_HEADING, buildCastMessages } from '../src/lib/server/castsuggest/prompts';
+import { CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_LATER_CHAPTERS, buildCastMessages } from '../src/lib/server/castsuggest/prompts';
 import { finishCastRun, latestRun, pendingPeople, pendingSuggestions } from '../src/lib/server/castsuggest/runs';
 import { distill, stop, suggest } from '../src/lib/server/castsuggest/actions';
 import { startNotesRun } from '../src/lib/server/notes/runs';
@@ -366,14 +366,15 @@ test('one live story-scoped run: a cast run, a notes run and a plan ask refuse e
 
 const TOM = { name: 'Tom Reed', personality: 'Dry.', looks: 'Tall.', voice: '', story: 'Owes Mara money.', reason: 'He runs the ferry.', chapter: 1 };
 
-test('a reply stores the people who are not in the cast; a cast member and a repeated name are dropped, and the library names are sent', async () => {
+test('a reply stores the people who are not in the cast; a cast member and a repeated name are dropped, and no library name is sent', async () => {
   const reply = { suggestions: SUGGESTIONS.suggestions, people: [TOM, { ...TOM, name: ' mara ' }, { ...TOM, name: 'Ada', looks: '' }] };
   const { db, storyId } = setup({ replies: [streamed(JSON.stringify(reply))] });
   characters.create(db, LOCAL_OWNER_ID, { name: 'Ada' });
   characters.create(db, LOCAL_OWNER_ID + 1, { name: 'Someone Else' });
   const run = suggest(db, ENV, LOCAL_OWNER_ID, storyId, false);
   await ended(db, run.generationId);
-  expect(sent(db, run.runId)[0]).toContain(`${CAST_LIBRARY_HEADING}\n- Ada\n\n`);
+  // the request never carries the library: only people the chapters show are proposed
+  expect(sent(db, run.runId)[0]).not.toContain('Ada');
   expect(sent(db, run.runId)[0]).not.toContain('Someone Else');
   expect(pendingPeople(db, storyId).map((p) => [p.seq, p.name, p.personality, p.looks, p.voice, p.story, p.reason, p.chapter, p.character_id])).toEqual([
     [1, 'Tom Reed', 'Dry.', 'Tall.', '', 'Owes Mara money.', 'He runs the ferry.', 1, null],

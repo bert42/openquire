@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { CAST_EMPTY, CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_INSTRUCTION, CAST_LIBRARY_HEADING, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
+import { CAST_EMPTY, CAST_EARLIER_PEOPLE, CAST_EARLIER_PROPOSED, CAST_INSTRUCTION, CAST_LATER_CHAPTERS, buildCastMessages, type CastSuggestInput } from '../src/lib/server/castsuggest/prompts';
 
 const base: CastSuggestInput = {
   editorPrompt: 'You are the editor.',
@@ -103,15 +103,9 @@ test('the instruction holds the routing rule, the three ops, the exact-quote rul
     '{"suggestions":[],"people":[]}',
     'under "people"',
     'never invent',
+    'Never list anyone who does not appear in them.',
   ])
     expect(CAST_INSTRUCTION).toContain(part);
-});
-
-test('the library names outside the cast are listed after the chapters, and an empty list is left out', () => {
-  expect(buildCastMessages({ ...base, laterExist: false, library: ['Tom Reed', 'Ada'] })[1]!.content).toBe(
-    user(NOTES + '\n## People\n- Mara', '# Chapter 2\nChapter two text.', `${CAST_LIBRARY_HEADING}\n- Tom Reed\n- Ada`, CAST_INSTRUCTION),
-  );
-  expect(buildCastMessages({ ...base, library: [] })[1]!.content).not.toContain(CAST_LIBRARY_HEADING);
 });
 
 test('an empty cast sends no cast block and says that everyone in the chapters is missing from it', () => {
