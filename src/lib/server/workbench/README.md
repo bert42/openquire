@@ -40,7 +40,8 @@ built from.
   one of a thread, a story (a notes run, a plan ask, or a story picture's scene and picture) or the owner's library (a
   `sheet` run writing into `character_drafts`, a `picture` run into `picture_drafts`). Kinds are `brainstorm`, `draft`,
   `check`, `rewrite`, `notes`, `sheet`, `picture`, `plan` (writes into `plan_runs`), `scene` and `story_picture` (both
-  write into `story_picture_drafts`). Generation ids are never reused (migration 19, `AUTOINCREMENT`), so a run that was
+  write into `story_picture_drafts`) and `cast` (migration 21 allows the kind and creates `cast_runs`, `cast_suggestions` and
+  `cast_snapshots`; the run itself arrives with `castsuggest/`). Generation ids are never reused (migration 19, `AUTOINCREMENT`; migration 21 rebuilds the table the same way), so a run that was
   discarded and ends later can never write over a newer run's row. One live story-scoped run: an ask and a notes run
   block each other, but not a draft being written in a thread, and the `scene` and `story_picture` kinds stand outside
   the rule (they neither wait nor make anyone wait); `StoryBusyError` carries the live run's kind, and `toUserError` answers with that kind's

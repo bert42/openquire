@@ -29,7 +29,7 @@ test('migrating a v3 file keeps every value, owns stories by the local owner and
   raw.close();
 
   const db = openDb(path);
-  expect(version(db)).toBe(20);
+  expect(version(db)).toBe(21);
   const after = snapshot(db);
   for (const t of TABLES) {
     expect(after[t]!.length).toBe(before[t]!.length);
@@ -95,7 +95,7 @@ for (const [what, content] of [['garbage', 'precious, but not a database'], ['an
     raw.close();
 
     const db = openDb(path);
-    expect(version(db)).toBe(20);
+    expect(version(db)).toBe(21);
     db.close();
     expect(readFileSync(path + '.bak-v3').equals(bytes)).toBe(true);
     const list = backups();
@@ -133,7 +133,7 @@ test('a fresh path creates no backup', () => {
   openDb(path).close();
   expect(existsSync(path + '.bak-v0')).toBe(false);
   expect(existsSync(dir + '/fresh.db.bak-v4')).toBe(false);
-  expect(new Database(path).query('PRAGMA user_version').get()).toEqual({ user_version: 20 });
+  expect(new Database(path).query('PRAGMA user_version').get()).toEqual({ user_version: 21 });
 });
 
 test('stories are scoped to their owner', () => {
