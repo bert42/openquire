@@ -227,6 +227,7 @@
 		<Callout tone="info">Stopped before the editor finished.</Callout>
 	{:else if view.run?.outcome === 'ok' && view.run.found === 0}
 		<Callout tone="success">The editor has nothing to change in the cast, and found nobody missing from it.</Callout>
+		<p class="muted cs-line" data-cast-nothing-hint>Expected a change, or someone who is missing? A stronger editor model reads more closely: <a href={view.settingsHref}>editor settings</a>.</p>
 	{/if}
 
 	{#if view.run}
@@ -356,6 +357,7 @@
 		margin: 0;
 		font-size: 0.82rem;
 	}
+	.cs-line a,
 	.cs-missing a {
 		text-decoration: underline;
 	}

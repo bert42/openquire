@@ -11,10 +11,13 @@ function filesOf(form: FormData, key: string): File[] {
   return form.getAll(key).filter((v): v is File => v instanceof File && v.size > 0);
 }
 
-/** Whether the review table offers to build the cast from the imported chapters: the story's editor has a model and a connection. */
+/**
+ * Whether the review table offers to build the cast from the imported chapters (the story's editor has a model and a
+ * connection), and how many cast suggestions and proposed people are still undecided: building the cast replaces them.
+ */
 export const load: PageServerLoad = async ({ params, locals }) => {
   const cast = await runtime().data.castSuggestions.state(locals.ownerId, Number(params.id));
-  return { canBuildCast: cast.configured };
+  return { canBuildCast: cast.configured, undecidedCast: cast.counts.pending + cast.people.filter((p) => p.state === 'pending').length };
 };
 
 export const actions: Actions = {
