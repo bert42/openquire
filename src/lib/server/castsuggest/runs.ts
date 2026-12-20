@@ -153,7 +153,7 @@ export function startCastRun(db: Database, env: Env, storyId: number, mode: 'cha
  * records 'cut' when it used the whole output limit, else 'unreadable', and changes nothing else. A readable one records
  * 'ok' and, in one transaction, marks every pending suggestion of the story's earlier runs skipped and inserts the new
  * ones in reply order, each matched to a cast member by name (`nameKey`: case and spaces folded); one naming nobody in
- * the cast as it is now is dropped. An error or abort changes nothing, so an older undecided set stays.
+ * the cast as it is now, or a name two members share once folded, is dropped. An error or abort changes nothing, so an older undecided set stays.
  * @param db open database
  * @param runId cast run id
  * @param status how the generation ended
@@ -167,8 +167,9 @@ export function finishCastRun(db: Database, runId: number, status: EndStatus): v
     db.query('UPDATE cast_runs SET outcome = ? WHERE id = ?').run(replyOutcome(db, 'cast', runId, false), runId);
     return;
   }
-  const members = new Map<string, number>();
-  for (const m of cast.list(db, run.story_id)) if (!members.has(nameKey(m.name))) members.set(nameKey(m.name), m.characterId);
+  // a name two members share once folded names nobody for sure: null, and its suggestions are dropped like a stranger's
+  const members = new Map<string, number | null>();
+  for (const m of cast.list(db, run.story_id)) members.set(nameKey(m.name), members.has(nameKey(m.name)) ? null : m.characterId);
   db.transaction(() => {
     db.query("UPDATE cast_runs SET outcome = 'ok' WHERE id = ?").run(runId);
     db.query("UPDATE cast_suggestions SET state = 'skipped' WHERE state = 'pending' AND run_id IN (SELECT id FROM cast_runs WHERE story_id = ? AND id <> ?)").run(run.story_id, runId);
@@ -176,7 +177,7 @@ export function finishCastRun(db: Database, runId: number, status: EndStatus): v
     let seq = 0;
     for (const s of parsed) {
       const characterId = members.get(nameKey(s.character));
-      if (characterId === undefined) continue;
+      if (characterId === undefined || characterId === null) continue;
       insert.run(runId, ++seq, characterId, s.field, s.op, s.old, s.new, s.reason, s.chapter);
     }
   })();

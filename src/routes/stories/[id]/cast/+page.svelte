@@ -8,6 +8,7 @@
 	import CastChips from '#lib/components/cast/CastChips.svelte';
 	import CastPicker from '#lib/components/cast/CastPicker.svelte';
 	import CastMember from '#lib/components/cast/CastMember.svelte';
+	import CastSuggestions from '#lib/components/cast/CastSuggestions.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import { Button } from '#lib/components/ui/button/index';
 	import { refusalIn, type CastScope } from '#lib/results/scopes';
@@ -15,7 +16,8 @@
 
 	/**
 	 * A story's cast (mockup 3): the members as chips with Add from library, the point of view for the story, and the
-	 * selected member's panel (her sheet, what this story adds to her, Remove from story).
+	 * selected member's panel (her sheet, what this story adds to her, Remove from story), and under them the editor's
+	 * suggestions from the chapters.
 	 */
 	let { data, form }: PageProps = $props();
 
@@ -46,6 +48,12 @@
 	});
 	/** The last point-of-view change was saved; cleared when the next one starts. */
 	let povSaved = $state(false);
+
+	/**
+	 * Bumped after a suggestion's Apply, Apply all or Restore: the member panel reads her text once when it mounts, so it
+	 * is mounted again to show what was written.
+	 */
+	let textVersion = $state(0);
 </script>
 
 <svelte:head><title>Cast · {data.story.title} · OpenQuire</title></svelte:head>
@@ -105,7 +113,7 @@
 				</section>
 				<section class="cast-panel">
 					{#if member}
-						{#key member.characterId}
+						{#key `${member.characterId}:${textVersion}`}
 							<CastMember storyId={data.story.id} {member} />
 						{/key}
 						<ErrorSlot error={errorOf('member')} />
@@ -114,6 +122,7 @@
 					{/if}
 				</section>
 			</div>
+			<CastSuggestions view={data.castSuggestions} memberIds={members.map((m) => m.characterId)} {form} onchanged={() => textVersion++} />
 		</div>
 	{/snippet}
 </Shell>

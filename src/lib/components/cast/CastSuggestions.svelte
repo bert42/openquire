@@ -1,0 +1,401 @@
+<script lang="ts">
+	import { enhance, type SubmitFunction } from '$app/forms';
+	import { invalidate } from '$app/navigation';
+	import ActionButton from '#lib/components/ActionButton.svelte';
+	import Callout from '#lib/components/Callout.svelte';
+	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
+	import When from '#lib/components/When.svelte';
+	import SuggestionCard from '#lib/components/notes/SuggestionCard.svelte';
+	import { confirm as ask } from '#lib/client/confirm.svelte';
+	import { applyAllCastConfirm, replaceSuggestionsConfirm, restoreCastConfirm } from '#lib/client/confirm-texts';
+	import { createFollower } from '#lib/client/follower.svelte';
+	import { submitting } from '#lib/client/results.svelte';
+	import { refusalIn, suggestionScope, type CastScope } from '#lib/results/scopes';
+	import type { CastField, CastSuggestState, CastSuggestionView } from '#lib/server/data';
+
+	type Props = {
+		/** The block's state (data.castSuggestions.state). */
+		view: CastSuggestState;
+		/** The ids of the story's cast as it is now: a suggestion for someone else says she left. */
+		memberIds: number[];
+		/** The page's applied form result, for the refusals and the Apply all notice. */
+		form: unknown;
+		/** Called after an Apply, Apply all or Restore was applied and the page re-read: a member's texts may have changed. */
+		onchanged?: () => void;
+	};
+
+	/**
+	 * The Cast page's "From the chapters" block, the cast's counterpart of the notes suggestions screen: Suggest from the
+	 * newest chapter and Read every chapter (model buttons; a start over undecided suggestions asks first), how far
+	 * behind the cast is, the live run with Stop, its outcome, the suggestions grouped by character as cards (where each
+	 * lands, the change, the reason, the chapter and the other stories a sheet change reaches) with Apply, Skip and Apply
+	 * all, and the earlier versions with Restore. A live run (just started, or found by a reload) is followed to its end.
+	 */
+	let { view, memberIds, form, onchanged }: Props = $props();
+
+	/** Where a field's change lands, as the card's head says it. */
+	const PLACE: Record<CastField, string> = {
+		personality: 'Personality · every story',
+		looks: 'Looks · every story',
+		voice: 'Voice · every story',
+		story: 'In this story',
+	};
+	/** A pending card whose passage is gone (mirrors castsuggest's CANNOT_APPLY_TEXT). */
+	const CANNOT_APPLY = 'This passage is no longer in the text, so the change cannot be applied.';
+	/** A pending card whose character left the cast (mirrors castsuggest's GONE_MEMBER_TEXT). */
+	const GONE_MEMBER = "This character is no longer in the story's cast.";
+
+	const generation = $derived(view.run?.generation ?? null);
+	const started = $derived(refusalIn<CastScope>(form, 'run'));
+	/** A refused start; one for undecided suggestions is asked about instead (runSubmit), so it shows nothing here. */
+	const runRefusal = $derived(started && started.code !== 'pending' ? started : null);
+	const cardsRefusal = $derived(refusalIn<CastScope>(form, 'cards'));
+	const historyRefusal = $derived(refusalIn<CastScope>(form, 'history'));
+	/**
+	 * The refusal for one card, if the last refused action was that card's.
+	 * @param id the suggestion
+	 */
+	const refusalFor = (id: number) => refusalIn<CastScope>(form, suggestionScope(id));
+	/** The Apply all result, when the last action was one. */
+	const appliedAll = $derived.by(() => {
+		const f = form as { scope?: unknown; ok?: unknown; applied?: unknown; left?: unknown } | null | undefined;
+		return f?.scope === 'cards' && f.ok === true && typeof f.applied === 'number' && typeof f.left === 'number' ? { applied: f.applied, left: f.left } : null;
+	});
+
+	const run = createFollower({ stored: () => generation, refresh: () => invalidate('openquire:cast-suggestions') });
+	const live = $derived(run.live);
+
+	const canRun = $derived(!live && view.newest !== null && view.configured && memberIds.length > 0);
+	const behind = $derived(view.lastRead !== null && view.newest !== null && view.newest.number > view.lastRead);
+	const applicable = $derived(view.suggestions.filter((s) => s.state === 'pending' && s.applicable).length);
+	const sentHref = $derived(generation ? `/generations/${generation.id}/request` : null);
+
+	/** The suggestions grouped by character, in the order each first appears; each card keeps its number in the set. */
+	const groups = $derived.by(() => {
+		const byId = new Map<number, { characterId: number; name: string; items: { s: CastSuggestionView; n: number }[] }>();
+		view.suggestions.forEach((s, i) => {
+			let g = byId.get(s.characterId);
+			if (!g) {
+				g = { characterId: s.characterId, name: s.characterName, items: [] };
+				byId.set(s.characterId, g);
+			}
+			g.items.push({ s, n: i + 1 });
+		});
+		return [...byId.values()];
+	});
+
+	/** Set while the replace=1 of a confirmed start-over is posted. */
+	let replaceNext = false;
+
+	/**
+	 * Suggest and Read every chapter: a refusal for undecided suggestions is turned into the start-again question, and the
+	 * confirmed post carries replace=1; every other result is applied (a success re-reads the block, which follows the run).
+	 */
+	const runSubmit: SubmitFunction = ({ formData, formElement, submitter }) => {
+		if (replaceNext) formData.set('replace', '1');
+		replaceNext = false;
+		return async ({ result, update }) => {
+			if (result.type === 'failure') {
+				const d = result.data as { code?: string; count?: number };
+				if (d.code === 'pending') {
+					// apply the refusal so the button stops waiting, then ask; the block shows no refusal for it
+					await update();
+					if (await ask(replaceSuggestionsConfirm(d.count ?? 0), { ok: 'Start again' })) {
+						replaceNext = true;
+						formElement.requestSubmit(submitter ?? undefined);
+					}
+					return;
+				}
+			}
+			await update();
+		};
+	};
+
+	/**
+	 * Tells the page a member's texts may have changed, after a successful result.
+	 * @param result the action's result
+	 */
+	const changed = (result: { type: string }) => {
+		if (result.type === 'success') onchanged?.();
+	};
+
+	/** Apply all and Restore: the page is re-read, then the member panel is told. */
+	const textSubmit = submitting({ after: changed });
+	/** Stop: the page is re-read; the run's own end is followed by the stream. */
+	const stopSubmit = submitting();
+</script>
+
+<section class="cast-suggestions" id="cast-suggestions" data-block="cast-suggestions" aria-labelledby="cast-suggestions-title">
+	<h2 id="cast-suggestions-title">From the chapters</h2>
+	<div class="cs-run" id="cast-run">
+		<p class="muted cs-hint">The editor reads the chapters and proposes changes to each member's Personality, Looks, Voice and In this story. Nothing changes until you apply a suggestion.</p>
+		{#if !view.configured}
+			<p class="cs-missing">No editor model is set. <a href={view.settingsHref}>Choose one</a> first.</p>
+		{/if}
+		{#if memberIds.length === 0}
+			<p class="cs-missing">Add someone to the cast first.</p>
+		{/if}
+		{#if view.newest === null}
+			<p class="cs-missing">No chapters yet; import or write one first.</p>
+		{:else}
+			<div class="cs-buttons">
+				<form method="post" action="?/suggestCast" use:enhance={runSubmit} class="contents">
+					<ActionButton label="Suggest from chapter {view.newest.number}" busyLabel="Starting…" size="sm" disabled={!canRun} model />
+				</form>
+				<form method="post" action="?/distillCast" use:enhance={runSubmit} class="contents">
+					<ActionButton label="Read every chapter" busyLabel="Starting…" variant="outline" size="sm" disabled={!canRun} model />
+				</form>
+			</div>
+			{#if behind}
+				<p class="muted cs-line" data-cast-behind>Last read: chapter {view.lastRead}. Newest: chapter {view.newest.number}.</p>
+			{:else if view.lastRead === null}
+				<p class="muted cs-line" data-cast-unread>The editor has not read the chapters for the cast yet.</p>
+			{/if}
+		{/if}
+		<ErrorSlot error={runRefusal?.error} link={runRefusal?.link} />
+	</div>
+
+	{#if live}
+		<div class="run-line" data-run-status="reading">
+			<span class="reading">the editor is reading…</span>
+			{#if generation}
+				<form method="post" action="?/stopCast" use:enhance={stopSubmit} class="contents">
+					<ActionButton label="Stop" busyLabel="Stopping…" variant="destructive" size="sm" />
+				</form>
+			{/if}
+		</div>
+	{:else if run.error}
+		<p class="error" role="alert" id="cast-lost">{run.error}</p>
+	{:else if view.run?.outcome === 'unreadable'}
+		<Callout tone="warn">The editor's reply could not be read. Check again, or look at the raw reply.</Callout>
+		{#if view.run.reply}
+			<details class="raw"><summary>The raw reply</summary><pre>{view.run.reply}</pre></details>
+		{/if}
+	{:else if view.run?.outcome === 'cut'}
+		<Callout tone="warn">The editor's reply was cut off at its output limit. Raise the editor's max output tokens, then check again.</Callout>
+		{#if view.run.reply}
+			<details class="raw"><summary>The raw reply</summary><pre>{view.run.reply}</pre></details>
+		{/if}
+	{:else if generation?.status === 'error'}
+		<Callout tone="error">{generation.error ?? 'The editor failed.'}</Callout>
+	{:else if generation?.status === 'aborted'}
+		<Callout tone="info">Stopped before the editor finished.</Callout>
+	{:else if view.run?.outcome === 'ok' && view.run.found === 0}
+		<Callout tone="success">The editor has nothing to change in the cast.</Callout>
+	{/if}
+
+	{#if view.run}
+		<div class="run-meta">
+			<span>{view.run.kind === 'distill' ? 'Read every chapter' : view.run.chapter ? `Read chapter ${view.run.chapter.number}` : 'Read one chapter'}</span>
+			{#if sentHref}<a class="sent" href={sentHref}>what was sent</a>{/if}
+		</div>
+		{#if !live && view.run.reasoning.trim()}
+			<details class="reasoning" id="cast-reasoning">
+				<summary>How the editor read it</summary>
+				<pre>{view.run.reasoning}</pre>
+			</details>
+		{/if}
+	{/if}
+
+	{#if view.suggestions.length > 0}
+		<div class="cards-head">
+			<h3>Suggestions</h3>
+			<div class="counts muted">{view.counts.pending} pending · {view.counts.applied} applied · {view.counts.skipped} skipped</div>
+			{#if applicable >= 2}
+				<form method="post" action="?/applyAllCast" use:enhance={textSubmit} class="contents">
+					<ActionButton label="Apply all ({applicable})" busyLabel="Applying…" size="sm" confirm={applyAllCastConfirm(applicable)} disabled={live} />
+				</form>
+			{/if}
+		</div>
+		<ErrorSlot error={cardsRefusal?.error} link={cardsRefusal?.link} />
+		{#if appliedAll && !cardsRefusal}
+			<Callout tone="success">Applied {appliedAll.applied}. {appliedAll.left === 0 ? 'Nothing is left pending.' : `${appliedAll.left} still pending.`}</Callout>
+		{/if}
+		{#each groups as g (g.characterId)}
+			<div class="group" data-cast-group={g.characterId}>
+				<h3 class="group-name font-story">{g.name}</h3>
+				<div class="cards">
+					{#each g.items as { s, n } (s.id)}
+						{#snippet details()}
+							{#if s.chapter !== null || s.alsoIn.length > 0}
+								<p class="cs-details">
+									{#if s.chapter !== null}<span>chapter {s.chapter}</span>{/if}
+									{#if s.alsoIn.length > 0}<span>Also changes {s.characterName} in: {s.alsoIn.join(', ')}.</span>{/if}
+								</p>
+							{/if}
+						{/snippet}
+						<SuggestionCard
+							suggestion={{ id: s.id, op: s.op, old: s.old, next: s.new, reason: s.reason, state: s.state, applicable: s.applicable, n }}
+							place={PLACE[s.field]}
+							goneText={memberIds.includes(s.characterId) ? CANNOT_APPLY : GONE_MEMBER}
+							applyWhenGone={false}
+							editable={false}
+							applyAction="?/applyCast"
+							skipAction="?/skipCast"
+							{details}
+							ondone={changed}
+							refusal={refusalFor(s.id)}
+							disabled={live}
+						/>
+					{/each}
+				</div>
+			</div>
+		{/each}
+	{/if}
+
+	{#if view.history.length > 0}
+		<section class="history" id="cast-history">
+			<h3>Earlier versions</h3>
+			<ErrorSlot error={historyRefusal?.error} link={historyRefusal?.link} />
+			<ul class="snapshots">
+				{#each view.history as h (h.id)}
+					<li>
+						<span class="who">{h.characterName}</span>
+						<span class="when"><When at={h.createdAt} /></span>
+						<span class="what">{h.reason === 'suggestions' ? 'before suggestions' : 'before a restore'}</span>
+						<form method="post" action="?/restoreCast" use:enhance={textSubmit} class="contents">
+							<input type="hidden" name="snapshot" value={h.id} />
+							<ActionButton label="Restore" busyLabel="Restoring…" variant="ghost" size="xs" confirm={restoreCastConfirm(h.characterName, h.changedSince)} confirmLabel="Restore" disabled={live} />
+						</form>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
+</section>
+
+<style>
+	.cast-suggestions {
+		display: flex;
+		flex-direction: column;
+		gap: 0.9rem;
+		min-width: 0;
+		padding: 1rem;
+		border: 1px solid var(--border);
+		border-radius: calc(var(--radius) + 2px);
+		background: var(--card);
+	}
+	h2 {
+		margin: 0;
+		font-size: 1.05rem;
+	}
+	h3 {
+		margin: 0;
+		font-size: 0.95rem;
+	}
+	.cs-run {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+	}
+	.cs-hint,
+	.cs-missing,
+	.cs-line {
+		margin: 0;
+		font-size: 0.82rem;
+	}
+	.cs-missing a {
+		text-decoration: underline;
+	}
+	.cs-buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+	}
+	.run-line {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+	}
+	.reading {
+		color: var(--muted-foreground);
+		font-style: italic;
+	}
+	.run-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.75rem;
+		color: var(--muted-foreground);
+		font-size: 0.8rem;
+	}
+	.sent {
+		text-decoration: underline;
+	}
+	.cards-head {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		flex-wrap: wrap;
+		border-top: 1px solid var(--border);
+		padding-top: 0.9rem;
+	}
+	.counts {
+		font-size: 0.8rem;
+	}
+	.group {
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+	.group-name {
+		font-size: 1.05rem;
+	}
+	.cards {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+	.cs-details {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.15rem 0.75rem;
+		margin: 0.3rem 0 0;
+		color: var(--muted-foreground);
+		font-size: 0.78rem;
+		overflow-wrap: anywhere;
+	}
+	.raw pre,
+	.reasoning pre {
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+		font-size: 0.8rem;
+		background: var(--muted);
+		padding: 0.5rem;
+		border-radius: var(--radius);
+	}
+	.raw summary,
+	.reasoning summary {
+		cursor: pointer;
+		color: var(--muted-foreground);
+		font-size: 0.82rem;
+	}
+	.history {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		border-top: 1px solid var(--border);
+		padding-top: 0.9rem;
+	}
+	.snapshots {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.2rem;
+	}
+	.snapshots li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem 0.5rem;
+		font-size: 0.82rem;
+	}
+	.snapshots .who {
+		font-weight: 600;
+	}
+	.snapshots .what {
+		color: var(--muted-foreground);
+	}
+</style>

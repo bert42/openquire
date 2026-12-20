@@ -62,6 +62,8 @@ export type CastHistoryEntry = {
 export type CastSuggestState = {
   /** The story's editor has a model and a connection. */
   configured: boolean;
+  /** Where the story's editor is set: the story's own editor page when it has its own settings, else the global one. */
+  settingsHref: string;
   /** The newest chapter (what Suggest from chapter N reads), or null without chapters. */
   newest: { id: number; number: number } | null;
   /** The highest chapter number the newest run that ended ok read, or null. */
@@ -277,6 +279,7 @@ export function state(db: Database, ownerId: number, storyId: number): CastSugge
   const found = run?.outcome === 'ok' ? (db.query('SELECT COUNT(*) AS n FROM cast_suggestions WHERE run_id = ?').get(run.id) as { n: number }).n : null;
   return {
     configured: editorConfigured(db, story.id),
+    settingsHref: editorSettings.effective(db, story.id).story_id !== null ? `/stories/${story.id}/editor` : '/settings/editor',
     newest: newest ? { id: newest.id, number: newest.position } : null,
     lastRead: ok?.read_to ?? null,
     run: run

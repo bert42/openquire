@@ -1,4 +1,4 @@
-/** The confirm questions of accepting a draft, a rework's Save and Discard, and the notes suggestions, shared by the screens that ask them. */
+/** The confirm questions of accepting a draft, a rework's Save and Discard, and the notes and cast suggestions, shared by the screens that ask them. */
 
 /** Accept a draft that has nothing left to say about it. */
 export const ACCEPT_CONFIRM = 'Accept this draft as the next chapter? This closes the current brainstorm thread.';
@@ -37,7 +37,7 @@ export function acceptConfirm(opts: { incomplete: boolean; open: number }): stri
 }
 
 /**
- * Starting a notes run over suggestions that are still undecided: they are dropped when the new run arrives.
+ * Starting a notes or cast run over suggestions that are still undecided: they are dropped when the new run arrives.
  * @param n how many are undecided
  */
 export function replaceSuggestionsConfirm(n: number): string {
@@ -59,3 +59,20 @@ export function restoreNotesConfirm(changedSince: boolean): string {
 
 /** The question a snapshot's Restore asks (the same, without the changed-since sentence). */
 export const RESTORE_SNAPSHOT_CONFIRM = 'Put the story notes back to this version? The notes as they are now are kept in the list below.';
+
+/**
+ * Applying every applicable cast suggestion of the shown set at once.
+ * @param n how many would be applied
+ */
+export function applyAllCastConfirm(n: number): string {
+  return `Apply all ${n} suggestions to the cast?`;
+}
+
+/**
+ * The question a cast history entry's Restore asks; with changedSince, a sentence says the changes made since go too.
+ * @param name the character's name
+ * @param changedSince her texts were changed since the version was left
+ */
+export function restoreCastConfirm(name: string, changedSince: boolean): string {
+  return `Put ${name}'s texts back to this version? The texts as they are now are kept in the list below.${changedSince ? ` ${name}'s texts were changed since; those changes are undone too.` : ''}`;
+}

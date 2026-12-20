@@ -104,7 +104,9 @@ const GONE_MEMBER = "This character is no longer in the story's cast.";
 test('state: configured, newest chapter, last read, the run, the suggestions with where they land, counts and history', async () => {
   const before = setup();
   const empty = await before.data.castSuggestions.state(LOCAL_OWNER_ID, before.storyId);
-  expect(empty).toEqual({ configured: true, newest: { id: expect.any(Number), number: 2 }, lastRead: null, run: null, suggestions: [], counts: { pending: 0, applied: 0, skipped: 0 }, history: [] });
+  expect(empty).toEqual({ configured: true, settingsHref: '/settings/editor', newest: { id: expect.any(Number), number: 2 }, lastRead: null, run: null, suggestions: [], counts: { pending: 0, applied: 0, skipped: 0 }, history: [] });
+  editorSettings.setOverride(before.db, before.storyId, true);
+  expect((await before.data.castSuggestions.state(LOCAL_OWNER_ID, before.storyId)).settingsHref).toBe(`/stories/${before.storyId}/editor`);
 
   const { state, mara, ivo, run } = await withSuggestions();
   expect(state.lastRead).toBe(2);

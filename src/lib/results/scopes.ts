@@ -64,8 +64,11 @@ export type PlanScope = 'plan' | 'ask';
 /** A chapter's page (/chapters/[id]): the Rework button and the rework callout. */
 export type ChapterScope = 'rework';
 
-/** The cast (/stories/[id]/cast): the picker, a member's panel and the story's point of view. */
-export type CastScope = 'picker' | 'member' | 'pov';
+/**
+ * The cast (/stories/[id]/cast): the picker, a member's panel, the story's point of view, and the "From the chapters"
+ * block's run buttons, its cards as a whole, its history and each card (suggestionScope, as on the notes screen).
+ */
+export type CastScope = 'picker' | 'member' | 'pov' | 'run' | 'cards' | 'history' | ReturnType<typeof suggestionScope>;
 
 /** The import (/stories/[id]/import): the pasted-text card, the chat card and the review table. */
 export type ImportScope = 'text' | 'chat' | 'commit';

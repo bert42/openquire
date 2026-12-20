@@ -142,6 +142,16 @@ test('a readable reply stores suggestions per cast member by name (case and spac
   expect(states.map((s) => s.state)).toEqual(['skipped', 'skipped', 'skipped']);
 });
 
+test('a name two cast members share once case and spaces are folded names nobody: its suggestions are dropped', async () => {
+  const { db, storyId, ivo } = setup({ replies: [streamed(SUGGESTIONS_JSON)] });
+  const twin = characters.create(db, LOCAL_OWNER_ID, { name: ' MARA ' });
+  cast.add(db, storyId, twin);
+  const run = suggest(db, ENV, LOCAL_OWNER_ID, storyId, false);
+  await ended(db, run.generationId);
+  expect(latestRun(db, storyId)!.outcome).toBe('ok');
+  expect(pendingSuggestions(db, storyId).map((s) => [s.seq, s.character_id, s.field])).toEqual([[1, ivo, 'voice']]);
+});
+
 test('an unreadable, a cut, an aborted and a failed run leave the older pending suggestions pending', async () => {
   const { db, storyId } = setup({
     replies: [streamed(SUGGESTIONS_JSON), streamed('I could not do that.'), streamed('half a repl', 8000), slow, { status: 500, json: { error: { message: 'boom' } } }],

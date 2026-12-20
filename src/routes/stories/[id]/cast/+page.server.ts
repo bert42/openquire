@@ -2,16 +2,17 @@ import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { refuser } from '#lib/server/respond';
 import { runtime } from '#lib/server/runtime';
-import type { CastScope } from '#lib/results/scopes';
+import { suggestionScope, type CastScope } from '#lib/results/scopes';
 import { UserError } from '#lib/server/data';
 
 const refuse = refuser<CastScope>();
 
 /**
  * The library characters not in the cast (the picker's chips) and the selected member: `?member=<id>` when she is in the
- * cast, else the first member (null when there is no cast).
+ * cast, else the first member (null when there is no cast); and the "From the chapters" block (the cast suggestions).
  */
-export const load: PageServerLoad = async ({ parent, url, locals }) => {
+export const load: PageServerLoad = async ({ parent, url, locals, params, depends }) => {
+  depends('openquire:cast-suggestions');
   const { cast } = await parent();
   const library = await runtime().data.characters.list(locals.ownerId);
   const inCast = new Set(cast.members.map((m) => m.characterId));
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async ({ parent, url, locals }) => {
     selected,
     /** `?add=1` arrives from the context strip's + add chip: open the picker. */
     openPicker: url.searchParams.get('add') === '1',
+    castSuggestions: await runtime().data.castSuggestions.state(locals.ownerId, Number(params.id)),
   };
 };
 
@@ -88,5 +90,83 @@ export const actions: Actions = {
       return refuse(e, 'pov');
     }
     return { ok: true as const, scope: 'pov' as const };
+  },
+
+  /** Starts a cast run that reads the newest chapter; the block follows it. */
+  suggestCast: async ({ request, params, locals }) => {
+    const replace = (await request.formData()).get('replace') === '1';
+    try {
+      await runtime().data.castSuggestions.suggest(locals.ownerId, Number(params.id), replace);
+    } catch (e) {
+      return refuse(e, 'run');
+    }
+    return { ok: true as const, scope: 'run' as const };
+  },
+
+  /** Starts a cast run that reads every chapter. */
+  distillCast: async ({ request, params, locals }) => {
+    const replace = (await request.formData()).get('replace') === '1';
+    try {
+      await runtime().data.castSuggestions.distill(locals.ownerId, Number(params.id), replace);
+    } catch (e) {
+      return refuse(e, 'run');
+    }
+    return { ok: true as const, scope: 'run' as const };
+  },
+
+  /** Stops the story's live cast run (nothing is stored from it). */
+  stopCast: async ({ params, locals }) => {
+    try {
+      await runtime().data.castSuggestions.stop(locals.ownerId, Number(params.id));
+    } catch (e) {
+      return refuse(e, 'run');
+    }
+    return { scope: 'run' as const };
+  },
+
+  /** Applies one cast suggestion to the member's text as it is now. */
+  applyCast: async ({ request, locals }) => {
+    const id = idOf(await request.formData(), 'suggestion');
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
+    try {
+      await runtime().data.castSuggestions.apply(locals.ownerId, id);
+    } catch (e) {
+      return refuse(e, suggestionScope(id));
+    }
+    return { scope: suggestionScope(id) };
+  },
+
+  /** Skips one cast suggestion. */
+  skipCast: async ({ request, locals }) => {
+    const id = idOf(await request.formData(), 'suggestion');
+    if (id === null) return refuse(new UserError('Suggestion not found', 400), 'cards');
+    try {
+      await runtime().data.castSuggestions.skip(locals.ownerId, id);
+    } catch (e) {
+      return refuse(e, suggestionScope(id));
+    }
+    return { scope: suggestionScope(id) };
+  },
+
+  /** Applies every applicable suggestion of the shown set. */
+  applyAllCast: async ({ params, locals }) => {
+    try {
+      const counts = await runtime().data.castSuggestions.applyAll(locals.ownerId, Number(params.id));
+      return { ok: true as const, scope: 'cards' as const, ...counts };
+    } catch (e) {
+      return refuse(e, 'cards');
+    }
+  },
+
+  /** Puts one character's four texts back to an earlier version (her texts now are kept as a version first). */
+  restoreCast: async ({ request, locals }) => {
+    const id = idOf(await request.formData(), 'snapshot');
+    if (id === null) return refuse(new UserError('Snapshot not found', 400), 'history');
+    try {
+      await runtime().data.castSuggestions.restore(locals.ownerId, id);
+    } catch (e) {
+      return refuse(e, 'history');
+    }
+    return { scope: 'history' as const };
   },
 };

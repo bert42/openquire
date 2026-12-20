@@ -11,7 +11,7 @@ import { chapters } from '#lib/server/storyline/repo';
 import { accept } from '#lib/server/workbench/actions';
 import { drafts } from '#lib/server/workbench/drafts';
 import { threads } from '#lib/server/workbench/threads';
-import { IDEA_PAD, stripedPng, NOTES_SHAPE, NOTES_STORY_TITLE, REVIEW_DRAFT, REVIEW_STORY_TITLE, SEEDED_EDITOR, SEEDED_REQUEST, STORY_NOTES, type SeedIdsShape } from './fixtures';
+import { CAST_CHAPTERS, CAST_STORY_TITLE, CAST_TEXTS, IDEA_PAD, stripedPng, NOTES_SHAPE, NOTES_STORY_TITLE, REVIEW_DRAFT, REVIEW_STORY_TITLE, SEEDED_EDITOR, SEEDED_REQUEST, STORY_NOTES, type SeedIdsShape } from './fixtures';
 import { MOCK_PORT } from './mock';
 
 const CHAPTERS = [
@@ -134,6 +134,37 @@ export function seed(dbPath: string): SeedIds {
     const ids: SeedIds = { storyId, emptyStoryId, notesStoryId, archivedThreadId, generationId, clearedGenerationId, connectionId, ...review };
     writeFileSync(join(dirname(dbPath), SEED_FILE), JSON.stringify(ids));
     return ids;
+  } finally {
+    db.close();
+  }
+}
+
+/** The cast suggestions story's ids: what addCastStory() made. */
+export type CastStoryIds = { castStoryId: number; maraId: number; ivoId: number };
+
+/**
+ * Adds the cast suggestions story (CAST_STORY_TITLE): the seeded Mara Quill (so she is in two other stories too) and a
+ * new Ivo Brand, both with CAST_TEXTS, and CAST_CHAPTERS, on the global settings (the mock connection). Run after seed()
+ * on the same database.
+ * @param dbPath path of the seeded scratch database
+ * @returns the ids of the story and its two members
+ */
+export function addCastStory(dbPath: string): CastStoryIds {
+  const db = openDb(dbPath);
+  try {
+    const mara = characters.list(db, LOCAL_OWNER_ID).find((c) => c.name === 'Mara Quill');
+    if (!mara) throw new Error('addCastStory runs after seed(): Mara Quill is missing');
+    const castStoryId = stories.create(db, LOCAL_OWNER_ID, { title: CAST_STORY_TITLE, cast: [mara.id], newCharacters: ['Ivo Brand'] });
+    const ivoId = cast.list(db, castStoryId).find((m) => m.name === 'Ivo Brand')!.characterId;
+    for (const [id, t] of [
+      [mara.id, CAST_TEXTS.mara],
+      [ivoId, CAST_TEXTS.ivo],
+    ] as const) {
+      characters.update(db, id, { personality: t.personality, looks: t.looks, voice: t.voice });
+      cast.setLayer(db, castStoryId, id, t.story);
+    }
+    for (const body of CAST_CHAPTERS) chapters.add(db, castStoryId, body, 'imported');
+    return { castStoryId, maraId: mara.id, ivoId };
   } finally {
     db.close();
   }
