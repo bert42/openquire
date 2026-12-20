@@ -4,6 +4,14 @@ Browser-side modules shared by the screens: autosave, toasts, confirm texts, key
 highlight of the review screen, the review screen's model, the module that applies a form action's result, and the two
 modules that follow a generation run as it streams.
 
+## The Stories page's view
+
+`stories-view.ts` keeps how the Stories page lays out its cards: `'rows'` (the default) or `'posters'`.
+`applyView(view)` stores it in `localStorage` (`openquire.stories.view`; rows clears the key) and sets
+`<html data-stories-view="posters">`, which the styles of the page and of `StoryCard` follow; `storedView()` reads it
+back. `src/app.html` sets the same attribute from the same key before the first paint, so a reload does not flash the
+other layout.
+
 ## Action results
 
 `results.svelte.ts` is where a form action's answer reaches the page. The answer's types (the refusal, its scope, the

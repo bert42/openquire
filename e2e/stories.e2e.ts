@@ -409,6 +409,69 @@ test.describe('the Stories page layout', () => {
     expect(add!.y).toBeGreaterThanOrEqual(boxes.at(-1)!.y + boxes.at(-1)!.h);
   });
 
+  test('Posters shows two cards per row with the picture on top at full strength, is remembered, and Rows brings the wide cards back', async ({ page }) => {
+    await givePicture(page, stripedId, stripedPng(), 20);
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const view = page.getByRole('group', { name: 'How the stories are shown' });
+    await expect(view.getByRole('button', { name: 'Rows' })).toHaveAttribute('aria-pressed', 'true');
+    await view.getByRole('button', { name: 'Posters' }).click();
+    await expect(view.getByRole('button', { name: 'Posters' })).toHaveAttribute('aria-pressed', 'true');
+    const rects = () => page.locator('a.story-card[data-story-card]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ x: r.x, y: r.y, w: r.width, h: r.height })));
+    const posters = await rects();
+    expect(posters.length).toBe(7);
+    expect(Math.abs(posters[0]!.y - posters[1]!.y)).toBeLessThan(2);
+    expect(posters[0]!.x + posters[0]!.w).toBeLessThanOrEqual(posters[1]!.x);
+    expect(posters[2]!.y).toBeGreaterThanOrEqual(posters[0]!.y + posters[0]!.h);
+    for (const b of posters) expect(b.w).toBeLessThan(800);
+    const striped = cardOf(page, 'Striped');
+    const bg = striped.locator('[data-story-bg]');
+    expect(await bg.evaluate((e) => getComputedStyle(e).opacity)).toBe('1');
+    const card = (await striped.boundingBox())!;
+    const pic = (await bg.boundingBox())!;
+    expect(Math.abs(pic.width - card.width)).toBeLessThan(3);
+    expect(Math.abs(pic.width / pic.height - 2)).toBeLessThan(0.05);
+    const text = (await striped.locator('.story-card-text').boundingBox())!;
+    expect(text.y).toBeGreaterThanOrEqual(pic.y + pic.height - 1);
+    const blank = cardOf(page, 'Plain Twin').locator('[data-story-blank]');
+    await expect(blank).toBeVisible();
+    await expect(blank).toHaveText('P');
+    const add = (await page.getByRole('link', { name: /New story/ }).boundingBox())!;
+    const people = (await page.locator('a.characters-card').boundingBox())!;
+    expect(Math.abs(add.y - people.y)).toBeLessThan(2);
+    expect(add.y).toBeGreaterThanOrEqual(Math.max(...posters.map((b) => b.y + b.h)));
+
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    await expect(view.getByRole('button', { name: 'Posters' })).toHaveAttribute('aria-pressed', 'true');
+    expect((await rects())[0]!.w).toBeLessThan(800);
+
+    await page.setViewportSize({ width: 500, height: 1200 });
+    for (const b of await rects()) expect(b.w).toBeGreaterThan(400);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    await page.setViewportSize({ width: 1600, height: 1400 });
+
+    await view.getByRole('button', { name: 'Rows' }).click();
+    for (const b of await rects()) expect(b.w).toBeGreaterThanOrEqual(1000);
+    await expect(blank).toBeHidden();
+    expect(await page.evaluate(() => localStorage.getItem('openquire.stories.view'))).toBeNull();
+  });
+
+  test('as a row the picture shows across the card: only the part under the text is covered', async ({ page }) => {
+    await givePicture(page, stripedId, stripedPng(), 20);
+    await page.goto('/');
+    const striped = cardOf(page, 'Striped');
+    const card = (await striped.boundingBox())!;
+    const pic = (await striped.locator('[data-story-bg]').boundingBox())!;
+    expect(Math.abs(pic.width - card.width)).toBeLessThan(3);
+    const cover = await striped.locator('.story-card-text').evaluate((e) => {
+      const box = e.getBoundingClientRect();
+      return { textRight: box.right, coverRight: box.right + parseFloat(getComputedStyle(e, '::before').right) * -1 };
+    });
+    expect(cover.coverRight).toBeGreaterThan(cover.textRight);
+    expect(cover.coverRight - card.x).toBeLessThan(card.width * 0.4);
+  });
+
   test('the cast shows as faces: names as alt, an initial, at most five and "+N", none for no cast', async ({ page }) => {
     await page.goto('/');
     const two = cardOf(page, 'Two Faces');
