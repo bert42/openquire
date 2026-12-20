@@ -115,3 +115,15 @@ test('a filler that changes nothing behaves like no filler', () => {
   expect(applyChange('Calm.', replace('Calm.', 'Wary.'), (t) => t)).toBe('Wary.');
   expect(applyChange('Calm.', replace('Angry.', 'Wary.'), (t) => t)).toBeNull();
 });
+
+test('remove of a whole paragraph leaves no stray blank line at either end or in the middle', () => {
+  expect(applyChange('P1\n\nP2', remove('P2'))).toBe('P1');
+  expect(applyChange('P1\n\nP2', remove('P1'))).toBe('P2');
+  expect(applyChange('P1\n\nP2\n', remove('P2'))).toBe('P1\n');
+  expect(applyChange('P1\n\nP2\n\nP3', remove('P2'))).toBe('P1\n\nP3');
+  expect(applyChange('P1\r\n\r\nP2', remove('P2'))).toBe('P1');
+  expect(applyChange('P1\r\n\r\nP2', remove('P1'))).toBe('P2');
+  expect(applyChange('P1\r\n\r\nP2\r\n\r\nP3', remove('P2'))).toBe('P1\r\n\r\nP3');
+  // a line in a block of lines still goes alone
+  expect(applyChange('A\nB\n\nC', remove('B'))).toBe('A\n\nC');
+});

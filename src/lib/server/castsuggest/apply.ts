@@ -15,6 +15,41 @@ const LIST_LINE = /^[ \t]*[-*•]\s/;
 /** A line that holds only a list marker. */
 const BARE_MARKER = /^[ \t]*[-*•]?[ \t]*\r?$/;
 
+/** A blank line (its newline left out). */
+const BLANK = /^[ \t]*\r?$/;
+
+/**
+ * Closes the gap a removed line left between paragraphs: blank lines left at the start of the text go, blank lines left
+ * at its end go (back to the last line with text, keeping the newline that ended it), and two blank lines left where one
+ * stood become one.
+ * @param text the text with the emptied line already taken out
+ * @param at where the removed line was: the start of the line that now follows it, or the text's length
+ */
+function closeBlankLines(text: string, at: number): string {
+  /** The line starting at i: its end (before the newline) and the offset after its newline, or null at the end. */
+  const lineAt = (i: number) => {
+    if (i >= text.length) return null;
+    const nl = text.indexOf('\n', i);
+    return nl < 0 ? { end: text.length, next: text.length } : { end: nl, next: nl + 1 };
+  };
+  if (at === 0) {
+    let from = 0;
+    for (let line = lineAt(from); line && line.next > line.end && BLANK.test(text.slice(from, line.end)); line = lineAt(from)) from = line.next;
+    return text.slice(from);
+  }
+  /** The start of the line that ends with the newline just before i. */
+  const startBefore = (i: number) => text.lastIndexOf('\n', i - 2) + 1;
+  const prevBlank = (i: number) => i > 0 && text[i - 1] === '\n' && startBefore(i) > 0 && BLANK.test(text.slice(startBefore(i), i - 1));
+  if (at >= text.length) {
+    let to = at;
+    while (prevBlank(to)) to = startBefore(to);
+    return text.slice(0, to);
+  }
+  const here = lineAt(at);
+  if (here && here.next > here.end && prevBlank(at) && BLANK.test(text.slice(at, here.end))) return text.slice(0, at) + text.slice(here.next);
+  return text;
+}
+
 /**
  * Where an add joins the text: nothing when the text already ends in a newline (or, for the one-space case, a space),
  * a newline when the text has more than one line or its last line is a list item, else one space. CRLF texts keep CRLF.
@@ -79,7 +114,8 @@ function locate(text: string, quote: string, fill?: (raw: string) => string): { 
 
 /**
  * The text after a passage is cut out at `at`: a line left empty (or holding a bare list marker) goes with its newline,
- * a doubled space is closed, and a space stranded at the start or end of a line goes.
+ * and so does a blank line it leaves stranded (at the start or end of the text, or doubled between two paragraphs); a
+ * doubled space is closed, and a space stranded at the start or end of a line goes.
  * @param text the text with the passage already cut out
  * @param at the offset where the passage was
  */
@@ -88,10 +124,11 @@ function tidy(text: string, at: number): string {
   const nl = text.indexOf('\n', at);
   const lineEnd = nl < 0 ? text.length : nl;
   if (BARE_MARKER.test(text.slice(lineStart, lineEnd))) {
-    if (nl >= 0) return text.slice(0, lineStart) + text.slice(nl + 1);
+    if (nl >= 0) return closeBlankLines(text.slice(0, lineStart) + text.slice(nl + 1), lineStart);
     if (lineStart === 0) return '';
     const cut = text[lineStart - 2] === '\r' ? lineStart - 2 : lineStart - 1;
-    return text.slice(0, cut) + text.slice(lineEnd);
+    // the removed line ended the text without a newline: so does what is left
+    return text.slice(0, cut).replace(/(?:\r?\n[ \t]*)+$/, '');
   }
   const before = text[at - 1];
   const here = text[at];

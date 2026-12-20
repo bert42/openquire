@@ -13,7 +13,7 @@ export type RefusalLink = { href: string; label: string };
 
 /**
  * A code the page acts on: 'chapter-changed' (saving a rework would overwrite a newer chapter text, so the page offers
- * to overwrite) or 'pending' (a notes run would replace undecided suggestions, so the page asks to start again).
+ * to overwrite) or 'pending' (a notes or cast run would replace undecided suggestions, so the page asks to start again).
  */
 export type RefusalCode = 'chapter-changed' | 'pending';
 

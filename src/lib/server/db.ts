@@ -456,6 +456,7 @@ CREATE TABLE cast_snapshots (
   character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
   personality TEXT NOT NULL, looks TEXT NOT NULL, voice TEXT NOT NULL, layer TEXT NOT NULL,
   reason TEXT NOT NULL CHECK (reason IN ('suggestions','restore')),
+  texts_after TEXT,                                                       -- JSON of her four texts as the latest apply (or the restore) left them
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE TABLE cast_runs (
   id INTEGER PRIMARY KEY, story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,

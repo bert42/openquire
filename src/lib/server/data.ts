@@ -18,6 +18,8 @@ import { chapters as chaptersRepo, type ChapterRow, type RevisionRow } from './s
 import * as review from './review/actions';
 import * as notes from './notes/actions';
 import type { NotesState } from './notes/actions';
+import * as castSuggest from './castsuggest/actions';
+import type { CastSuggestState } from './castsuggest/actions';
 import type { ReviewState } from './review/actions';
 import * as builder from './builder/drafts';
 import type { Sheet } from './builder/reply';
@@ -43,6 +45,8 @@ import type { ConnectionStatusView, FormFields, MaskedConnection, TestVerdict } 
 export type { WorkbenchState, GenInfo } from './workbench/actions';
 export type { FindingView, ReviewState } from './review/actions';
 export type { NotesState, SuggestionView } from './notes/actions';
+export type { CastSuggestState, CastSuggestionView, CastHistoryEntry } from './castsuggest/actions';
+export type { CastField } from './castsuggest/apply';
 export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, TestVerdict } from './services';
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 export type { CastMember, CastView };
@@ -354,6 +358,22 @@ export interface Data {
     /** The chapter an after-Accept/Save offer names, or null (see notes/actions.offer). */
     offer(ownerId: number, storyId: number, chapterId: number): Promise<{ chapterId: number; number: number } | null>;
   };
+  /** The editor's suggestions for the cast's four texts (castsuggest/); every method is owner-checked (404) first. */
+  castSuggestions: {
+    /** The Cast page's "From the chapters" block. */
+    state(ownerId: number, storyId: number): Promise<CastSuggestState>;
+    /** Starts a run that reads the newest chapter; replace: start over undecided suggestions. */
+    suggest(ownerId: number, storyId: number, replace: boolean): Promise<{ runId: number; generationId: number }>;
+    /** Starts a run that reads every chapter; replace as for suggest. */
+    distill(ownerId: number, storyId: number, replace: boolean): Promise<{ runId: number; generationId: number }>;
+    /** Stops the story's live cast run, if any. */
+    stop(ownerId: number, storyId: number): Promise<void>;
+    apply(ownerId: number, suggestionId: number): Promise<void>;
+    skip(ownerId: number, suggestionId: number): Promise<void>;
+    applyAll(ownerId: number, storyId: number): Promise<{ applied: number; left: number }>;
+    /** Puts one character's four texts back to a snapshot (snapshotting them first). */
+    restore(ownerId: number, snapshotId: number): Promise<void>;
+  };
 }
 
 /**
@@ -562,6 +582,16 @@ export function createData(db: Database, env: Env): Data {
       applyAll: (ownerId, storyId) => run(() => notes.applyAll(db, ownerId, storyId)),
       restore: (ownerId, snapshotId) => run(() => notes.restore(db, ownerId, snapshotId)),
       offer: (ownerId, storyId, chapterId) => run(() => notes.offer(db, ownerId, storyId, chapterId)),
+    },
+    castSuggestions: {
+      state: (ownerId, storyId) => run(() => castSuggest.state(db, ownerId, storyId)),
+      suggest: (ownerId, storyId, replace) => run(() => castSuggest.suggest(db, env, ownerId, storyId, replace)),
+      distill: (ownerId, storyId, replace) => run(() => castSuggest.distill(db, env, ownerId, storyId, replace)),
+      stop: (ownerId, storyId) => run(() => castSuggest.stop(db, ownerId, storyId)),
+      apply: (ownerId, suggestionId) => run(() => castSuggest.apply(db, ownerId, suggestionId)),
+      skip: (ownerId, suggestionId) => run(() => castSuggest.skip(db, ownerId, suggestionId)),
+      applyAll: (ownerId, storyId) => run(() => castSuggest.applyAll(db, ownerId, storyId)),
+      restore: (ownerId, snapshotId) => run(() => castSuggest.restore(db, ownerId, snapshotId)),
     },
   };
 }

@@ -27,10 +27,10 @@ A story's plan: its premise, an outline of planned chapters, and asks that bring
   model used its whole output limit).
 - `runs.ts` saves the lean on the story, builds the writer request through `contextFor` (premise, cast, notes, written
   chapters and `## Planned ahead`), inserts a `plan_runs` row and starts a story-scoped writer generation into it. It starts through `workbench/runs.ts` (`startRun`), so a request over the writer model's context is refused
-  with the shared over-long sentence. One story-scoped run at a time: an ask is refused while a notes run or another
-  ask is live, and a notes run while an ask is live; the refusal names the live run (`PLAN_BUSY_TEXT` "The co-author is
-  still looking ahead for the plan. Wait for it or press Stop." with a link to the plan, or `NOTES_BUSY_TEXT` with a link
-  to the notes). The reader puts miscounted brackets right (`balanced` in `reply.ts`: a real writer model closed its nested JSON two
+  with the shared over-long sentence. One story-scoped run at a time: an ask is refused while a notes run, a cast run or
+  another ask is live, and a notes or cast run while an ask is live; the refusal names the live run (`PLAN_BUSY_TEXT`
+  "The co-author is still looking ahead for the plan. Wait for it or press Stop." with a link to the plan,
+  `NOTES_BUSY_TEXT` with a link to the notes, or `CAST_BUSY_TEXT` with a link to the cast). The reader puts miscounted brackets right (`balanced` in `reply.ts`: a real writer model closed its nested JSON two
   brackets short), and the page's state reads again any run stored as unreadable (`rereadUnreadable`), so a reply already
   paid for is not lost to a reader fix. `finishAsk` stores the directions as `plan_directions` rows when the run is readable; earlier directions
   stay. `askState`/`askRuns` give the page its live run, its failure sentence and the directions grouped by ask; `take`
