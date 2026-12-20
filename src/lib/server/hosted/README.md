@@ -30,7 +30,7 @@ The accounts database (`<OPENQUIRE_DATA>/accounts.db`), with its own migrations 
 ## runtimes.ts
 
 One runtime per user: `userRuntime(config, userId, email, accounts)` opens `<OPENQUIRE_DATA>/users/<userId>/openquire.db` (created on
-first use, migrated with the local backup-first rule, crash-left generations marked interrupted) and builds its data
+first use, migrated with the local backup-first rule, crash-left generations marked interrupted, request copies older than 7 days cleared, and a VACUUM when over 2 MB is free) and builds its data
 facade. A user id must be 20 characters of `a-z0-9`, so it can only name one directory under `users/`. Runtimes are
 cached; `closeIdle` closes those unused for 15 minutes that have no live generation (`hasLiveWork`). When anything
 fails after the database file was opened (marking interrupted runs, building the facade), it is closed again and

@@ -12,7 +12,7 @@ import type { Runtime } from '../runtime';
 import { pruneEvents, makeThrottle, recordEvent } from './events';
 import { trialPolicyFor } from './trial';
 import { countRun, directoryBytes, refreshUsage } from './usage';
-import { abandonRuns, abortRuns, hasLiveRuns, markInterrupted } from '../workbench/generations';
+import { abandonRuns, abortRuns, hasLiveRuns, markInterrupted, tidyOnOpen } from '../workbench/generations';
 
 /** A user id: 20 characters of a-z0-9, so it is always one plain directory name under users/. */
 export const USER_ID = /^[a-z0-9]{20}$/;
@@ -108,6 +108,7 @@ export function userRuntime(config: Config, userId: string, email: string, accou
   }
   try {
     markInterrupted(db);
+    tidyOnOpen(db);
     setOutboundPolicy(db, { allow: config.hosted.allowOutbound, resolve: resolveHost });
     setKeyCodec(db, makeCodec(config.hosted.masterKey, userId));
     const { limits } = config.hosted;

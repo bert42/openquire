@@ -123,6 +123,8 @@ export type SeedIdsShape = {
   emptyStoryId: number;
   archivedThreadId: number;
   generationId: number;
+  /** A finished generation whose stored request was cleared (the stub), pointing at no draft. */
+  clearedGenerationId: number;
   connectionId: number;
   reviewStoryId: number;
   reviewDraftId: number;

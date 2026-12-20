@@ -28,6 +28,16 @@ test('what was sent shows the parameters, each message verbatim with its role, t
   await expect(page.locator('.sent-footer')).toContainText('Usage: not reported');
 });
 
+test('what was sent for a request whose stored copy was cleared says so, on the page and in the JSON', async ({ page, request }) => {
+  const { clearedGenerationId } = seedIds();
+  await page.goto(`/generations/${clearedGenerationId}/request`);
+  const sentence = 'The copy of this request was cleared. Requests are kept for 7 days.';
+  await expect(page.locator('.sent-cleared')).toHaveText(sentence);
+  await expect(page.locator('[data-role]')).toHaveCount(0);
+  const json = (await (await request.get(`/generations/${clearedGenerationId}/request.json`)).json()) as { clearedText: string };
+  expect(json.clearedText).toBe(sentence);
+});
+
 test('the stream of a finished generation is one end event, uncached', async ({ request }) => {
   const { generationId } = seedIds();
   const res = await request.get(`/generations/${generationId}/stream`);

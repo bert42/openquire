@@ -119,6 +119,11 @@ export function seed(dbPath: string): SeedIds {
     });
     for (const body of CHAPTERS.slice(0, 2)) chapters.add(db, storyId, body, 'imported');
     const { threadId: archivedThreadId, generationId } = acceptChapter(db, storyId, CHAPTERS[2]!);
+    const clearedGenerationId = Number(
+      db
+        .query("INSERT INTO generations (kind, thread_id, target_id, status, request_json, finished_at) VALUES ('draft', ?, 999999, 'done', ?, datetime('now'))")
+        .run(archivedThreadId, JSON.stringify({ cleared: true, max_tokens: 4000 })).lastInsertRowid,
+    );
     const emptyStoryId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Empty Shelf', newCharacters: ['Unnamed'] });
     // the empty story keeps having no model: it overrides the global writer settings with none
     writerSettings.setOverride(db, emptyStoryId, true);
@@ -126,7 +131,7 @@ export function seed(dbPath: string): SeedIds {
     const review = addReviewStory(db);
     const notesStoryId = addNotesStory(db, maraId);
     editorSettings.update(db, editorSettings.global(db).id, { connection_id: connectionId, model: SEEDED_EDITOR.model, context_length: SEEDED_EDITOR.contextLength });
-    const ids: SeedIds = { storyId, emptyStoryId, notesStoryId, archivedThreadId, generationId, connectionId, ...review };
+    const ids: SeedIds = { storyId, emptyStoryId, notesStoryId, archivedThreadId, generationId, clearedGenerationId, connectionId, ...review };
     writeFileSync(join(dirname(dbPath), SEED_FILE), JSON.stringify(ids));
     return ids;
   } finally {
