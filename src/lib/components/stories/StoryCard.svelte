@@ -8,7 +8,10 @@
 	const MAX_FACES = 5;
 
 	/**
-	 * One story on the Stories page: the whole card links to its Workspace, with the cast's faces on the right and the story picture, when it has one, faded behind.
+	 * One story on the Stories page: the whole card links to its Workspace. As a row (the default) the cast's faces are on the
+	 * right and the story picture, when it has one, lies behind the whole card, covered only under the text. As a poster
+	 * (`<html data-stories-view="posters">`) the picture is on top at full strength, or a plain panel with the title's first
+	 * letter, and the text and faces are under it.
 	 * With `preview` it is the same card as a plain box (no link) showing the given picture at the given position, for the
 	 * Story picture card on the story's settings: what the Stories page will show.
 	 */
@@ -62,8 +65,10 @@
 			loading={preview ? undefined : 'lazy'}
 			style:object-position="50% {preview ? preview.position : card.picturePosition}%"
 		/>
-		<span class="story-card-fade" aria-hidden="true"></span>
+	{:else if !preview}
+		<span class="story-card-blank font-story" data-story-blank aria-hidden="true">{card.title.trim().charAt(0).toUpperCase()}</span>
 	{/if}
+	<span class="story-card-foot">
 	<span class="story-card-text">
 		<span class="story-card-title font-story" title={card.title}>{card.title}</span>
 		<span class="story-card-line">{castLine(card.cast.map((c) => c.name))}</span>
@@ -77,6 +82,7 @@
 			{#if more > 0}<span class="face face-more" data-more title="{more} more">+{more}</span>{/if}
 		</span>
 	{/if}
+	</span>
 </svelte:element>
 
 <style>
@@ -116,16 +122,26 @@
 		width: 100%;
 		height: 100%;
 		object-fit: cover;
-		opacity: 0.55;
+		opacity: 0.8;
 	}
-	/* The card colour, solid under the text column (which is capped to the solid part) and gone at 85%: what keeps the text readable over any picture. */
-	.story-card-fade {
+	/* As a row the text and the faces are the card's own flex items; as a poster this is the strip under the picture. */
+	.story-card-foot {
+		display: contents;
+	}
+	/* Only a poster without a picture shows it. */
+	.story-card-blank {
+		display: none;
+	}
+	/* The card colour, solid from the card's left edge to just past the text and gone 8rem later: the picture shows across the rest of the card, and the text stays readable over any picture. */
+	.story-card.has-picture .story-card-text::before {
+		content: '';
 		position: absolute;
-		inset: 0;
 		z-index: -1;
-		background: linear-gradient(90deg, var(--card) 0, var(--card) 52%, transparent 85%);
+		inset: -12rem -9rem -12rem -2rem;
+		background: linear-gradient(90deg, var(--card) 0, var(--card) calc(100% - 8rem), transparent 100%);
 	}
 	.story-card-text {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 0.35rem;
@@ -183,13 +199,57 @@
 		.story-card-text {
 			max-width: 100%;
 		}
-		/* Stacked: text on top, so the card colour is solid down past the text and fades toward the faces. */
-		.story-card-fade {
-			background: linear-gradient(180deg, var(--card) 0, var(--card) 78%, transparent 100%);
+		/* Stacked: text on top, so the card colour is solid across the card down past the text and fades toward the faces. */
+		.story-card.has-picture .story-card-text::before {
+			inset: -2rem -100vw -2.5rem -100vw;
+			background: linear-gradient(180deg, var(--card) 0, var(--card) calc(100% - 2rem), transparent 100%);
 		}
 		.story-card-faces {
 			max-width: 100%;
 		}
+	}
+	/* Posters: the picture on top at full strength, the text and the faces in a strip under it (the faces drop under the text when the strip is narrow). */
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) {
+		flex-direction: column;
+		align-items: stretch;
+		justify-content: flex-start;
+		gap: 0;
+		height: auto;
+		min-height: 0;
+		padding: 0;
+	}
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-bg,
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-blank {
+		position: static;
+		display: block;
+		width: 100%;
+		height: auto;
+		aspect-ratio: 2 / 1;
+		opacity: 1;
+	}
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-blank {
+		display: grid;
+		place-items: center;
+		background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 22%, var(--card)), var(--muted));
+		color: color-mix(in srgb, var(--brand) 45%, var(--card));
+		font-size: 6rem;
+		font-weight: 600;
+		line-height: 1;
+	}
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-foot {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.9rem 1.5rem;
+		padding: 1.1rem 1.5rem 1.25rem;
+	}
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-text {
+		flex: 1 1 14rem;
+		max-width: 100%;
+	}
+	:global(:root[data-stories-view='posters']) .story-card:not(.is-preview) .story-card-text::before {
+		display: none;
 	}
 	/* Phones: five faces and the "+N" circle are about 361px at full size and would clip, so they overlap more and may wrap to a second row. */
 	@media (max-width: 26rem) {
