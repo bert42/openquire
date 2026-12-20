@@ -3,7 +3,6 @@ import { UserError, toUserError } from '../errors';
 import { resolveModel } from '../models/settings';
 import { modelRequest, type ModelRequest } from '../models/request';
 import { cast, castInputFor } from '../cast/repo';
-import { characters } from '../characters/repo';
 import { stories, type StoryRow } from '../stories/repo';
 import { chapters } from '../storyline/repo';
 import type { Conn } from '../llm/client';
@@ -69,8 +68,6 @@ export type CastPersonRow = {
 };
 
 export const PEOPLE_COLS = 'id, run_id, seq, name, personality, looks, voice, story, reason, chapter, state, character_id';
-/** At most this many library names are sent with a cast request. */
-const LIBRARY_NAMES = 200;
 
 export const RUN_COLS = 'id, story_id, kind, chapter_id, read_from, read_to, reply, reasoning, outcome, created_at';
 
@@ -152,13 +149,6 @@ function planPart(db: Database, env: Env, story: StoryRow, mode: 'chapter' | 'di
   const newest = all.at(-1);
   const rest = all.filter((c) => c.position > after).map((c) => ({ number: c.position, body: c.body }));
   if (!newest || rest.length === 0) throw new UserError(NO_CHAPTER_TEXT, 409);
-  // the author's library characters outside this cast, by name: someone in the chapters under one of them is proposed as her
-  const inCast = new Set(cast.list(db, story.id).map((m) => m.characterId));
-  const library = characters
-    .list(db, story.owner_id)
-    .filter((c) => !inCast.has(c.id))
-    .slice(0, LIBRARY_NAMES)
-    .map((c) => c.name);
   const { settings, conn } = resolveModel('editor', db, story.id, env, 'other');
   const requestFor = (read: { number: number; body: string }[]): ModelRequest =>
     modelRequest(
@@ -174,7 +164,6 @@ function planPart(db: Database, env: Env, story: StoryRow, mode: 'chapter' | 'di
         laterExist: mode === 'distill' && read.at(-1)!.number < newest.position,
         partial: mode === 'distill' && read.length < all.length,
         earlier,
-        library,
         earlierPeople,
       }),
     );
