@@ -104,6 +104,11 @@
 										<span>
 											Then build the cast from these chapters
 											<span class="muted build-cast-hint">The editor reads them and proposes the people in them; you choose who to add.</span>
+											{#if data.undecidedCast > 0}
+												<span class="build-cast-hint build-cast-replaces" data-build-cast-replaces>
+													This replaces the {data.undecidedCast === 1 ? '1 suggestion' : `${data.undecidedCast} suggestions`} you have not decided on yet on the Cast page.
+												</span>
+											{/if}
 										</span>
 									</label>
 								{/if}

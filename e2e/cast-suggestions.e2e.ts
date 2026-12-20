@@ -309,6 +309,7 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(reading(page)).toHaveCount(0);
     await expect(runError(page)).toHaveText('');
     await expect(notice(page)).toContainText('The editor has nothing to change in the cast, and found nobody missing from it.');
+    await expect(block(page).locator('[data-cast-nothing-hint]').getByRole('link', { name: 'editor settings' })).toHaveAttribute('href', '/settings/editor');
     await expect(block(page).locator('[data-run-read]')).toHaveText('Read every chapter');
     await sentLink.click();
     await expect(page.locator('body')).toContainText('# Chapters 2 to 2 of the story');
@@ -478,6 +479,8 @@ test.describe('the cast suggestions on the Cast page', () => {
     await page.locator('[data-block="text"]').getByRole('button', { name: 'Preview' }).click();
     const build = page.getByLabel(/Then build the cast from these chapters/);
     await expect(build).toBeChecked();
+    // nothing is undecided after the test before this one, so it replaces nothing
+    await expect(page.locator('[data-build-cast-replaces]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Import 1 checked chapters' }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${ids.castStoryId}/cast`));
     await expect(page.locator('#toaster li', { hasText: 'Imported 1 chapter. The editor is reading them for the cast.' })).toBeVisible();
@@ -487,5 +490,12 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(people(page).first()).toHaveAttribute('data-state', 'pending');
     await expect(block(page).locator('[data-run-read]')).toHaveText('Read every chapter');
     await expect(block(page).getByRole('button', { name: 'Suggest from chapter 3' })).toBeVisible();
+
+    // with Old Brine undecided, the next import says what building the cast would replace
+    await page.goto(`/stories/${ids.castStoryId}/import`);
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Paste text').fill('# Chapter Four\n\nNothing happened.');
+    await page.locator('[data-block="text"]').getByRole('button', { name: 'Preview' }).click();
+    await expect(page.locator('[data-build-cast-replaces]')).toHaveText('This replaces the 1 suggestion you have not decided on yet on the Cast page.');
   });
 });

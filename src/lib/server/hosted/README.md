@@ -395,7 +395,7 @@ browser contexts: no session is sent to `/welcome` for `/` and to `/signin` else
 mailed link and the **Sign in** button (opening the link alone does not use it up); two accounts both have a story
 with id 1 and each sees only their own; the other account asking for a generation by id gets 404; **Sign out everywhere**
 ends a second browser's session; signing in again brings the stories back. A fresh browser opening `/` lands on `/welcome`
-(headline, trial line, five pictures that load, the footer's mailto link); **Try it** leads to the sign-in page with its
+(headline, trial line, six pictures that load, the footer's mailto link); **Try it** leads to the sign-in page with its
 agreement line; `/terms` and `/privacy` show the operator, country and contact with no `{{`; a signed-in browser opening
 `/welcome` lands on `/`.
 
@@ -627,7 +627,7 @@ of the person or company running the site), `OPENQUIRE_OPERATOR_COUNTRY` (`hoste
 `OPENQUIRE_CONTACT`. Examples and tests use "Test Operator" and "Testland", never a real person.
 
 - `/welcome`: the landing page: headline, the **Try it** and **Install it yourself** buttons (the trial line is shown when a
-  trial is configured), five pictures (`static/landing/*.png`, copies of `docs/screenshots/`, lazy-loaded with width and
+  trial is configured), six pictures (`static/landing/*.png`, copies of `docs/screenshots/`, lazy-loaded with width and
   height set), "Coming from SillyTavern?" (cards and chat chapters can be imported), "What you should know", the footer; title, description and Open Graph tags (`og:image` is
   `<origin>/landing/workspace.png`). A signed-in visitor goes on to `/`. A signed-out page view of exactly `/` goes here
   (every other path still goes to `/signin`).
