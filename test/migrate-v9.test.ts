@@ -109,7 +109,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   migrate(db);
 
-  expect(version(db)).toBe(19);
+  expect(version(db)).toBe(20);
   expect(foreignKeys(db)).toBe(1);
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
   // every table keeps its rows; characters loses only the two placeholders, and migrations 13 and 14 add empty tables
@@ -157,7 +157,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   // running it again does nothing
   migrate(db);
-  expect(version(db)).toBe(19);
+  expect(version(db)).toBe(20);
   db.close();
 });
 
@@ -215,7 +215,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
   v9.exec(`VACUUM INTO '${path}'`);
   v9.close();
   const db = openDb(path);
-  expect(version(db)).toBe(19);
+  expect(version(db)).toBe(20);
   expect(foreignKeys(db)).toBe(1);
   db.close();
   expect(existsSync(path + '.bak-v9')).toBe(true);
@@ -229,7 +229,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
 test('a fresh database is at version 10 with the library columns', () => {
   const db = new Database(':memory:');
   migrate(db);
-  expect(version(db)).toBe(19);
+  expect(version(db)).toBe(20);
   expect(columns(db, 'characters')).toEqual(['id', 'owner_id', 'name', 'personality', 'voice', 'tags', 'picture_version', 'created_at', 'updated_at', 'looks']);
   expect(columns(db, 'stories')).not.toContain('character_id');
   db.close();

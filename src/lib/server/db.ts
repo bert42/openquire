@@ -430,6 +430,10 @@ INSERT INTO generations_v19 (id, kind, thread_id, story_id, owner_id, target_id,
 DROP TABLE generations;
 ALTER TABLE generations_v19 RENAME TO generations;
 `,
+  // 20: stories still on the old default generate instruction (which asked for a "# Chapter N · <title>" heading) get
+  // the new default, which asks for the title alone; an instruction the author changed is left as it is
+  `UPDATE stories SET generate_template = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# <title>": the title only, without a chapter number.' || char(10) || '' || char(10) || 'GUIDE:' || char(10) || '{guide}'
+  WHERE generate_template = 'Write Chapter {n} of the story, following the guide below. Begin with a heading in the form "# Chapter {n} · <title>".' || char(10) || '' || char(10) || 'GUIDE:' || char(10) || '{guide}';`,
 ];
 
 /**

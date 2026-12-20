@@ -163,7 +163,7 @@ test.describe('the guide and draft block', () => {
     const last = sent.locator('[data-role]').last();
     await expect(last).toHaveAttribute('data-role', 'user');
     expect(await last.locator('pre.sent-pre').textContent()).toBe(
-      'Write Chapter 4 of the story, following the guide below. Begin with a heading in the form "# Chapter 4 · <title>".\n\nGUIDE:\nMara finds the keeper.',
+      'Write Chapter 4 of the story, following the guide below. Begin with a heading in the form "# <title>": the title only, without a chapter number.\n\nGUIDE:\nMara finds the keeper.',
     );
   });
 

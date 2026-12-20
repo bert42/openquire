@@ -69,10 +69,10 @@ Chapters in the storyline (the Workspace's Chapters tab, or the right column of 
 
 ## Where the data lives
 
-Everything is in the single SQLite file at `$OPENQUIRE_DB`; the schema version is kept in `PRAGMA user_version`. Back it up by copying that file. You can query it for your own scripts:
+Everything is in a single SQLite file: `~/.local/share/openquire/openquire.db`, or the path in `OPENQUIRE_DB` when that is set; the schema version is kept in `PRAGMA user_version`. Back it up by copying that file. You can query it for your own scripts:
 
 ```
-sqlite3 "$OPENQUIRE_DB"
+sqlite3 "${OPENQUIRE_DB:-$HOME/.local/share/openquire/openquire.db}"
 ```
 
 Generations are append-only, chapter saves create revisions, and chapter delete is a soft delete. Notes runs and their suggestions are kept too, so the notes history can be restored. A connection also keeps the result of its last test (status, time, model count or failure message) so pages can show it without calling the provider.

@@ -29,7 +29,7 @@ OpenQuire is a writing workbench that runs on your own machine. You plan a story
 
 ## Quick start
 
-You need a recent [Bun](https://bun.sh) (OpenQuire is developed on Bun 1.4).
+You need [Bun](https://bun.sh) 1.4 or newer (the version OpenQuire is developed and tested on; older ones are untried).
 
 ```
 git clone https://github.com/bert42/openquire.git
@@ -37,6 +37,8 @@ cd openquire
 bun install
 bun run start
 ```
+
+The first start builds the app and prints a few hundred lines; it is ready when the last line says `Listening on http://127.0.0.1:4317/`. Stop it with Ctrl-C. To update: `git pull`, `bun install`, `bun run start` again.
 
 Open <http://127.0.0.1:4317>. The **Getting started** card on the first page walks you through the rest: add a connection, choose the writer and editor models, pick a character, create a story, generate a chapter, edit it, save it.
 
@@ -54,7 +56,7 @@ Every control that calls a model is marked with a small spark, so nothing spends
 
 Everything lives in one SQLite file, by default `~/.local/share/openquire/openquire.db` (set `OPENQUIRE_DB` to move it, `OPENQUIRE_PORT` to change the port). Back it up by copying that file. Before an update changes the database, OpenQuire writes a backup copy beside it.
 
-**OpenQuire is for one person on one machine.** The server listens on `127.0.0.1` only and has no login. Do not expose it to a network.
+**OpenQuire is for one person on one machine.** The server listens on `127.0.0.1` only and has no login. Do not expose it to a network; to reach it from another of your machines, use an SSH tunnel (`ssh -L 4317:127.0.0.1:4317 <host>`). Change the port with `OPENQUIRE_PORT` and start with `bun run start`, which builds for that port. The `Containerfile` in the repository builds the hosted site's image and is not meant for running OpenQuire at home.
 
 ## More
 

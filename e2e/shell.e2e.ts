@@ -108,7 +108,8 @@ test('a fresh page shows the model idle, and an idle page asks for the activity 
 test('an unknown URL shows the styled error page', async ({ page }) => {
   const res = await page.goto('/no/such/page');
   expect(res?.status()).toBe(404);
-  await expect(page.getByRole('alert')).toContainText('Something went wrong: Not Found');
+  await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.locator('[data-not-found]')).toHaveText('Nothing lives at this address. It may be mistyped, or what it pointed to was deleted.');
   await expect(page.getByRole('link', { name: '← Stories' })).toHaveAttribute('href', '/');
   expect(await bodyBg(page)).toBe(LIGHT_BG);
 });
