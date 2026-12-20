@@ -1,6 +1,6 @@
 # Terms of use
 
-Last updated: 15 December 2026
+Last updated: 20 December 2026
 
 OpenQuire at {{origin}} is run by {{operator}}, a private person in {{country}} ("we"). It is a hosted copy of the open-source OpenQuire app, offered free of charge and without any promise that it will stay available. By signing in you agree to these terms.
 

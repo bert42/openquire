@@ -1,6 +1,6 @@
 # Privacy notice
 
-Last updated: 15 December 2026
+Last updated: 20 December 2026
 
 This notice covers OpenQuire at {{origin}}. The controller of your personal data is {{operator}}, a private person in {{country}}. Contact: {{contact}}.
 
@@ -31,7 +31,7 @@ If you want nobody else to be able to read your stories, run OpenQuire on your o
 
 - **Cloudflare** sits in front of the site and sees your requests and IP address (and runs the "are you a person" check on sign-in).
 - **The model provider you connect.** When you use your own key, the parts of your story needed for a request (premise, characters, notes, earlier chapters, your instructions) go to the provider you chose, under their terms.
-- **Our trial provider.** The free brainstorm answer, chapter and editor check are sent through OpenRouter (United States) to the model provider serving the trial, currently DeepSeek. Such providers may process the request outside the European Union, including in China. If you do not want that, skip the trial and add your own connection.
+- **Our trial provider.** The free brainstorm answer, chapter and editor check are sent through OpenRouter (United States) to the model providers serving the trial: currently DeepSeek for the brainstorm answer and the chapter, and OpenAI (United States) for the editor check. Such providers may process the request outside the European Union, including in China. If you do not want that, skip the trial and add your own connection.
 - **The mail server** that delivers the sign-in link sees your email address.
 
 We do not sell data and share it with no one else, unless the law requires it.
