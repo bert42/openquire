@@ -50,10 +50,12 @@
 	let povSaved = $state(false);
 
 	/**
-	 * Bumped after a suggestion's Apply, Apply all or Restore: the member panel reads her text once when it mounts, so it
-	 * is mounted again to show what was written.
+	 * Bumped after a suggestion's Apply, Apply all or Restore (never a Skip, which writes nothing): the member panel reads
+	 * her text once when it mounts, so it is mounted again to show what was written.
 	 */
 	let textVersion = $state(0);
+	/** The selected member's panel: its pending typing is saved before an apply or restore goes out. */
+	let memberPanel = $state<ReturnType<typeof CastMember> | undefined>();
 </script>
 
 <svelte:head><title>Cast · {data.story.title} · OpenQuire</title></svelte:head>
@@ -114,7 +116,7 @@
 				<section class="cast-panel">
 					{#if member}
 						{#key `${member.characterId}:${textVersion}`}
-							<CastMember storyId={data.story.id} {member} />
+							<CastMember bind:this={memberPanel} storyId={data.story.id} {member} />
 						{/key}
 						<ErrorSlot error={errorOf('member')} />
 					{:else}
@@ -122,7 +124,7 @@
 					{/if}
 				</section>
 			</div>
-			<CastSuggestions view={data.castSuggestions} memberIds={members.map((m) => m.characterId)} {form} onchanged={() => textVersion++} />
+			<CastSuggestions view={data.castSuggestions} memberIds={members.map((m) => m.characterId)} {form} beforeWrite={() => memberPanel?.flush() ?? Promise.resolve(true)} onchanged={() => textVersion++} />
 		</div>
 	{/snippet}
 </Shell>

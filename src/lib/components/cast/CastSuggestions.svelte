@@ -20,6 +20,11 @@
 		memberIds: number[];
 		/** The page's applied form result, for the refusals and the Apply all notice. */
 		form: unknown;
+		/**
+		 * Saves typing still pending in the member panel; awaited before an Apply, Apply all or Restore goes out, so the
+		 * server applies on the saved text and no late save writes over the result.
+		 */
+		beforeWrite?: () => Promise<unknown>;
 		/** Called after an Apply, Apply all or Restore was applied and the page re-read: a member's texts may have changed. */
 		onchanged?: () => void;
 	};
@@ -31,7 +36,7 @@
 	 * lands, the change, the reason, the chapter and the other stories a sheet change reaches) with Apply, Skip and Apply
 	 * all, and the earlier versions with Restore. A live run (just started, or found by a reload) is followed to its end.
 	 */
-	let { view, memberIds, form, onchanged }: Props = $props();
+	let { view, memberIds, form, beforeWrite, onchanged }: Props = $props();
 
 	/** Where a field's change lands, as the card's head says it. */
 	const PLACE: Record<CastField, string> = {
@@ -118,9 +123,11 @@
 	const changed = (result: { type: string }) => {
 		if (result.type === 'success') onchanged?.();
 	};
+	/** Waits for the member panel's pending typing to be saved. */
+	const saveFirst = async () => void (await beforeWrite?.());
 
-	/** Apply all and Restore: the page is re-read, then the member panel is told. */
-	const textSubmit = submitting({ after: changed });
+	/** Apply all and Restore: the member panel's typing is saved first; the page is re-read, then the panel is told. */
+	const textSubmit = submitting({ before: saveFirst, after: changed });
 	/** Stop: the page is re-read; the run's own end is followed by the stream. */
 	const stopSubmit = submitting();
 </script>
@@ -230,10 +237,12 @@
 							goneText={memberIds.includes(s.characterId) ? CANNOT_APPLY : GONE_MEMBER}
 							applyWhenGone={false}
 							editable={false}
+							showNextWhenGone={false}
 							applyAction="?/applyCast"
 							skipAction="?/skipCast"
 							{details}
-							ondone={changed}
+							beforeApply={saveFirst}
+							onapplied={() => onchanged?.()}
 							refusal={refusalFor(s.id)}
 							disabled={live}
 						/>

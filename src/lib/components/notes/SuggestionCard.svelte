@@ -11,7 +11,6 @@
 <script lang="ts">
 	import { untrack, type Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
-	import type { ActionResult } from '$app/forms';
 	import { submitting } from '#lib/client/results.svelte';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
@@ -27,6 +26,8 @@
 		place?: string;
 		/** What a pending card that cannot be applied says. */
 		goneText?: string;
+		/** A card that cannot be applied shows the new text under goneText, selectable (to copy by hand). */
+		showNextWhenGone?: boolean;
 		/** A card that cannot be applied still offers Apply (the server says why it refuses); off: only Skip. */
 		applyWhenGone?: boolean;
 		/** Edit is offered (the page's apply action takes an edited text). */
@@ -36,8 +37,10 @@
 		skipAction?: string;
 		/** More lines under a pending card's reason (the cast's chapter and the other stories it reaches). */
 		details?: Snippet;
-		/** Called after an Apply or Skip result is applied (the page re-read). */
-		ondone?: (result: ActionResult) => void;
+		/** Awaited before an Apply goes out (the page saves typing the apply must work on). */
+		beforeApply?: () => Promise<unknown>;
+		/** Called after a successful Apply was applied (the page re-read). */
+		onapplied?: () => void;
 		/** The refusal of this card's last action. */
 		refusal?: RefusalView | null;
 		/** The run is still live, or the page is re-reading it. */
@@ -52,20 +55,22 @@
 	 * One suggestion on the notes (or, with place, goneText and the cast's actions, on a cast member's text): its number,
 	 * what it does and where, its reason and the change as a diff (old line struck, new line inserted), with Apply and
 	 * Skip. Edit opens a one-line growing field; Apply sends the edited line. A line the text no longer holds says so
-	 * (goneText), with the new text shown selectable, and offers Apply only with applyWhenGone. An applied one is
-	 * collapsed with a ✓; a skipped one collapsed as skipped.
+	 * (goneText), with the new text shown selectable unless showNextWhenGone is off, and offers Apply only with
+	 * applyWhenGone. An applied or skipped one is collapsed, its state said once in the fold's summary.
 	 */
 	let {
 		suggestion,
 		where = '',
 		place = '',
 		goneText = 'This line is no longer in the notes.',
+		showNextWhenGone = true,
 		applyWhenGone = true,
 		editable = true,
 		applyAction = '?/apply',
 		skipAction = '?/skip',
 		details,
-		ondone,
+		beforeApply,
+		onapplied,
 		refusal = null,
 		disabled = false,
 		onresult,
@@ -90,8 +95,16 @@
 		box?.setSelectionRange(draft.length, draft.length);
 	}
 
-	/** An Apply or Skip form: the result is noted and the page re-read. */
-	const formSubmit = submitting({ onResult: () => onresult?.(), after: (result) => ondone?.(result) });
+	/** An Apply form: beforeApply is awaited first; the result is noted and the page re-read. */
+	const applySubmit = submitting({
+		before: async () => void (await beforeApply?.()),
+		onResult: () => onresult?.(),
+		after: (result) => {
+			if (result.type === 'success') onapplied?.();
+		},
+	});
+	/** A Skip form: the result is noted and the page re-read. */
+	const skipSubmit = submitting({ onResult: () => onresult?.() });
 </script>
 
 <article
@@ -106,8 +119,6 @@
 		{#if suggestion.n !== undefined}<span class="sc-badge" aria-label="Suggestion {suggestion.n}">{suggestion.n}</span>{/if}
 		{#if place}<span class="sc-place">{place}</span>{/if}
 		<span class="sc-op">{OP_LABEL[suggestion.op]}{#if suggestion.op === 'add' && where}{' '}<span class="sc-where">{where}</span>{/if}</span>
-		{#if applied}<span class="sc-done" title="Applied">✓ applied</span>{/if}
-		{#if skipped}<span class="sc-skipped">skipped</span>{/if}
 	</header>
 
 	{#if pending}
@@ -125,7 +136,7 @@
 		{@render details?.()}
 
 		{#if editing}
-			<form method="post" action={applyAction} use:enhance={formSubmit} class="sc-edit">
+			<form method="post" action={applyAction} use:enhance={applySubmit} class="sc-edit">
 				<input type="hidden" name="suggestion" value={suggestion.id} />
 				<textarea bind:this={box} bind:value={draft} name="text" rows="1" class="story-text" use:autogrow aria-label="The new line"></textarea>
 				<div class="sc-actions">
@@ -136,11 +147,11 @@
 		{:else}
 			{#if !suggestion.applicable}
 				<p class="sc-gone">{goneText}</p>
-				{#if suggestion.next}<p class="sc-next story-text">{suggestion.next}</p>{/if}
+				{#if showNextWhenGone && suggestion.next}<p class="sc-next story-text">{suggestion.next}</p>{/if}
 			{/if}
 			<div class="sc-actions">
 				{#if suggestion.applicable || applyWhenGone}
-					<form method="post" action={applyAction} use:enhance={formSubmit} class="contents">
+					<form method="post" action={applyAction} use:enhance={applySubmit} class="contents">
 						<input type="hidden" name="suggestion" value={suggestion.id} />
 						<ActionButton label="Apply" busyLabel="Applying…" size="sm" />
 					</form>
@@ -148,7 +159,7 @@
 				{#if editable && suggestion.applicable && suggestion.op !== 'remove'}
 					<Button variant="outline" size="sm" onclick={() => void edit()}>Edit</Button>
 				{/if}
-				<form method="post" action={skipAction} use:enhance={formSubmit} class="contents">
+				<form method="post" action={skipAction} use:enhance={skipSubmit} class="contents">
 					<input type="hidden" name="suggestion" value={suggestion.id} />
 					<ActionButton label="Skip" busyLabel="Skipping…" variant="ghost" size="sm" />
 				</form>
@@ -222,17 +233,6 @@
 		letter-spacing: 0;
 		font-weight: 500;
 	}
-	.sc-done {
-		margin-left: auto;
-		color: var(--save-saved);
-		font-size: 0.75rem;
-		font-weight: 600;
-	}
-	.sc-skipped {
-		margin-left: auto;
-		color: var(--muted-foreground);
-		font-size: 0.75rem;
-	}
 	.sc-diff {
 		margin-top: 0.35rem;
 		font-size: 0.95rem;
@@ -287,6 +287,10 @@
 		cursor: pointer;
 		color: var(--muted-foreground);
 		font-size: 0.78rem;
+	}
+	.suggestion-card[data-state='applied'] .sc-fold summary {
+		color: var(--save-saved);
+		font-weight: 600;
 	}
 	.sc-fold-body {
 		margin-top: 0.25rem;

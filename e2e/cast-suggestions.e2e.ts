@@ -220,6 +220,28 @@ test.describe('the cast suggestions on the Cast page', () => {
     await expect(page.locator('#character-looks')).toHaveValue(CAST_TEXTS.mara.looks);
   });
 
+  test('typing in In this story and at once applying a suggestion to it saves the typing first, then applies on it', async ({ page }) => {
+    await open(page);
+    await start(page);
+    const typed = `${CAST_TEXTS.mara.story} She hums to the gulls.`;
+    // a slow save: without waiting for it, the apply would land first and the save would then write over it
+    await page.route('**/api/stories/*/cast/*/autosave', async (route) => {
+      await new Promise((r) => setTimeout(r, 800));
+      await route.continue();
+    });
+    await layer(page).fill(typed);
+    // no pause and no wait for the save: the click itself must not race the autosave
+    await card(page, 2).getByRole('button', { name: 'Apply', exact: true }).click();
+    await expect(card(page, 2)).toHaveAttribute('data-state', 'applied');
+    const expected = `${MARA_STORY_APPLIED} She hums to the gulls.`;
+    await expect(layer(page)).toHaveValue(expected);
+    // a late save would land within the autosave pause: wait past it, then read what the server holds
+    await page.waitForTimeout(2500);
+    await page.unroute('**/api/stories/*/cast/*/autosave');
+    await page.reload();
+    await expect(layer(page)).toHaveValue(expected);
+  });
+
   test('starting again over undecided suggestions asks first; Cancel keeps the set, Start again replaces it', async ({ page }) => {
     await open(page);
     await start(page);

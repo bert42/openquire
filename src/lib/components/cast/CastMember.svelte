@@ -11,13 +11,22 @@
 	 * One cast member's panel on the cast page: her portrait and name, the link to her sheet, Remove from story (it asks
 	 * first only while "In this story" holds text, which is discarded with her) and the autosaving "In this story".
 	 * Mount it keyed by the member, so the field's text belongs to her. A saved layer reloads the story's cast (the layout
-	 * data), so coming back to her shows what was saved.
+	 * data), so coming back to her shows what was saved. flush() saves pending typing at once (before an apply).
 	 */
 	let { storyId, member }: { storyId: number; member: CastMember } = $props();
 
 	const url = untrack(() => `/api/stories/${storyId}/cast/${member.characterId}/autosave`);
 	/** The text in the box, typed or saved: whether Remove asks first follows it. */
 	let layer = $state(untrack(() => member.layer));
+	let field = $state<ReturnType<typeof AutosaveField> | undefined>();
+
+	/**
+	 * Saves what is typed in In this story now; resolves true once the server holds it (an apply then works on it).
+	 */
+	export function flush(): Promise<boolean> {
+		return field?.flush() ?? Promise.resolve(true);
+	}
+
 	const confirm = $derived(layer.trim() === '' ? undefined : `Remove ${member.name} from this story? What you wrote under In this story is discarded.`);
 </script>
 
@@ -33,7 +42,7 @@
 	</div>
 	<div class="grid gap-1.5">
 		<label for="cast-layer" class="label">In this story <span class="muted layer-hint">optional; only this story sees it</span></label>
-		<AutosaveField {url} field="layer" bind:value={layer} multiline story autogrow rows={4} id="cast-layer" onsaved={() => invalidate('openquire:story')} />
+		<AutosaveField bind:this={field} {url} field="layer" bind:value={layer} multiline story autogrow rows={4} id="cast-layer" onsaved={() => invalidate('openquire:story')} />
 	</div>
 	<p class="muted text-sm">The model gets the sheet, then this.</p>
 </div>

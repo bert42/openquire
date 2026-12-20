@@ -113,7 +113,7 @@ function editorReply(model: unknown): MockReply | null {
 }
 
 /**
- * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a cast run (its last user message ends with the
+ * Chooses the mock reply: a story picture's scene request with SCENE_REPLY; a cast run (its last user message holds the
  * cast instruction) by the editor model id (mock-editor the CAST_REPLY suggestions, mock-editor-none none,
  * mock-editor-garbage prose, mock-editor-slow CAST_REPLY after 3 s); a notes run (its last user message carries the suggestions instruction) by the editor model
  * id (mock-editor the five NOTES_REPLY suggestions, mock-editor-none none after reasoning, mock-editor-garbage prose,
