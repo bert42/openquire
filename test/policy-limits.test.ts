@@ -6,7 +6,7 @@ import { UserError } from '../src/lib/server/errors';
 import type { ChatParams, Conn } from '../src/lib/server/llm/client';
 import { drafts } from '../src/lib/server/workbench/drafts';
 import { threads } from '../src/lib/server/workbench/threads';
-import { cachedSize, megabytes, checkCount, checkPicture, checkRoom, checkRuns, setLimits, type Limits } from '../src/lib/server/policy/limits';
+import { cachedSize, megabytes, checkCount, checkGallery, checkPicture, checkRoom, checkRuns, setLimits, type Limits } from '../src/lib/server/policy/limits';
 import { STARTERS } from '../src/lib/server/starters/index';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
@@ -24,7 +24,7 @@ afterEach(() => {
 
 const OWNER = 1;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
-const BIG = { stories: 1000, chapters: 1000, characters: 1000, pictureBytes: 1_000_000, userBytes: 1_000_000, runs: 1000, usedBytes: () => 0 };
+const BIG = { stories: 1000, chapters: 1000, characters: 1000, gallery: 1000, pictureBytes: 1_000_000, userBytes: 1_000_000, runs: 1000, usedBytes: () => 0 };
 
 /** A fresh database with the given limits on top of generous ones. */
 function limited(over: Partial<Limits> = {}): Database {
@@ -49,6 +49,7 @@ test('without limits (local mode) nothing is refused', () => {
   checkCount(db, 'stories', 1e9);
   checkCount(db, 'chapters', 1e9);
   checkCount(db, 'characters', 1e9);
+  checkGallery(db, 1e9);
   checkPicture(db, 1e12);
   checkRoom(db);
   checkRuns(db, 1e9);
@@ -60,13 +61,15 @@ test('without limits (local mode) nothing is refused', () => {
 });
 
 test('checks: the verbatim sentences, one below the limit passes, at it refuses', () => {
-  const db = limited({ stories: 20, chapters: 200, characters: 100, pictureBytes: 2_097_152, userBytes: 52_428_800, runs: 2 });
+  const db = limited({ stories: 20, chapters: 200, characters: 100, gallery: 30, pictureBytes: 2_097_152, userBytes: 52_428_800, runs: 2 });
   checkCount(db, 'stories', 19);
   expect(refusal(() => checkCount(db, 'stories', 20))).toEqual({ message: 'You have reached the limit of 20 stories. Delete one to make room.', status: 409 });
   checkCount(db, 'chapters', 199);
   expect(refusal(() => checkCount(db, 'chapters', 200))).toEqual({ message: 'You have reached the limit of 200 chapters in this story. Delete one to make room.', status: 409 });
   checkCount(db, 'characters', 99);
   expect(refusal(() => checkCount(db, 'characters', 100))).toEqual({ message: 'You have reached the limit of 100 characters. Delete one to make room.', status: 409 });
+  checkGallery(db, 29);
+  expect(refusal(() => checkGallery(db, 30))).toEqual({ message: 'You have reached the limit of 30 pictures for this character. Delete one to make room.', status: 409 });
   checkPicture(db, 2_097_152);
   expect(refusal(() => checkPicture(db, 2_097_153))).toEqual({ message: 'A picture can be 2 MB at most.', status: 413 });
   checkRuns(db, 1);

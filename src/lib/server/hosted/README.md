@@ -224,6 +224,7 @@ is overridable by its variable; the defaults:
 | `OPENQUIRE_LIMIT_STORIES` | 20 | "You have reached the limit of 20 stories. Delete one to make room." (409) |
 | `OPENQUIRE_LIMIT_CHAPTERS` (per story) | 200 | "… limit of 200 chapters in this story. …" (409) |
 | `OPENQUIRE_LIMIT_CHARACTERS` | 100 | "… limit of 100 characters. …" (409) |
+| `OPENQUIRE_LIMIT_GALLERY` (per character) | 30 | "You have reached the limit of 30 pictures for this character. Delete one to make room." (409) |
 | `OPENQUIRE_LIMIT_PICTURE_BYTES` | 2097152 | "A picture can be 2 MB at most." (413) |
 | `OPENQUIRE_LIMIT_USER_BYTES` | 52428800 | "Your account is full (50 MB). Delete stories, characters or pictures to make room." (413) |
 | `OPENQUIRE_LIMIT_BODY_BYTES` | 10485760 | "That is too much at once (10 MB at most)." (413, request path) |
@@ -422,7 +423,7 @@ cap and rate limit. In short, with the variables:
 - `OPENQUIRE_MASTER_KEY` or `OPENQUIRE_MASTER_KEY_FILE` (exactly one): the key that seals stored API keys.
 - `OPENQUIRE_TEST_ALLOW_OUTBOUND`: `host:port` pairs exempt from the outbound rule, for the test suites' mock provider
   only. **Never set it on a real server.**
-- The nine `OPENQUIRE_LIMIT_*` variables of the table under "Limits".
+- The ten `OPENQUIRE_LIMIT_*` variables of the table under "Limits".
 
 What this protects against: a user pointing the server at its own network (private, loopback, link-local and tunnel
 addresses, redirects, credentials in a URL, a name that resolves to such an address), a user running the server's
