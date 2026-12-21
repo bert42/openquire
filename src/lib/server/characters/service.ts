@@ -18,7 +18,7 @@ export type CharacterCard = { id: number; name: string; tags: string[]; pictureV
 export type CharacterDetail = CharacterCard & { personality: string; looks: string; voice: string };
 
 /** The largest picture accepted, in bytes. */
-const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+export const PICTURE_MAX_BYTES = 5 * 1024 * 1024;
 
 /** Reads tags JSON, tolerating old or bad data. */
 function tagsOf(raw: string): string[] {
@@ -54,8 +54,11 @@ function detailOf(row: CharacterRow, storiesFor: Map<number, { id: number; title
   return { ...cardOf(row, storiesFor), personality: row.personality, looks: row.looks, voice: row.voice };
 }
 
-/** The stored character's view of a field, refusing someone else's. */
-function ownedRow(db: Database, ownerId: number, id: number): CharacterRow {
+/**
+ * The stored character's view of a field, refusing someone else's.
+ * @throws UserError 404 when the character is not the owner's
+ */
+export function ownedRow(db: Database, ownerId: number, id: number): CharacterRow {
   const row = characters.owned(db, ownerId, id);
   if (!row) throw new UserError('Character not found', 404);
   return row;
@@ -186,15 +189,20 @@ export function allTags(db: Database, ownerId: number): string[] {
  * @param ownerId owning user
  * @param id character id
  * @param file the picture bytes and claimed MIME, or null to remove
+ * @param galleryId the gallery picture this portrait comes from: it becomes the marked one; without it every mark is cleared
  * @returns the new picture version
- * @throws UserError 404 (not the user's), 400 (not an image, or over 5 MB), 413 (a hosted account's picture limit, or its
- *   directory is full)
+ * @throws UserError 404 (not the user's, or the gallery picture is not this character's), 400 (not an image, or over
+ *   5 MB), 413 (a hosted account's picture limit, or its directory is full)
  */
-export function setPicture(db: Database, ownerId: number, id: number, file: { mime: string; bytes: Uint8Array } | null): number {
+export function setPicture(db: Database, ownerId: number, id: number, file: { mime: string; bytes: Uint8Array } | null, galleryId?: number): number {
   const row = ownedRow(db, ownerId, id);
+  if (galleryId !== undefined && !db.query('SELECT 1 FROM character_gallery WHERE id = ? AND character_id = ?').get(galleryId, id)) {
+    throw new UserError('Picture not found', 404);
+  }
   if (file === null) {
     db.transaction(() => {
       db.query('DELETE FROM character_pictures WHERE character_id = ?').run(id);
+      db.query('UPDATE character_gallery SET is_portrait = 0 WHERE character_id = ?').run(id);
       characters.update(db, id, { picture_version: 0 });
     })();
     return 0;
@@ -207,6 +215,8 @@ export function setPicture(db: Database, ownerId: number, id: number, file: { mi
   const version = nextPictureVersion(row.picture_version);
   db.transaction(() => {
     db.query('INSERT INTO character_pictures (character_id, mime, bytes) VALUES (?, ?, ?) ON CONFLICT(character_id) DO UPDATE SET mime = excluded.mime, bytes = excluded.bytes').run(id, mime, file.bytes);
+    db.query('UPDATE character_gallery SET is_portrait = 0 WHERE character_id = ?').run(id);
+    if (galleryId !== undefined) db.query('UPDATE character_gallery SET is_portrait = 1 WHERE id = ? AND character_id = ?').run(galleryId, id);
     characters.update(db, id, { picture_version: version });
   })();
   return version;

@@ -1,6 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test';
 import { cast } from '../src/lib/server/cast/repo';
 import { characters } from '../src/lib/server/characters/repo';
+import { add as addGallery, list as galleryList } from '../src/lib/server/characters/gallery';
 import { allTags, addStarter, create, get, importCard, list, picture, remove, saveField, setPicture, setTags } from '../src/lib/server/characters/service';
 import { LOCAL_OWNER_ID } from '../src/lib/server/db';
 import { UserError } from '../src/lib/server/errors';
@@ -80,6 +81,19 @@ test('a picture is detected by its bytes, limited to 5 MB, owner-checked, versio
   expect(setPicture(db, OWNER, id, null)).toBe(0);
   expect(picture(db, OWNER, id)).toBeNull();
   expect(get(db, OWNER, id)!.pictureVersion).toBe(0);
+});
+
+test('a portrait set without a gallery id clears every gallery mark', () => {
+  const db = testDb();
+  const id = create(db, OWNER, 'Mara');
+  const pic = addGallery(db, OWNER, id, PNG, null);
+  setPicture(db, OWNER, id, { mime: 'image/png', bytes: PNG }, pic);
+  expect(galleryList(db, OWNER, id)[0]!.isPortrait).toBe(true);
+  setPicture(db, OWNER, id, { mime: 'image/png', bytes: PNG });
+  expect(galleryList(db, OWNER, id)[0]!.isPortrait).toBe(false);
+  setPicture(db, OWNER, id, { mime: 'image/png', bytes: PNG }, pic);
+  setPicture(db, OWNER, id, null);
+  expect(galleryList(db, OWNER, id)[0]!.isPortrait).toBe(false);
 });
 
 test('list never selects picture bytes, even for a large stored picture', () => {
