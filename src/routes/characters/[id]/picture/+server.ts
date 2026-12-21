@@ -13,14 +13,21 @@ export const GET: RequestHandler = async ({ params, locals }) => {
   });
 };
 
-/** Uploads a picture (the type is decided by its bytes) and answers the new version. */
+/** Uploads a picture (the type is decided by its bytes), optionally from a gallery picture id, and answers the new version. */
 export const POST: RequestHandler = async ({ request, params, locals }) => {
   const origin = request.headers.get('origin');
   if (origin && origin !== new URL(request.url).origin) error(403, 'Cross-site request forbidden');
-  const file = (await request.formData()).get('picture');
+  const form = await request.formData();
+  const file = form.get('picture');
   if (!(file instanceof File) || file.size === 0) error(400, 'Choose a picture first.');
+  const rawGallery = form.get('gallery_id');
+  let galleryId: number | undefined;
+  if (rawGallery !== null) {
+    if (typeof rawGallery !== 'string' || !/^\d+$/.test(rawGallery.trim()) || Number(rawGallery) < 1) error(400, 'The gallery picture number must be a whole number.');
+    galleryId = Number(rawGallery);
+  }
   try {
-    const version = await runtime().data.characters.setPicture(locals.ownerId, Number(params.id), { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
+    const version = await runtime().data.characters.setPicture(locals.ownerId, Number(params.id), { mime: file.type, bytes: new Uint8Array(await file.arrayBuffer()) }, galleryId);
     return json({ version });
   } catch (e) {
     const refusal = toUserError(e);
