@@ -52,7 +52,7 @@ export interface HostedConfig {
   /** Connection tests and model-list fetches one account may make per hour. */
   connectionTestsPerHour: number;
   /** What one account is held to (OPENQUIRE_LIMIT_*): the counts, sizes, runs and request rate. */
-  limits: { stories: number; chapters: number; characters: number; pictureBytes: number; userBytes: number; bodyBytes: number; runs: number; requestsPerMinute: number };
+  limits: { stories: number; chapters: number; characters: number; gallery: number; pictureBytes: number; userBytes: number; bodyBytes: number; runs: number; requestsPerMinute: number };
   /** The master key that seals stored API keys (OPENQUIRE_MASTER_KEY or OPENQUIRE_MASTER_KEY_FILE), held only in memory. */
   masterKey: Uint8Array;
   /** The free trial on the operator's key; null when none is configured. */
@@ -151,6 +151,7 @@ function loadHosted(env: Record<string, string | undefined>): HostedConfig {
       stories: limit(env, 'OPENQUIRE_LIMIT_STORIES', 20),
       chapters: limit(env, 'OPENQUIRE_LIMIT_CHAPTERS', 200),
       characters: limit(env, 'OPENQUIRE_LIMIT_CHARACTERS', 100),
+      gallery: limit(env, 'OPENQUIRE_LIMIT_GALLERY', 30),
       pictureBytes: limit(env, 'OPENQUIRE_LIMIT_PICTURE_BYTES', 2_097_152),
       userBytes: limit(env, 'OPENQUIRE_LIMIT_USER_BYTES', 52_428_800),
       bodyBytes: limit(env, 'OPENQUIRE_LIMIT_BODY_BYTES', 10_485_760),

@@ -427,7 +427,7 @@ test('the account limit on runs refuses a trial ask before it is counted', async
   const messageId = threads.addMessage(db, other.threadId, 'assistant', '');
   const params: ChatParams = { model: 'm', messages: [{ role: 'user', content: 'hi' }], temperature: 0.5, maxTokens: 10, reasoningEffort: 'off' };
   const live = startGeneration(db, { scope: { threadId: other.threadId }, target: { kind: 'brainstorm', messageId }, conn, params });
-  setLimits(db, { stories: 10, chapters: 100, characters: 10, pictureBytes: 1e6, userBytes: 1e9, runs: 1, usedBytes: () => 0 });
+  setLimits(db, { stories: 10, chapters: 100, characters: 10, gallery: 10, pictureBytes: 1e6, userBytes: 1e9, runs: 1, usedBytes: () => 0 });
   const e = refusal(() => ask(db, {}, threadId, 'What next?')) as UserError;
   expect(e.message).toBe('Two things are already running. Wait for one to finish or stop it.');
   expect(attempts(adb, 'brainstorm')).toBe(0);

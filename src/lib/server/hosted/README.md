@@ -224,6 +224,7 @@ is overridable by its variable; the defaults:
 | `OPENQUIRE_LIMIT_STORIES` | 20 | "You have reached the limit of 20 stories. Delete one to make room." (409) |
 | `OPENQUIRE_LIMIT_CHAPTERS` (per story) | 200 | "… limit of 200 chapters in this story. …" (409) |
 | `OPENQUIRE_LIMIT_CHARACTERS` | 100 | "… limit of 100 characters. …" (409) |
+| `OPENQUIRE_LIMIT_GALLERY` (per character) | 30 | "You have reached the limit of 30 pictures for this character. Delete one to make room." (409) |
 | `OPENQUIRE_LIMIT_PICTURE_BYTES` | 2097152 | "A picture can be 2 MB at most." (413) |
 | `OPENQUIRE_LIMIT_USER_BYTES` | 52428800 | "Your account is full (50 MB). Delete stories, characters or pictures to make room." (413) |
 | `OPENQUIRE_LIMIT_BODY_BYTES` | 10485760 | "That is too much at once (10 MB at most)." (413, request path) |
@@ -235,7 +236,8 @@ The checks sit in the one function that adds each kind of row, so every route is
 `stories.create` (stories; and the size), `chapters.add` (chapters; also what an import, Accept and Use as draft call, and
 the size) and `chapters.restore` (chapters), `characters.create` (characters, and so a card import, a starter, and the
 New story form's new characters; and the size), `setPicture` (picture size and room, also for a card's picture and a
-starter's portrait) and a story's `storyPicture.set` (the same two checks), the picture run (a candidate over the picture limit, or arriving in a full account, is not kept; the
+starter's portrait), `addGalleryPicture` (the per-character gallery limit, picture size and room) and a story's
+`storyPicture.set` (the same two checks), the picture run (a candidate over the picture limit, or arriving in a full account, is not kept; the
 run ends in error with the sentence; a picture fetched from a link is capped at the picture limit while downloading; a
 story picture candidate is the exception: it is held only to the 20 MB download ceiling and the room, since the browser
 shrinks it before it is kept and the kept picture meets the picture limit) and
@@ -245,7 +247,7 @@ not count towards the chapter limit, so a restore is refused when the story is f
 (database, journal and backups) is read at most every 10 seconds, so a refusal can outlast a deletion by that long.
 
 What the size limit (`checkRoom`) covers: every write that adds data is refused once the directory is at the limit:
-a new story, chapter, character, picture (set, or a candidate kept), a chapter revision (every kind but the one written
+a new story, chapter, character, picture (set, a candidate kept, or a gallery picture with its thumb), a chapter revision (every kind but the one written
 when a chapter is trashed), a new draft version and a message (a brainstorm question or the empty answer started
 with it). It does not cover what replaces text in place: autosave of a field's own text, a revision that is folded into
 the last edit step, trashing, deleting or removing a picture, so freeing space always works. Sizes read below 10 MB with
@@ -422,7 +424,7 @@ cap and rate limit. In short, with the variables:
 - `OPENQUIRE_MASTER_KEY` or `OPENQUIRE_MASTER_KEY_FILE` (exactly one): the key that seals stored API keys.
 - `OPENQUIRE_TEST_ALLOW_OUTBOUND`: `host:port` pairs exempt from the outbound rule, for the test suites' mock provider
   only. **Never set it on a real server.**
-- The nine `OPENQUIRE_LIMIT_*` variables of the table under "Limits".
+- The ten `OPENQUIRE_LIMIT_*` variables of the table under "Limits".
 
 What this protects against: a user pointing the server at its own network (private, loopback, link-local and tunnel
 addresses, redirects, credentials in a URL, a name that resolves to such an address), a user running the server's
@@ -433,10 +435,11 @@ What it does not protect against: DNS rebinding inside the fetch itself (the hos
 compromised running host (it holds the master key in memory), and a user spending their own provider key as they like.
 Limits are per process and in memory where noted (the request rate and the connection-test counts), so a restart forgets them.
 
-The browser test (`e2e/hosted.e2e.ts`, with `OPENQUIRE_LIMIT_STORIES=2`) also checks: the add-connection card offers
-OpenRouter, OpenAI and Other only; `http://10.0.0.5/v1` and `https://127.0.0.1/v1` are refused and nothing is saved; the
-mock connection (allowed for tests) works end to end and its key is not in the database files on disk; a third story is
-refused with the limit sentence and the form keeps what was typed.
+The browser test (`e2e/hosted.e2e.ts`, with `OPENQUIRE_LIMIT_STORIES=2` and `OPENQUIRE_LIMIT_GALLERY=2`) also checks: the
+add-connection card offers OpenRouter, OpenAI and Other only; `http://10.0.0.5/v1` and `https://127.0.0.1/v1` are refused
+and nothing is saved; the mock connection (allowed for tests) works end to end and its key is not in the database files on
+disk; a third story is refused with the limit sentence and the form keeps what was typed; a third gallery picture is
+refused with its limit sentence and two remain.
 
 ## Events, usage numbers and what the request path records
 
@@ -482,8 +485,10 @@ stories, characters and pictures, as a zip file)" muted beside it) answers `appl
 the facade's `account.exportAll`) gives `stories/<n>-<slug>.html` (`renderStoryHtml`) and `.json` (title, premise, notes,
 chapters' title and body in order without the trashed ones, planned chapters' title and beats), `characters.json` (each
 character's own fields by name: id, name, personality, voice, looks, tags, created_at, updated_at; no owner or internal
-columns, no picture bytes; with `picture` naming its file or null) and `characters/<id>-<slug>.<png|jpg|webp>` for each
-portrait. `<n>` is the story's place in creation order and `<slug>` is `slugOf(title)` (`untitled` for a blank title), so
+columns, no picture bytes; with `picture` naming its file or null and `gallery` listing its gallery picture files in id
+order, empty when none), `characters/<id>-<slug>.<png|jpg|webp>` for each portrait and
+`characters/<id>-<slug>-gallery/<pictureId>.<png|jpg|webp>` for each gallery view picture (thumbs are not exported).
+`<n>` is the story's place in creation order and `<slug>` is `slugOf(title)` (`untitled` for a blank title), so
 names are distinct and safe whatever a title holds. `account.json` is `{ email, createdAt }`. `zip` writes deflate
 entries with UTF-8 names and refuses an unsafe name (empty, leading `/`, a backslash, colon or control character, an
 empty, `.` or `..` part) or a repeated one. The download never counts against the request rate; a sixth within an hour

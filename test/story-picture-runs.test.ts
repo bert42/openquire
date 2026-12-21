@@ -312,7 +312,7 @@ test('a raw candidate over the hosted picture limit but under 20 MB is kept', as
   const big = new Uint8Array(4000);
   big.set(PNG);
   const { db, data, storyId } = setup({ images: () => painted(big) });
-  setLimits(db, { stories: 10, chapters: 100, characters: 10, pictureBytes: 1000, userBytes: 1e9, runs: 5, usedBytes: () => 0 });
+  setLimits(db, { stories: 10, chapters: 100, characters: 10, gallery: 10, pictureBytes: 1000, userBytes: 1e9, runs: 5, usedBytes: () => 0 });
   await data.storyPictures.start(OWNER, storyId);
   expect((await finished(db, storyId)).draft!.status).toBe('ready');
   expect((await data.storyPictures.candidate(OWNER, storyId))!.bytes.byteLength).toBe(4000);
@@ -331,7 +331,7 @@ test('making a story picture does not move the story on the Stories page', async
 test('the hosted run limit counts the scene run and the picture run', async () => {
   const { db, data, storyId } = setup({ chat: () => streamed(SCENE, 200), images: () => painted(PNG, 300) });
   const characterId = characters.create(db, OWNER, { name: 'Ilse', looks: 'Tall.' });
-  setLimits(db, { stories: 10, chapters: 100, characters: 10, pictureBytes: 1e6, userBytes: 1e9, runs: 1, usedBytes: () => 0 });
+  setLimits(db, { stories: 10, chapters: 100, characters: 10, gallery: 10, pictureBytes: 1e6, userBytes: 1e9, runs: 1, usedBytes: () => 0 });
   await data.storyPictures.start(OWNER, storyId);
   await expect(data.pictures.generate(OWNER, characterId)).rejects.toMatchObject({ status: 409, message: 'Two things are already running. Wait for one to finish or stop it.' });
   await until(db, storyId, 'painting');

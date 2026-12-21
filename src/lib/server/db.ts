@@ -489,6 +489,21 @@ CREATE TABLE cast_suggestions (
   state TEXT NOT NULL DEFAULT 'pending' CHECK (state IN ('pending','skipped','added')),
   character_id INTEGER REFERENCES characters(id) ON DELETE SET NULL);
 CREATE INDEX cast_people_run ON cast_people(run_id);`,
+  // 24: a character's gallery: many pictures, shrunk in the browser (the view picture and a thumb), one of them marked
+  // as the portrait; each existing portrait is copied in as that character's first picture, marked, with no thumb
+  `
+CREATE TABLE character_gallery (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  character_id INTEGER NOT NULL REFERENCES characters(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL CHECK (mime IN ('image/png','image/jpeg','image/webp')),
+  bytes BLOB NOT NULL,
+  thumb BLOB,
+  is_portrait INTEGER NOT NULL DEFAULT 0 CHECK (is_portrait IN (0,1)),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX character_gallery_character ON character_gallery(character_id);
+INSERT INTO character_gallery (character_id, mime, bytes, is_portrait)
+  SELECT character_id, mime, bytes, 1 FROM character_pictures ORDER BY character_id;
+`,
 ];
 
 /**

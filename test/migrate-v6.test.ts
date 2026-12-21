@@ -27,7 +27,7 @@ test('migration 7 keeps the old generation rows, with no story, and adds the not
   const cols = 'id, kind, thread_id, target_id, status, request_json, error, created_at, finished_at';
   const before = db.query(`SELECT ${cols} FROM generations ORDER BY id`).all();
   migrate(db);
-  expect(version(db)).toBe(23);
+  expect(version(db)).toBe(24);
   expect(db.query(`SELECT ${cols} FROM generations ORDER BY id`).all()).toEqual(before);
   expect(db.query('SELECT story_id FROM generations ORDER BY id').all()).toEqual([{ story_id: null }, { story_id: null }, { story_id: null }, { story_id: null }]);
   const names = db.query("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => (r as { name: string }).name);

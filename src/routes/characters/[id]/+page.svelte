@@ -8,6 +8,7 @@
 	import ExpansionPanel from '#lib/components/characters/ExpansionPanel.svelte';
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
+	import Gallery from '#lib/components/characters/Gallery.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { refusalIn, type CharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
@@ -18,6 +19,8 @@
 	let note = $state('');
 	/** The confirmation of a character just created or imported; it stays until dismissed. */
 	let showAdded = $state(untrack(() => data.added));
+	/** A gallery refusal beside the picture, kept here so it survives the picture card's re-key after an upload. */
+	let pictureWarning = $state<string | null>(null);
 	const draft = $derived(data.expansion?.draft ?? null);
 	/** A running expansion (just started, or found by a reload) is followed to its end; then the sheet is re-read, so the proposals or its failure show. */
 	const expansion = createFollower({
@@ -49,12 +52,13 @@
 				<Card.Content>
 					<div class="picture-card-body">
 						{#key data.character.pictureVersion}
-							<PictureEditor character={data.character} />
+							<PictureEditor character={data.character} bind:warning={pictureWarning} />
 						{/key}
 						<PictureMaker character={data.character} pictures={data.pictures} error={pictureError} />
 					</div>
 				</Card.Content>
 			</Card.Root>
+			<Gallery character={data.character} items={data.gallery} />
 			<ExpansionPanel expansion={data.expansion} configured={data.configured} error={expandError} bind:note live={expansion.live} lost={expansion.error} />
 			<Card.Root size="sm">
 				<Card.Content><CharacterSheet character={data.character} tags={data.character.tags} suggestions={data.suggestions} /></Card.Content>

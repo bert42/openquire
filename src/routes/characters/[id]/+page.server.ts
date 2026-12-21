@@ -18,7 +18,7 @@ function draftIdOf(form: FormData): number | null {
   return Number.isInteger(n) ? n : null;
 }
 
-/** The sheet, its tag suggestions, whether the writer is set up, its open expansion, and whether she was just added (?added=1). */
+/** The sheet, its tag suggestions, whether the writer is set up, its open expansion, its pictures, its gallery and whether she was just added (?added=1). */
 export const load: PageServerLoad = async ({ params, locals, url }) => {
   const id = Number(params.id);
   if (!Number.isInteger(id)) error(404, 'Character not found');
@@ -34,6 +34,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
     added: url.searchParams.get('added') === '1',
     expansion: await data.builder.expansion(locals.ownerId, id),
     pictures: await data.pictures.state(locals.ownerId, id),
+    gallery: await data.characters.gallery(locals.ownerId, id),
     configured: writer.model !== null && connection !== null,
   };
 };

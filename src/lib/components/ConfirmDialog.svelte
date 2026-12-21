@@ -14,6 +14,7 @@
 <Dialog.Root open={confirmState.open} {onOpenChange}>
 	<Dialog.Content
 		id="confirm-dialog"
+		class="z-[60]"
 		showCloseButton={false}
 		onOpenAutoFocus={(e) => {
 			e.preventDefault();

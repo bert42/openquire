@@ -9,12 +9,13 @@ export type Limits = {
   stories: number;
   chapters: number;
   characters: number;
+  gallery: number;
   pictureBytes: number;
   userBytes: number;
   runs: number;
   usedBytes: () => number;
   /** Told which limit a check is about to refuse for (just before it throws). */
-  refused?: (what: 'stories' | 'chapters' | 'characters' | 'picture' | 'room' | 'runs') => void;
+  refused?: (what: 'stories' | 'chapters' | 'characters' | 'gallery' | 'picture' | 'room' | 'runs') => void;
   /** Told that a run was started. */
   started?: () => void;
 };
@@ -67,6 +68,19 @@ export function checkCount(db: Database, what: 'stories' | 'chapters' | 'charact
   limits.refused?.(what);
   const noun = what === 'chapters' ? 'chapters in this story' : what;
   throw new UserError(`You have reached the limit of ${limits[what]} ${noun}. Delete one to make room.`, 409);
+}
+
+/**
+ * Refuses one more gallery picture when the character already holds as many as the account may.
+ * @param db the database
+ * @param current how many pictures the character holds now
+ * @throws UserError 409 "You have reached the limit of 30 pictures for this character. Delete one to make room."
+ */
+export function checkGallery(db: Database, current: number): void {
+  const limits = registry.get(db);
+  if (!limits || current < limits.gallery) return;
+  limits.refused?.('gallery');
+  throw new UserError(`You have reached the limit of ${limits.gallery} pictures for this character. Delete one to make room.`, 409);
 }
 
 /**

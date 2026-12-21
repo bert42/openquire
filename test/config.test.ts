@@ -32,15 +32,16 @@ test('hosted mode needs the data directory and the origin', () => {
   expect(() => loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_ORIGIN: 'https://x.test' })).toThrow('OPENQUIRE_DATA');
   expect(() => loadConfig({ OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d' })).toThrow('OPENQUIRE_ORIGIN');
 });
-const LIMITS = { stories: 20, chapters: 200, characters: 100, pictureBytes: 2_097_152, userBytes: 52_428_800, bodyBytes: 10_485_760, runs: 2, requestsPerMinute: 60 };
+const LIMITS = { stories: 20, chapters: 200, characters: 100, gallery: 30, pictureBytes: 2_097_152, userBytes: 52_428_800, bodyBytes: 10_485_760, runs: 2, requestsPerMinute: 60 };
 test('hosted limits: defaults, overrides by their variables, and a bad one stops the start', () => {
   const env = { OPENQUIRE_MODE: 'hosted', OPENQUIRE_DATA: '/d', OPENQUIRE_ORIGIN: 'https://x.test', ...MK };
   expect(loadConfig(env).hosted?.limits).toEqual(LIMITS);
   const set = loadConfig({
-    ...env, OPENQUIRE_LIMIT_STORIES: '2', OPENQUIRE_LIMIT_CHAPTERS: '3', OPENQUIRE_LIMIT_CHARACTERS: '4', OPENQUIRE_LIMIT_PICTURE_BYTES: '5', OPENQUIRE_LIMIT_USER_BYTES: '6',
+    ...env, OPENQUIRE_LIMIT_STORIES: '2', OPENQUIRE_LIMIT_CHAPTERS: '3', OPENQUIRE_LIMIT_CHARACTERS: '4', OPENQUIRE_LIMIT_GALLERY: '10', OPENQUIRE_LIMIT_PICTURE_BYTES: '5', OPENQUIRE_LIMIT_USER_BYTES: '6',
     OPENQUIRE_LIMIT_BODY_BYTES: '7', OPENQUIRE_LIMIT_RUNS: '8', OPENQUIRE_LIMIT_REQUESTS_PER_MINUTE: '9',
   });
-  expect(set.hosted?.limits).toEqual({ stories: 2, chapters: 3, characters: 4, pictureBytes: 5, userBytes: 6, bodyBytes: 7, runs: 8, requestsPerMinute: 9 });
+  expect(set.hosted?.limits).toEqual({ stories: 2, chapters: 3, characters: 4, gallery: 10, pictureBytes: 5, userBytes: 6, bodyBytes: 7, runs: 8, requestsPerMinute: 9 });
+  expect(() => loadConfig({ ...env, OPENQUIRE_LIMIT_GALLERY: '0' })).toThrow('OPENQUIRE_LIMIT_GALLERY');
   expect(() => loadConfig({ ...env, OPENQUIRE_LIMIT_RUNS: '0' })).toThrow('OPENQUIRE_LIMIT_RUNS');
 });
 test('hosted mode defaults', () => {

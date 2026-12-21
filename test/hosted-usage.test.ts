@@ -6,11 +6,11 @@ import { issueLink, openAccounts, redeemLink } from '../src/lib/server/hosted/ac
 import { trialFingerprint, trialPolicyFor } from '../src/lib/server/hosted/trial';
 import { countRequest, countRun, directoryBytes, refreshUsage, usageOf } from '../src/lib/server/hosted/usage';
 import { UserError } from '../src/lib/server/errors';
-import { checkCount, checkPicture, checkRoom, checkRuns, noteRun, setLimits, type Limits } from '../src/lib/server/policy/limits';
+import { checkCount, checkGallery, checkPicture, checkRoom, checkRuns, noteRun, setLimits, type Limits } from '../src/lib/server/policy/limits';
 import { stories } from '../src/lib/server/stories/repo';
 import { testDb } from './helpers/db';
 
-const BIG = { stories: 10, chapters: 10, characters: 10, pictureBytes: 1000, userBytes: 1000, runs: 2, usedBytes: () => 0 };
+const BIG = { stories: 10, chapters: 10, characters: 10, gallery: 10, pictureBytes: 1000, userBytes: 1000, runs: 2, usedBytes: () => 0 };
 
 test('refreshUsage writes the counts (a trashed chapter is not counted) and the directory bytes; a second call replaces them', () => {
   const adb = openAccounts(':memory:');
@@ -86,16 +86,18 @@ test('each limits check calls refused with its kind before throwing, and nothing
   checkCount(db, 'stories', 9);
   checkCount(db, 'chapters', 9);
   checkCount(db, 'characters', 9);
+  checkGallery(db, 9);
   checkPicture(db, 1000);
   checkRuns(db, 1);
   expect(told).toEqual([]);
   expect(refusal(() => checkCount(db, 'stories', 10))).not.toBeNull();
   expect(refusal(() => checkCount(db, 'chapters', 10))).not.toBeNull();
   expect(refusal(() => checkCount(db, 'characters', 10))).not.toBeNull();
+  expect(refusal(() => checkGallery(db, 10))).not.toBeNull();
   expect(refusal(() => checkPicture(db, 1001))).not.toBeNull();
   expect(refusal(() => checkRoom(db))).not.toBeNull();
   expect(refusal(() => checkRuns(db, 2))).not.toBeNull();
-  expect(told).toEqual(['stories', 'chapters', 'characters', 'picture', 'room', 'runs']);
+  expect(told).toEqual(['stories', 'chapters', 'characters', 'gallery', 'picture', 'room', 'runs']);
   setLimits(db, { ...limits, usedBytes: () => 0 });
   told.length = 0;
   checkRoom(db);

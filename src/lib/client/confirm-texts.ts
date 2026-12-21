@@ -76,3 +76,8 @@ export function restoreCastConfirm(name: string, changedSince: boolean): string 
 export function deleteChapterConfirm(title: string): string {
   return `Delete "${title}"? It moves to the trash and can be restored.`;
 }
+
+/** The question the gallery viewer's Delete asks. */
+export function deleteGalleryPictureConfirm(): string {
+  return 'Delete this picture from the gallery? This cannot be undone.';
+}

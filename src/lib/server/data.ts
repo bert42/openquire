@@ -5,7 +5,9 @@ import type { Candidate } from './import/text';
 import type { ChatMessage, ModelInfo, Usage } from './llm/client';
 import type { CharacterRow } from './characters/repo';
 import * as characterService from './characters/service';
+import * as galleryService from './characters/gallery';
 import type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
+import type { GalleryItem } from './characters/gallery';
 import { offeredStarter, offeredStarters } from './starters/index';
 import * as castService from './cast/service';
 import { everything } from './export/everything';
@@ -49,6 +51,7 @@ export type { CastSuggestState, CastSuggestionView, CastPersonView, CastHistoryE
 export type { CastField } from './castsuggest/apply';
 export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, TestVerdict } from './services';
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
+export type { GalleryItem } from './characters/gallery';
 export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };
@@ -124,9 +127,17 @@ export interface Data {
     setTags(ownerId: number, id: number, tags: string[]): Promise<string[]>;
     /** Every tag the user's characters use, distinct and sorted. */
     allTags(ownerId: number): Promise<string[]>;
-    /** Stores a picture (type by signature) or removes it (null); returns the new version. */
-    setPicture(ownerId: number, id: number, file: { mime: string; bytes: Uint8Array } | null): Promise<number>;
+    /** Stores a picture (type by signature) or removes it (null); returns the new version. A gallery id becomes the marked gallery picture. */
+    setPicture(ownerId: number, id: number, file: { mime: string; bytes: Uint8Array } | null, galleryId?: number): Promise<number>;
     picture(ownerId: number, id: number): Promise<{ mime: string; bytes: Uint8Array } | null>;
+    /** The character's gallery pictures, oldest first (no bytes). */
+    gallery(ownerId: number, id: number): Promise<GalleryItem[]>;
+    /** Adds a view-size picture and an optional thumb to the gallery; returns the new gallery picture id. */
+    addGalleryPicture(ownerId: number, id: number, picture: Uint8Array, thumb: Uint8Array | null): Promise<number>;
+    /** Deletes one gallery picture; the portrait stays as it is. */
+    removeGalleryPicture(ownerId: number, id: number, pictureId: number): Promise<void>;
+    /** A gallery picture's bytes (the thumb falls back to the picture when none was stored), or null. */
+    galleryPicture(ownerId: number, id: number, pictureId: number, which: 'picture' | 'thumb'): Promise<{ mime: string; bytes: Uint8Array } | null>;
     /** Deletes a character; casts and points of view follow. */
     remove(ownerId: number, id: number): Promise<void>;
     /** Imports a SillyTavern card into the library, optionally adding it to a story's cast. */
@@ -427,8 +438,12 @@ export function createData(db: Database, env: Env): Data {
       saveField: (ownerId, id, field, value) => run(() => characterService.saveField(db, ownerId, id, field, value)),
       setTags: (ownerId, id, tags) => run(() => characterService.setTags(db, ownerId, id, tags)),
       allTags: (ownerId) => run(() => characterService.allTags(db, ownerId)),
-      setPicture: (ownerId, id, file) => run(() => characterService.setPicture(db, ownerId, id, file)),
+      setPicture: (ownerId, id, file, galleryId) => run(() => characterService.setPicture(db, ownerId, id, file, galleryId)),
       picture: (ownerId, id) => run(() => characterService.picture(db, ownerId, id)),
+      gallery: (ownerId, id) => run(() => galleryService.list(db, ownerId, id)),
+      addGalleryPicture: (ownerId, id, picture, thumb) => run(() => galleryService.add(db, ownerId, id, picture, thumb)),
+      removeGalleryPicture: (ownerId, id, pictureId) => run(() => galleryService.remove(db, ownerId, id, pictureId)),
+      galleryPicture: (ownerId, id, pictureId, which) => run(() => galleryService.bytes(db, ownerId, id, pictureId, which)),
       remove: (ownerId, id) => run(() => characterService.remove(db, ownerId, id)),
       importCard: (ownerId, card, picture, storyId) => run(() => characterService.importCard(db, ownerId, card, picture, storyId)),
       starters: (ownerId) => run(() => characterService.starterCards(db, ownerId, offeredStarters(env, trialOf(db) !== null))),

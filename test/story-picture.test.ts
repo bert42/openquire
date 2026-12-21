@@ -122,7 +122,7 @@ test('deleting the story deletes its picture row', () => {
 test('with limits: a picture over the limit and a full account are refused with their sentences', () => {
   const db = testDb();
   const id = stories.create(db, 1, { title: 'A' });
-  const limits: Limits = { stories: 9, chapters: 9, characters: 9, pictureBytes: 2 * 1024 * 1024, userBytes: 50 * 1024 * 1024, runs: 2, usedBytes: () => 0 };
+  const limits: Limits = { stories: 9, chapters: 9, characters: 9, gallery: 9, pictureBytes: 2 * 1024 * 1024, userBytes: 50 * 1024 * 1024, runs: 2, usedBytes: () => 0 };
   setLimits(db, limits);
   expect(refusal(() => storyPicture.set(db, 1, id, { mime: 'image/png', bytes: png(2 * 1024 * 1024 + 1) }))).toEqual({ message: 'A picture can be 2 MB at most.', status: 413 });
   expect(storyPicture.info(db, 1, id)).toBeNull();

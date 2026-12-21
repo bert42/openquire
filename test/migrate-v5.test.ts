@@ -20,7 +20,7 @@ test('migration 6: findings gain a confidence, existing ones are sure', () => {
   db.exec("INSERT INTO drafts (thread_id, version, guide_snapshot) VALUES (1, 1, '')");
   db.exec("INSERT INTO findings (draft_id, seq, paragraph, quote, category, title, explanation) VALUES (1, 1, 1, 'q', 'count', 't', 'e')");
   migrate(db);
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(23);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(24);
   expect(db.query('SELECT confidence FROM findings').get()).toEqual({ confidence: 'sure' });
   expect(() => db.exec("UPDATE findings SET confidence = 'maybe'")).toThrow();
   db.exec("UPDATE findings SET confidence = 'possible'");
