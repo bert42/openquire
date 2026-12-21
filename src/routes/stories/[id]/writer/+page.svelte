@@ -8,6 +8,7 @@
 	import ConnectionWarning from '#lib/components/settings/ConnectionWarning.svelte';
 	import * as Card from '#lib/components/ui/card/index';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
+	import OlderChapters from '#lib/components/stories/OlderChapters.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -26,7 +27,8 @@
 	});
 	const g = $derived(data.global);
 	const connName = $derived(data.conns.find((c) => c.id === g.connection_id)?.name ?? null);
-	const switchError = $derived(form && 'error' in form && !('values' in form) ? form : null);
+	/** A refusal of the own-settings switch; the Older chapters card shows its own (they carry a scope). */
+	const switchError = $derived(form && 'error' in form && !('values' in form) && !('scope' in form) ? form : null);
 </script>
 
 <svelte:head><title>Writer · {data.story.title} · OpenQuire</title></svelte:head>
@@ -40,6 +42,7 @@
 				<h1>Writer</h1>
 			</div>
 			<ConnectionWarning connection={data.connectionStatus} />
+			<OlderChapters standing={data.summaries} {form} />
 			<form
 				method="POST"
 				action="?/override"

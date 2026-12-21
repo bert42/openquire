@@ -235,3 +235,25 @@ export function seedStoriesPage(dbPath: string): StoriesPageIds {
     db.close();
   }
 }
+
+/** The chapter summaries story's ids: what addSummaryStory() made. */
+export type SummaryStoryIds = { summaryStoryId: number; chapterIds: number[] };
+
+/**
+ * Adds the chapter summaries story ("The Seven Tides"): the seeded Mara Quill and seven short chapters ("# Tide n"), on
+ * the global settings (the mock connection). Run after seed() on the same database.
+ * @param dbPath path of the seeded scratch database
+ * @returns the ids of the story and its chapters, in story order
+ */
+export function addSummaryStory(dbPath: string): SummaryStoryIds {
+  const db = openDb(dbPath);
+  try {
+    const mara = characters.list(db, LOCAL_OWNER_ID).find((c) => c.name === 'Mara Quill');
+    if (!mara) throw new Error('addSummaryStory runs after seed(): Mara Quill is missing');
+    const summaryStoryId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Seven Tides', cast: [mara.id] });
+    const chapterIds = Array.from({ length: 7 }, (_, i) => chapters.add(db, summaryStoryId, `# Tide ${i + 1}\n\nMara counted tide ${i + 1} from the gallery rail and wrote it in the ledger.`, 'imported').id);
+    return { summaryStoryId, chapterIds };
+  } finally {
+    db.close();
+  }
+}
