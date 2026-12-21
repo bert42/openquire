@@ -5,6 +5,7 @@
 	import * as Dialog from '#lib/components/ui/dialog/index';
 	import ActionButton from '#lib/components/ActionButton.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
+	import { addToGallery } from '#lib/client/gallery';
 	import { shrinkImage } from '#lib/client/shrink-image';
 	import { toast } from '#lib/client/toast';
 	import PictureZoom from './PictureZoom.svelte';
@@ -61,8 +62,10 @@
 	const stayOnFailure = submitting({ reset: true, stay: true });
 
 	/**
-	 * Keeps the candidate: fetches it, shrinks it as an upload is shrunk, stores it as the character's picture, then
-	 * discards the candidate. Any failure leaves the candidate and the saved picture as they were.
+	 * Keeps the candidate: fetches it, adds it to the gallery and stores it as the character's picture (marked as that
+	 * gallery picture), then discards the candidate. When the gallery refuses it, the portrait is still saved without a
+	 * gallery picture and the refusal is shown beside it. Any failure leaves the candidate and the saved picture as they
+	 * were.
 	 */
 	async function keep(): Promise<'ok' | 'fail'> {
 		if (!draft) return 'fail';
@@ -70,8 +73,16 @@
 		try {
 			const got = await fetch(`/characters/${character.id}/picture/draft?v=${draft.stamp}`, { cache: 'no-store' });
 			if (!got.ok) throw new Error('The candidate could not be read.');
+			const blob = await got.blob();
+			let galleryId: number | undefined;
+			try {
+				galleryId = await addToGallery(character.id, blob);
+			} catch (e) {
+				keepError = e instanceof Error ? e.message : 'Could not add the picture to the gallery.';
+			}
 			const body = new FormData();
-			body.append('picture', await shrinkImage(await got.blob()), 'picture.webp');
+			body.append('picture', await shrinkImage(blob), 'picture.webp');
+			if (galleryId !== undefined) body.append('gallery_id', String(galleryId));
 			const res = await fetch(`/characters/${character.id}/picture`, { method: 'POST', body });
 			if (!res.ok) {
 				const text = res.headers.get('content-type')?.includes('application/json') ? ((await res.json()).message ?? '') : await res.text();
@@ -133,7 +144,7 @@
 			<ActionButton model variant="outline" label="Generate picture" busyLabel="Opening…" disabled={blocked !== null} onclick={() => openWindow(pictures.prompt)} />
 		</div>
 	{/if}
-
+	{#if keepError && draft?.status !== 'ready'}<p class="picture-error" role="alert" data-keep-error>{keepError}</p>{/if}
 	{#if !pictures.configured}
 		<p class="muted text-sm" data-picture-hint="settings">Set one up in <a href="/settings/pictures">Settings → Pictures</a></p>
 	{:else if !draft && !pictures.hasLooks}

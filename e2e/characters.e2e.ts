@@ -186,9 +186,9 @@ test.describe('characters', () => {
   test('a picture: a text file is refused, an image shows and survives a reload; Remove returns the initial', async ({ page }) => {
     await openLibrary(page);
     await page.locator('.character-open', { hasText: 'Nova Vale' }).click();
-    await page.getByLabel('Picture').setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+    await page.locator('[data-block="picture"] input[type="file"]').setInputFiles({ name: 'fake.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
     await expect(page.locator('.picture-error')).toContainText('Could not read that picture.');
-    await page.getByLabel('Picture').setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(png()) });
+    await page.locator('[data-block="picture"] input[type="file"]').setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(png()) });
     await expect(page.locator('.portrait img')).toBeVisible();
     await page.reload();
     await expect(page.locator('.portrait img')).toBeVisible();
@@ -211,6 +211,9 @@ test.describe('characters', () => {
     expect(bytes.length).toBeGreaterThan(0);
     expect(bytes.includes(Buffer.from('chara'))).toBe(false);
     expect(bytes.includes(Buffer.from('ccv3'))).toBe(false);
+    // a card's portrait is not a gallery picture
+    await expect(page.locator('[data-block="gallery"] [data-gallery-item]')).toHaveCount(0);
+    await expect(page.locator('[data-block="gallery"]')).toContainText('No pictures yet.');
   });
 
   test('a starter character is added with its portrait and then reads as already there', async ({ page }) => {
@@ -229,6 +232,8 @@ test.describe('characters', () => {
     await expect(page.getByLabel('Personality')).toHaveValue(/fox spirit, long grown/);
     await expect(page.getByLabel('Looks')).toHaveValue(/long russet-orange hair/);
     await expect(page.locator('.tag-chip', { hasText: 'trickster' })).toBeVisible();
+    // a starter's portrait is not a gallery picture
+    await expect(page.locator('[data-block="gallery"] [data-gallery-item]')).toHaveCount(0);
   });
 
   test('Delete names the stories in its confirm, removes the card and keeps the story readable', async ({ page, request }) => {
@@ -409,7 +414,7 @@ test.describe('characters', () => {
   test('Change picture can be reached from the keyboard', async ({ page }) => {
     await openLibrary(page);
     await page.locator('.character-open', { hasText: 'Nova Vale' }).click();
-    const input = page.getByLabel('Picture');
+    const input = page.locator('[data-block="picture"] input[type="file"]');
     await input.focus();
     await expect(input).toBeFocused();
     expect(await input.evaluate((el) => getComputedStyle(el).display)).not.toBe('none');

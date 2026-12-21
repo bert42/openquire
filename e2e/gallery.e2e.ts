@@ -208,4 +208,41 @@ test.describe('character gallery', () => {
     await expect(items(page)).toHaveCount(before + 1, { timeout: 110_000 });
     await expect(gallery(page).locator('[role="alert"]')).toHaveCount(0);
   });
+
+  test('Change picture on a character with an empty gallery leaves one marked gallery picture', async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, '/characters/new?blank=1');
+    await page.getByLabel('New character name').fill('Fresh Face');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
+    await page.locator('#added-callout').getByRole('button', { name: 'Dismiss' }).click();
+    await expect(items(page)).toHaveCount(0);
+
+    await page.locator('[data-block="picture"] input[type="file"]').setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(220, 220, 5)) });
+    await expect(page.locator('[data-block="picture"] .portrait img')).toBeVisible();
+    await expect(items(page)).toHaveCount(1, { timeout: 30_000 });
+    await expect(items(page).nth(0)).toHaveAttribute('data-portrait', 'true');
+    await expect(items(page).locator('.gallery-badge')).toHaveText('Portrait');
+    await expect(gallery(page).getByRole('heading', { name: 'Gallery · 1 picture' })).toBeVisible();
+  });
+
+  test('a gallery add refused on Change picture still saves the portrait and shows the refusal beside it', async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, '/characters/new?blank=1');
+    await page.getByLabel('New character name').fill('Refused Gallery');
+    await page.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(page).toHaveURL(/\/characters\/\d+\?added=1$/);
+    const id = Number(new URL(page.url()).pathname.split('/').pop());
+    await page.locator('#added-callout').getByRole('button', { name: 'Dismiss' }).click();
+
+    const sentence = 'You have reached the limit of 0 pictures for this character. Delete one to make room.';
+    await page.route(`**/characters/${id}/gallery`, (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ message: sentence }) }) : route.continue(),
+    );
+    await page.locator('[data-block="picture"] input[type="file"]').setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(220, 220, 5)) });
+    await expect(page.locator('[data-block="picture"] .portrait img')).toBeVisible();
+    await expect(page.locator('[data-gallery-warning]')).toHaveText(sentence);
+    await expect(items(page)).toHaveCount(0);
+    await page.unroute(`**/characters/${id}/gallery`);
+  });
 });

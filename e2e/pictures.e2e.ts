@@ -140,6 +140,8 @@ test.describe('character pictures', () => {
     await expect(page.locator('[data-block="picture"] .portrait img')).toBeVisible();
     await expect(maker(page).locator('[data-candidate]')).toHaveCount(0);
     await expect(maker(page)).toHaveAttribute('data-picture-status', 'closed');
+    await expect(page.locator('[data-block="gallery"] [data-gallery-item]')).toHaveCount(1);
+    await expect(page.locator('[data-block="gallery"] [data-gallery-item]')).toHaveAttribute('data-portrait', 'true');
     const picture = await page.request.get(`/characters/${maraId}/picture`);
     expect(picture.status()).toBe(200);
     expect(picture.headers()['content-type']).toContain('image/webp');
