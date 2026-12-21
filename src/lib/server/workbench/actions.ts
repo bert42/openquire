@@ -13,6 +13,7 @@ import { acceptDraft, currentText, drafts, type DraftRow } from './drafts';
 import { latestGenerationFor, type GenerationRow, type GenerationStatus } from './generations';
 import { startRun } from './runs';
 import { contextFor, meterFor, threads, type ThreadRow } from './threads';
+import { chapterShares } from './window';
 import { storyTitleLine } from './context';
 
 type Env = Record<string, string | undefined>;
@@ -55,7 +56,16 @@ export type WorkbenchState = {
   meter: { estimate: number; limit: number | null; level: 'ok' | 'warn' | 'over' | 'none' };
   templateLacksGuide: boolean;
   /** What a Generate request carries now: the title, the premise, storyline chapters, notes, cast and point of view. */
-  sent: { title: boolean; premise: boolean; chapters: number; notes: boolean; cast: boolean; povName: string | null };
+  sent: {
+    title: boolean;
+    premise: boolean;
+    chapters: number;
+    notes: boolean;
+    cast: boolean;
+    povName: string | null;
+    /** Set when older chapters go as summaries: how many chapters are older than the window, and how many of those have no summary (and go in full). */
+    summaries: { older: number; missing: number } | null;
+  };
   /** The plan as the Workspace shows it: the first planned chapter (null with none), and the card this thread used in its guide. */
   plan: { next: { id: number; number: number; title: string } | null; using: number | null };
 };
@@ -586,6 +596,8 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
   const input = castInputFor(db, story.id, pov.effectiveId);
   const b = meterFor(db, story.id);
   const nextPlanned = outline.planned(db, story.id)[0] ?? null;
+  const shares = chapterShares(list, { on: story.summarize_older === 1, full: story.full_chapters });
+  const olderShares = shares.filter((share) => share !== 'full');
   return {
     story: { ...story, notesPending: pendingSuggestions(db, story.id).length },
     chapterNumber: chapterNumber(db, story.id),
@@ -595,7 +607,7 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
     chapters: list.map((c) => ({ id: c.id, position: c.position, title: c.title, latest: c.id === latest, rework: reworking.has(c.id) })),
     meter: { estimate: b.estimate, limit: b.limit, level: meterLevel(b.estimate, b.limit) },
     templateLacksGuide: lacksGuide(story.generate_template),
-    sent: { title: storyTitleLine(story.title) !== '', premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName },
+    sent: { title: storyTitleLine(story.title) !== '', premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName, summaries: olderShares.length > 0 ? { older: olderShares.length, missing: olderShares.filter((share) => share === 'full-missing').length } : null },
     plan: { next: nextPlanned ? { id: nextPlanned.id, number: list.length + 1, title: nextPlanned.title } : null, using: thread.plan_chapter_id },
   };
 }

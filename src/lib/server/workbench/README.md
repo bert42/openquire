@@ -10,6 +10,8 @@ built from.
   400 for a character not in the cast). It also loads `workbenchState`, which carries the active thread's resolved
   point of view (`thread.pov`) and what a Generate request sends (`sent`: the title when it is sent, the premise when set, chapters, notes, cast
   and the point-of-view name).
+  `sent.summaries` is set when the story sends older chapters as summaries and at least one has a summary: how many
+  chapters are older than the window and how many of those have none (and go in full).
 - `context.ts` is pure: `buildMessages` assembles the exact chat messages, `estimateTokens` and `budget` the meter. The
   story's title goes in as one line `Story title: <title>` right after the writer prompt (`storyTitleLine`: not when
   blank or `Untitled`), in every request kind. The
@@ -56,3 +58,6 @@ built from.
   links a sheet run to `/characters/new?draft=<id>` (a new character) or `/characters/<characterId>` (an expansion), a
   plan run to `/stories/<id>/plan`, a cast run to `/stories/<id>/cast`, a story picture's scene or picture to `/stories/<id>/settings`, and the other kinds
   as before.
+- A chapter summary run (kind `summary`, target `summary_runs`, started by `summaries/`) is story-scoped but outside that
+  rule: `liveStoryGenerationId` does not count it and `startGeneration` does not refuse it for a live notes run, cast
+  run or plan ask, nor the other way round. Its page is the chapter's (`liveRuns`).

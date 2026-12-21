@@ -197,7 +197,7 @@ test.describe('parity with the legacy app', () => {
 
   test('editing the middle of a 20 000-character chapter keeps the caret and both scroll positions', async ({ page }) => {
     await open(page, `/chapters/${ids.longChapterId}?edit=1`);
-    const box = page.locator('.chapter-page textarea');
+    const box = page.locator('#chapter-body');
     await expect(box).toBeVisible();
     const before = await box.evaluate((el: HTMLTextAreaElement) => {
       el.focus();
@@ -213,7 +213,7 @@ test.describe('parity with the legacy app', () => {
     expect(Math.abs(after.inner - before.inner)).toBeLessThanOrEqual(2);
     expect(after.page).toBe(before.page);
     // the typing is saved like any edit
-    await expect(page.locator('.chapter-page [data-autosave]')).toHaveAttribute('data-state', /saved|idle/, { timeout: 5000 });
+    await expect(page.locator('.chapter-page [data-autosave]:has(#chapter-body)')).toHaveAttribute('data-state', /saved|idle/, { timeout: 5000 });
   });
 
   test('the draft, its edit box and the brainstorm answer keep the reading measure; an emptied draft says so', async ({ page }) => {

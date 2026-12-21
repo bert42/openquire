@@ -159,4 +159,49 @@ test.describe('chapter summaries', () => {
     await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Short again.');
     await expect(box(page).getByRole('button', { name: 'Write again' })).toBeEnabled();
   });
+
+  test('the Workspace says what goes out; a draft is sent with summaries; Accept starts the new chapter\'s summary and does not hold up the plan', async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, `/stories/${ids.summaryStoryId}`);
+    const words = page.locator('#context-strip [data-sent-summaries]');
+    await expect(words).toHaveText('chapters 1–2 as summaries, 3–7 in full');
+    await expect(words).toHaveAttribute('href', `/stories/${ids.summaryStoryId}/writer#older-chapters`);
+
+    await page.locator('#guide').fill('The eighth tide comes in.');
+    await page.locator('#generate-btn').click();
+    const draft = page.locator('#draft-card');
+    await expect(page.locator('#draft-card[data-draft] .draft-prose p')).toHaveText('Generated body.', { timeout: 20_000 });
+    await draft.getByRole('link', { name: 'what was sent' }).click();
+    const sent = draft.locator('.sent-view');
+    const system = sent.locator('[data-role="system"] pre.sent-pre').first();
+    await expect(system).toContainText('## Earlier chapters, summarised\nChapters 1 to 2 are given here as summaries. The chapters after them follow in full.');
+    await expect(system).toContainText('Chapter 1: Tide 1\nSummary of chapter 1.');
+    await expect(system).toContainText('Chapter 2: Tide 2\nSummary of chapter 2.');
+    const assistant = sent.locator('[data-role="assistant"] pre.sent-pre');
+    await expect(assistant).toHaveCount(5);
+    await expect(assistant.nth(0)).toContainText('# Tide 3');
+    await expect(assistant.nth(4)).toContainText('# Tide 7');
+    await expect(sent).not.toContainText('Mara counted tide 1 from the gallery rail');
+
+    // the accepted text asks the mock for a slow summary, so the plan ask below starts while it is being written
+    await page.reload();
+    await draft.getByRole('button', { name: /^Edit$/ }).click();
+    await draft.locator('textarea').fill('# Tide 8\n\n[slowsum] Mara counted tide 8.');
+    await draft.getByRole('button', { name: /^Done$/ }).click();
+    await draft.getByRole('button', { name: /Accept as chapter/ }).click();
+    await page.locator('#confirm-dialog [data-confirm-ok]').click();
+    await expect(page.locator('#toaster li', { hasText: 'Chapter 8 accepted' })).toBeVisible();
+
+    await open(page, `/stories/${ids.summaryStoryId}/plan`);
+    await page.getByLabel('How many chapters', { exact: true }).selectOption('2');
+    await page.getByRole('button', { name: 'Where next?' }).click();
+    await expect(page.locator('[data-direction]').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('body')).not.toContainText('Wait for it or press Stop.');
+
+    await open(page, `/stories/${ids.summaryStoryId}/writer`);
+    await expect(standing(page)).toHaveText('3 older chapters, all summarised');
+    await expect(card(page)).not.toContainText('no summary yet', { timeout: 20_000 });
+    await open(page, `/stories/${ids.summaryStoryId}`);
+    await expect(page.locator('#context-strip [data-sent-summaries]')).toHaveText('chapters 1–3 as summaries, 4–8 in full');
+  });
 });
