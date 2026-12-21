@@ -5,7 +5,7 @@ import { checkPicture, checkRoom, checkRuns, noteRun } from '../policy/limits';
 import type { TrialTicket } from '../policy/trial';
 import { MAX_IMAGE_URL_BYTES, buildImageBody, generateImage, type ImageRequest } from '../pictures/images';
 
-/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), a story picture candidate (story_picture_drafts: its scene, then its picture), or a cast run (cast_runs). */
+/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), a story picture candidate (story_picture_drafts: its scene, then its picture), a cast run (cast_runs), or a chapter summary (summary_runs). */
 export type Target =
   | { kind: 'brainstorm'; messageId: number }
   | { kind: 'draft'; draftId: number }
@@ -17,7 +17,8 @@ export type Target =
   | { kind: 'plan'; runId: number }
   | { kind: 'scene'; draftId: number }
   | { kind: 'story_picture'; draftId: number }
-  | { kind: 'cast'; runId: number };
+  | { kind: 'cast'; runId: number }
+  | { kind: 'summary'; runId: number };
 /** The kinds a target can be started for. */
 export type TargetKind = Target['kind'];
 /** The kinds of run that send an image request instead of a chat request: a portrait and a story picture. */
@@ -184,6 +185,7 @@ const TABLES: Record<ChatKind, { table: string; text: string }> = {
   plan: { table: 'plan_runs', text: 'reply' },
   scene: { table: 'story_picture_drafts', text: 'reply' },
   cast: { table: 'cast_runs', text: 'reply' },
+  summary: { table: 'summary_runs', text: 'reply' },
 };
 
 /**
@@ -219,13 +221,14 @@ export function liveGenerationId(db: Database, threadId: number): number | null 
 
 /**
  * The id of the story's story-scoped generation that is pending or streaming (a notes run, a cast run or a plan ask), or
- * null when it has none. A story picture's runs do not count: they never make a notes run, a cast run or a plan ask wait.
+ * null when it has none. A story picture's runs and a chapter summary do not count: they never make a notes run, a cast
+ * run or a plan ask wait.
  * @param db open database
  * @param storyId story id
  */
 export function liveStoryGenerationId(db: Database, storyId: number): number | null {
   const row = db
-    .query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') AND kind NOT IN ('scene','story_picture') ORDER BY id DESC LIMIT 1")
+    .query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') AND kind NOT IN ('scene','story_picture','summary') ORDER BY id DESC LIMIT 1")
     .get(storyId) as { id: number } | null;
   return row?.id ?? null;
 }
@@ -273,7 +276,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
   const rows = db
     .query(
       `SELECT g.id, g.kind, g.target_id, s.id AS story_id, COALESCE(c.draft_id, r.draft_id) AS draft_id, d.character_id AS draft_character_id,
-              p.character_id AS picture_character_id
+              p.character_id AS picture_character_id, sr.chapter_id AS summary_chapter_id
        FROM generations g
        LEFT JOIN threads t ON t.id = g.thread_id
        LEFT JOIN stories s ON s.id = COALESCE(t.story_id, g.story_id)
@@ -281,6 +284,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
        LEFT JOIN rewrites r ON g.kind = 'rewrite' AND r.id = g.target_id
        LEFT JOIN character_drafts d ON g.kind = 'sheet' AND d.id = g.target_id
        LEFT JOIN picture_drafts p ON g.kind = 'picture' AND p.id = g.target_id
+       LEFT JOIN summary_runs sr ON g.kind = 'summary' AND sr.id = g.target_id
        WHERE g.status IN ('pending','streaming') AND (s.owner_id = ? OR g.owner_id = ?)
          AND (g.kind <> 'sheet' OR d.id IS NOT NULL) -- a draft that went with its deleted character has no page to show
          AND (g.kind <> 'picture' OR p.id IS NOT NULL) -- likewise a picture draft
@@ -294,6 +298,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
     draft_id: number | null;
     draft_character_id: number | null;
     picture_character_id: number | null;
+    summary_chapter_id: number | null;
   }[];
   return rows.map((g) => {
     if (g.kind === 'sheet') {
@@ -307,6 +312,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
     if (g.kind === 'notes') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/notes` };
     if (g.kind === 'plan') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/plan` };
     if (g.kind === 'cast') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/cast` };
+    if (g.kind === 'summary') return { id: g.id, kind: g.kind, href: g.summary_chapter_id !== null ? `/chapters/${g.summary_chapter_id}` : `/stories/${g.story_id}/writer` };
     if (g.kind === 'scene' || g.kind === 'story_picture') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/settings` };
     return { id: g.id, kind: g.kind, href: g.draft_id !== null ? `/review/${g.draft_id}` : `/stories/${g.story_id}` };
   });
@@ -348,6 +354,7 @@ function targetIdOf(t: Target): number {
       return t.rewriteId;
     case 'notes':
     case 'cast':
+    case 'summary':
       return t.runId;
   }
 }
@@ -384,7 +391,7 @@ export function startGeneration(
     if (kind === 'sheet' && liveGenerationFor(db, 'sheet', targetId) !== null) throw new DraftBusyError(targetId);
     if (threadId !== null) {
       if (isThreadBusy(db, threadId)) throw busyError(db, threadId) ?? new BusyError(threadId);
-    } else if (storyId !== null && kind !== 'scene') {
+    } else if (storyId !== null && kind !== 'scene' && kind !== 'summary') {
       const live = liveStoryGenerationId(db, storyId);
       if (live !== null) throw new StoryBusyError(storyId, getGeneration(db, live)!.kind);
     }

@@ -18,17 +18,28 @@ function chapterId(id: string): number {
 }
 
 /**
- * The chapter text rendered for the read view, and whether the page is in edit mode (?edit=1; never while a rework is
- * open, so the two texts cannot drift apart).
+ * The chapter text rendered for the read view, whether the page is in edit mode (?edit=1; never while a rework is
+ * open, so the two texts cannot drift apart), and the chapter's summary with its newest run.
  */
 export const load: PageServerLoad = async ({ parent, url, locals }) => {
   const { chapter, rework, story } = await parent();
   const from = Number(url.searchParams.get('offer'));
   const offer = Number.isInteger(from) && from > 0 ? await runtime().data.notes.offer(locals.ownerId, story.id, from) : null;
-  return { html: renderMarkdown(chapter.body), editing: url.searchParams.get('edit') === '1' && rework === null, offer };
+  const summary = await runtime().data.summaries.forChapter(locals.ownerId, chapter.id);
+  return { html: renderMarkdown(chapter.body), editing: url.searchParams.get('edit') === '1' && rework === null, offer, summary };
 };
 
 export const actions: Actions = {
+  /** Write summary / Write again: asks the editor for this chapter's summary; the page follows the run. */
+  writeSummary: async ({ params, locals }) => {
+    try {
+      await runtime().data.summaries.write(locals.ownerId, chapterId(params.id));
+    } catch (e) {
+      return refuse(e, 'summary');
+    }
+    return { ok: true as const, scope: 'summary' as const };
+  },
+
   /** Rework: opens a working copy of the chapter (or the open one) and goes to its review screen. */
   rework: async ({ params, locals }) => {
     let draftId: number;

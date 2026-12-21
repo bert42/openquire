@@ -16,7 +16,8 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
   stories.create(db, 2, { title: 'Not mine' });
   const [first] = ids;
   db.query('UPDATE stories SET premise = ?, notes = ? WHERE id = ?').run('A premise.', 'Some notes.', first!);
-  chapters.add(db, first!, 'The first chapter.', 'imported');
+  const opening = chapters.add(db, first!, 'The first chapter.', 'imported').id;
+  db.query("UPDATE chapters SET summary = 'It began.' WHERE id = ?").run(opening);
   const trashed = chapters.add(db, first!, 'Gone to the trash.', 'imported').id;
   chapters.add(db, first!, 'The third chapter.', 'imported');
   chapters.remove(db, trashed);
@@ -46,11 +47,12 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
     title: 'The Same',
     premise: 'A premise.',
     notes: 'Some notes.',
-    chapters: live.map((c) => ({ title: c.title, body: c.body })),
+    chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary })),
     plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
     picture: null,
   });
   expect(story.chapters.map((c: { body: string }) => c.body)).toEqual(['The first chapter.', 'The third chapter.']);
+  expect(story.chapters.map((c: { summary: string }) => c.summary)).toEqual(['It began.', '']);
   expect(dec.decode(files[0]!.data)).toContain('The third chapter.');
   expect(dec.decode(files[0]!.data)).not.toContain('Gone to the trash.');
 });

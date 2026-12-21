@@ -4,6 +4,7 @@
 	import MeterBar from '#lib/components/MeterBar.svelte';
 	import type { CastMember, WorkbenchState } from '#lib/server/data';
 	import { headingLabel, noteHeadings } from '#lib/text/headings';
+	import { workspaceLine } from '#lib/text/summaries';
 	import NotesPanel from './NotesPanel.svelte';
 
 	type Props = {
@@ -43,11 +44,24 @@
 	const shown = $derived(headings.length > 8 ? headings.slice(0, 7) : headings);
 	const more = $derived(headings.length > 8 ? headings.length - 7 : 0);
 
-	const chaptersText = $derived(sent.chapters === 0 ? 'no chapters yet' : sent.chapters === 1 ? 'chapter 1' : `chapters 1–${sent.chapters}`);
+	/** The chapters as they go out: all in full, or the older ones as summaries (then the words link to the Older chapters card). */
+	const summaryText = $derived.by(() => {
+		if (!sent.summaries) return null;
+		const { older, missing } = sent.summaries;
+		const line = workspaceLine({ on: true, full: sent.chapters - older, total: sent.chapters, older, summarised: older - missing, missing });
+		return line === null ? null : line.charAt(0).toLowerCase() + line.slice(1);
+	});
+	const chaptersText = $derived(summaryText ?? (sent.chapters === 0 ? 'no chapters yet' : sent.chapters === 1 ? 'chapter 1' : `chapters 1–${sent.chapters}`));
 	const parts = $derived(
-		[sent.title ? 'title' : null, sent.premise ? 'premise' : null, chaptersText, sent.notes ? 'notes' : null, sent.cast ? 'cast' : null, 'the guide', sent.povName ? `from ${sent.povName}'s point of view` : null].filter(
-			(p): p is string => p !== null,
-		),
+		[
+			sent.title ? { text: 'title' } : null,
+			sent.premise ? { text: 'premise' } : null,
+			summaryText ? { text: chaptersText, href: `/stories/${storyId}/writer#older-chapters` } : { text: chaptersText },
+			sent.notes ? { text: 'notes' } : null,
+			sent.cast ? { text: 'cast' } : null,
+			{ text: 'the guide' },
+			sent.povName ? { text: `from ${sent.povName}'s point of view` } : null,
+		].filter((p): p is { text: string; href?: string } => p !== null),
 	);
 
 	/** Saves the notes field if it is open; resolves true otherwise. */
@@ -144,7 +158,9 @@
 	</div>
 	<div class="row" data-row="sent">
 		<span class="row-label">Sent</span>
-		<span class="sent-words">{parts.join(' · ')}</span>
+		<span class="sent-words"
+			>{#each parts as part, i (part.text)}{i > 0 ? ' · ' : ''}{#if part.href}<a class="sent-summaries" data-sent-summaries href={part.href}>{part.text}</a>{:else}{part.text}{/if}{/each}</span
+		>
 		<div id="meter" class="meter-slot"><MeterBar {...meter} /></div>
 	</div>
 </section>
@@ -266,6 +282,11 @@
 		flex: 1 1 18rem;
 		min-width: 0;
 		font-size: 0.82rem;
+	}
+	.sent-summaries {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--border);
 	}
 	.meter-slot {
 		margin-left: auto;

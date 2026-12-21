@@ -18,7 +18,8 @@
 		plan: 'thinking about directions…',
 		scene: 'picturing the story…',
 		story_picture: 'making a picture…',
-		cast: 'reading for the cast…'
+		cast: 'reading for the cast…',
+		summary: 'summarising a chapter…'
 	};
 </script>
 

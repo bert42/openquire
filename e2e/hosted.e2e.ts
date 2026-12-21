@@ -568,6 +568,15 @@ test.describe('hosted mode: two accounts in a browser', () => {
     for (const file of files) expect(file.bytes.includes(TRIAL_KEY), file.path).toBe(false);
   });
 
+  test('on the trial, chapter summaries cannot be written: the Older chapters card says so and offers no button', async () => {
+    await open(pc, '/stories/1/writer');
+    const card = pc.locator('[data-block="older-chapters"]');
+    await expect(card.getByRole('switch', { name: 'Send older chapters as summaries' })).toBeVisible();
+    await expect(card.locator('[data-summary-unavailable="trial"]')).toHaveText('Not available on the free trial. Add your own API key to use summaries.');
+    await expect(card.locator('[data-summary-unavailable="trial"]').getByRole('link', { name: 'Add your own API key' })).toHaveAttribute('href', '/settings/connections');
+    await expect(card.getByRole('button', { name: 'Summarise the rest' })).toHaveCount(0);
+  });
+
   test('the first account, with a connection of its own, still generates on it', async () => {
     await open(pa, '/stories/2');
     await pa.locator('#guide').fill('Write another chapter.');

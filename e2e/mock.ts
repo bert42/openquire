@@ -2,6 +2,7 @@ import { startMockOpenAI, type MockReply } from '../test/helpers/mock-openai';
 import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
 import { CAST_INSTRUCTION } from '../src/lib/server/castsuggest/prompts';
+import { SUMMARY_INSTRUCTION } from '../src/lib/server/summaries/prompts';
 import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
 import { CAST_PEOPLE, CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
@@ -121,9 +122,18 @@ function editorReply(model: unknown): MockReply | null {
  * user message holds the <<<REWRITE marker) with REWRITE_REPLY, paused when it also holds SLOW; otherwise by keyword in
  * the last user message: SLOW (12 s pause), LONGPAUSE (20 s pause, longer than the stream's 15 s keep-alive), FAIL, HTML, THINK,
  * else a short chapter.
+ * A chapter summary request is answered first of all (see below), whatever its chapter holds.
  * @param body parsed chat request body
  */
 export function replyFor(body: any): MockReply {
+  // a chapter summary (its system message ends with the summary instruction): "Summary of chapter <n>.", after 2.5 s when
+  // the chapter holds [slowsum], a failure when it holds [failsum]
+  if (String(body?.messages?.[0]?.content ?? '').includes(SUMMARY_INSTRUCTION)) {
+    const asked = lastUserText(body);
+    if (asked.includes('[failsum]')) return { status: 500, json: { error: { message: 'mock exploded' } } };
+    const n = /# Chapter (\d+)/.exec(asked)?.[1] ?? '?';
+    return streamed(`Summary of chapter ${n}.`, asked.includes('[slowsum]') ? 2500 : 0);
+  }
   // FAIL also keys on the model id: the connection test sends a fixed prompt, so a model named FAIL is how it is failed.
   const text = `${lastUserText(body)} ${typeof body?.model === 'string' ? body.model : ''}`;
   if (text.includes('FAIL')) return { status: 500, json: { error: { message: 'mock exploded' } } };

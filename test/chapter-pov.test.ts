@@ -225,19 +225,27 @@ test('every writer request carries the story title; an untitled story sends none
 test('the workbench state carries the thread point of view and what a request sends', () => {
   const { db } = configuredDb();
   const empty = stories.create(db, OWNER, { title: 'Empty story' });
-  expect(workbenchState(db, OWNER, empty)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: false, povName: null });
+  expect(workbenchState(db, OWNER, empty)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: false, povName: null, summaries: null });
 
   const s = makeStory(db);
   stories.update(db, OWNER, s.storyId, { notes: '  \n ' });
-  expect(workbenchState(db, OWNER, s.storyId)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: true, povName: null });
+  expect(workbenchState(db, OWNER, s.storyId)!.sent).toEqual({ title: true, premise: false, chapters: 0, notes: false, cast: true, povName: null, summaries: null });
   stories.update(db, OWNER, s.storyId, { notes: 'Notes.' });
   chapters.add(db, s.storyId, 'Chapter one.', 'imported');
   cast.setPov(db, s.storyId, s.mara);
   const following = workbenchState(db, OWNER, s.storyId)!;
-  expect(following.sent).toEqual({ title: true, premise: false, chapters: 1, notes: true, cast: true, povName: 'Mara' });
+  expect(following.sent).toEqual({ title: true, premise: false, chapters: 1, notes: true, cast: true, povName: 'Mara', summaries: null });
   expect(following.thread.pov).toEqual({ mode: 'story', characterId: null, effectiveId: s.mara });
   setPov(db, OWNER, s.thread.id, 'narrator');
   expect(workbenchState(db, OWNER, s.storyId)!.sent.povName).toBeNull();
+
+  // older chapters as summaries: counted once the story says so and at least one older chapter has a summary
+  const two = chapters.add(db, s.storyId, 'Chapter two.', 'imported');
+  chapters.add(db, s.storyId, 'Chapter three.', 'imported');
+  db.query('UPDATE stories SET summarize_older = 1, full_chapters = 1 WHERE id = ?').run(s.storyId);
+  expect(workbenchState(db, OWNER, s.storyId)!.sent.summaries).toBeNull();
+  db.query("UPDATE chapters SET summary = 'Two, in short.' WHERE id = ?").run(two.id);
+  expect(workbenchState(db, OWNER, s.storyId)!.sent.summaries).toEqual({ older: 2, missing: 1 });
   setPov(db, OWNER, s.thread.id, s.ben);
   expect(workbenchState(db, OWNER, s.storyId)!.sent.povName).toBe('Ben');
   db.close();

@@ -504,6 +504,36 @@ CREATE INDEX character_gallery_character ON character_gallery(character_id);
 INSERT INTO character_gallery (character_id, mime, bytes, is_portrait)
   SELECT character_id, mime, bytes, 1 FROM character_pictures ORDER BY character_id;
 `,
+  // 25: chapter summaries: a chapter's summary and the fingerprint of the text it was written from, the story's switch
+  // and how many chapters stay in full, the `summary` generation kind (generations rebuilt as in 21, ids still never
+  // reused) and a run per summary the editor writes
+  `
+ALTER TABLE chapters ADD COLUMN summary TEXT NOT NULL DEFAULT '';
+ALTER TABLE chapters ADD COLUMN summary_of TEXT NOT NULL DEFAULT '';
+ALTER TABLE stories ADD COLUMN summarize_older INTEGER NOT NULL DEFAULT 0 CHECK (summarize_older IN (0,1));
+ALTER TABLE stories ADD COLUMN full_chapters INTEGER NOT NULL DEFAULT 5;
+CREATE TABLE generations_v25 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('brainstorm','draft','check','rewrite','notes','sheet','picture','plan','scene','story_picture','cast','summary')),
+  thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+  story_id INTEGER REFERENCES stories(id) ON DELETE CASCADE,
+  owner_id INTEGER,
+  target_id INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','streaming','done','error','aborted')),
+  request_json TEXT NOT NULL,
+  error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT,
+  CHECK ((thread_id IS NOT NULL) + (story_id IS NOT NULL) + (owner_id IS NOT NULL) = 1));
+INSERT INTO generations_v25 (id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at)
+  SELECT id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at FROM generations;
+DROP TABLE generations;
+ALTER TABLE generations_v25 RENAME TO generations;
+CREATE TABLE summary_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, chapter_id INTEGER NOT NULL REFERENCES chapters(id) ON DELETE CASCADE,
+  body_of TEXT NOT NULL,                                                  -- the fingerprint of the chapter text that was sent
+  chain INTEGER NOT NULL DEFAULT 0 CHECK (chain IN (0,1)),                -- 1: started by a catch-up, so its end starts the next chapter
+  reply TEXT NOT NULL DEFAULT '', reasoning TEXT NOT NULL DEFAULT '', model TEXT, usage_json TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX summary_runs_chapter ON summary_runs(chapter_id);
+`,
 ];
 
 /**

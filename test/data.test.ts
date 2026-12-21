@@ -69,6 +69,6 @@ test('every method of every namespace returns a Promise', async () => {
       n++;
     }
   }
-  // + 1 pictures.defaultSceneStyle, + 5 the storyPictures group, + 1 stories.card, + 1 stories.remove, + 10 the castSuggestions group, + 4 the gallery methods
-  expect(n).toBe(9 + 6 + 14 + 9 + 5 + 4 + 4 + 10 + 2 + 16 + 21 + 1 + 2 + 8 + 8 + 11 + 2 + 1 + 1 + 1 + 5 + 1 + 5 + 1 + 1 + 10 + 4);
+  // + 1 pictures.defaultSceneStyle, + 5 the storyPictures group, + 1 stories.card, + 1 stories.remove, + 10 the castSuggestions group, + 4 the gallery methods, + 7 the summaries group
+  expect(n).toBe(9 + 6 + 14 + 9 + 5 + 4 + 4 + 10 + 2 + 16 + 21 + 1 + 2 + 8 + 8 + 11 + 2 + 1 + 1 + 1 + 5 + 1 + 5 + 1 + 1 + 10 + 4 + 7);
 });
