@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TEST_MASTER_KEY } from '../test/helpers/master-key';
+import { stripedPng } from './fixtures';
 
 const PORT = 4437;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -128,6 +129,7 @@ test.describe('hosted mode: two accounts in a browser', () => {
         OPENQUIRE_MASTER_KEY: TEST_MASTER_KEY,
         // small enough to reach in a test
         OPENQUIRE_LIMIT_STORIES: '2',
+        OPENQUIRE_LIMIT_GALLERY: '2',
         // the mock provider is on 127.0.0.1, which the outbound rule refuses otherwise
         OPENQUIRE_TEST_ALLOW_OUTBOUND: '127.0.0.1:4398',
         // the free trial runs on the mock provider (the operator's own address needs no allowance)
@@ -456,6 +458,27 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(pa.getByRole('alert').filter({ hasText: 'limit' })).toHaveText('You have reached the limit of 2 stories. Delete one to make room.');
     await expect(pa).toHaveURL(`${BASE}/stories/new`);
     await expect(pa.getByLabel('Title', { exact: true })).toHaveValue('Third story');
+  });
+
+  test('a third gallery picture is refused with the limit sentence and two remain', async () => {
+    await open(pa, '/characters/new?blank=1');
+    await pa.getByLabel('New character name').fill('Gallery Hosted');
+    await pa.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(pa).toHaveURL(/\/characters\/\d+\?added=1$/);
+    await pa.locator('#added-callout').getByRole('button', { name: 'Dismiss' }).click();
+    const gallery = pa.locator('[data-block="gallery"]');
+    await expect(gallery.locator('[data-gallery-item]')).toHaveCount(0);
+    await gallery.locator('input[type="file"]').setInputFiles([
+      { name: 'one.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(100, 100, 4)) },
+      { name: 'two.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(100, 100, 6)) },
+      { name: 'three.png', mimeType: 'image/png', buffer: Buffer.from(stripedPng(100, 100, 8)) },
+    ]);
+    await expect(gallery.locator('[role="alert"]')).toContainText('three.png: You have reached the limit of 2 pictures for this character. Delete one to make room.');
+    await expect(gallery.locator('[data-gallery-item]')).toHaveCount(2);
+    await expect(gallery.getByRole('heading', { name: 'Gallery · 2 pictures' })).toBeVisible();
+    await pa.reload();
+    await pa.waitForLoadState('networkidle');
+    await expect(pa.locator('[data-block="gallery"] [data-gallery-item]')).toHaveCount(2);
   });
 
   test('a new account on the trial sees "Try it on our key", the character as next step, and the notice with all three left', async () => {

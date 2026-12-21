@@ -47,10 +47,14 @@ one.
   target, and the exact image request as `request_json`. Its bytes are written to the draft only on success, and only
   when the draft still exists: a draft that went with its deleted character leaves the bytes dropped, with no crash and
   no activity entry.
-- Keep is done by the browser (`PictureMaker.svelte`): it fetches the candidate, shrinks it with `shrinkImage` exactly
-  as an upload is shrunk (`shrinkImage`, 768 px by default, WebP), posts it to the ordinary picture route (so the 5 MB and PNG/JPEG/WebP rules
-  hold and cards stay light), then discards the candidate. A failure at any point leaves the candidate and the saved
-  picture as they were. There is no server-side keep. `discard` aborts a live run and deletes the draft and its runs;
+- Keep is done by the browser (`PictureMaker.svelte`): it fetches the candidate, first adds it to the character's
+  gallery (`addToGallery`: a 1536 px view picture and a 320 px thumb, WebP), then shrinks it with `shrinkImage` exactly
+  as an upload is shrunk (`shrinkImage`, 768 px by default, WebP) and posts it to the ordinary picture route with
+  `gallery_id` so the saved portrait is marked in the gallery (so the 5 MB, PNG/JPEG/WebP and gallery-limit rules hold
+  and cards stay light), then discards the candidate. When the gallery refuses the picture (its limit, a full account)
+  the portrait is still saved without `gallery_id` and the refusal sentence is shown beside it; when the portrait post
+  fails after a gallery add, the gallery picture stays and the error shows as before. A portrait failure leaves the
+  candidate and the saved picture as they were. There is no server-side keep. `discard` aborts a live run and deletes the draft and its runs;
   `stop` aborts the run only, leaving the prompt for another try. Status, stop and discard go through `workbench/runs.ts`
   (`runState`, `stopRun`, `discardRuns`); the start stays `startPictureGeneration`, since a picture sends an image
   request and has no reply to read. Every call is owner-checked and answers 404 for
