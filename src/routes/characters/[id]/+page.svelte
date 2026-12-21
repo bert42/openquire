@@ -8,6 +8,7 @@
 	import ExpansionPanel from '#lib/components/characters/ExpansionPanel.svelte';
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
+	import Gallery from '#lib/components/characters/Gallery.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { refusalIn, type CharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
@@ -55,6 +56,7 @@
 					</div>
 				</Card.Content>
 			</Card.Root>
+			<Gallery character={data.character} items={data.gallery} />
 			<ExpansionPanel expansion={data.expansion} configured={data.configured} error={expandError} bind:note live={expansion.live} lost={expansion.error} />
 			<Card.Root size="sm">
 				<Card.Content><CharacterSheet character={data.character} tags={data.character.tags} suggestions={data.suggestions} /></Card.Content>

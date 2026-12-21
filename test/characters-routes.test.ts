@@ -113,13 +113,19 @@ test('gallery routes: add answers an id, GETs serve the stored bytes with immuta
   expect(thumb.headers.get('content-type')).toBe('image/webp');
   expect(new Uint8Array(await thumb.arrayBuffer())).toEqual(WEBP);
 
+  // a picture stored without a thumb (as migration 24 copies a portrait) still answers the thumb route with the picture
+  const noThumb = await data.characters.addGalleryPicture(OWNER, id, PNG, null);
+  const fallback = (await galleryThumb({ params: { id: String(id), pid: String(noThumb) }, locals: { ownerId: OWNER } } as never)) as Response;
+  expect(fallback.headers.get('content-type')).toBe('image/png');
+  expect(new Uint8Array(await fallback.arrayBuffer())).toEqual(PNG);
+
   const del = (await galleryDelete({
     params: { id: String(id), pid: String(picId) },
     request: post(`http://localhost/characters/${id}/gallery/${picId}/delete`, new FormData()),
     locals: { ownerId: OWNER },
   } as never)) as Response;
   expect(await del.json()).toEqual({ ok: true });
-  expect(await data.characters.gallery(OWNER, id)).toEqual([]);
+  expect(await data.characters.gallery(OWNER, id)).toMatchObject([{ id: noThumb }]);
 });
 
 test('gallery add: a missing or empty picture is 400 "Choose a picture first."', async () => {
