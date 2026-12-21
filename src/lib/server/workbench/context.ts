@@ -1,5 +1,6 @@
 import { castBlock, charName, fillCastText, povBlock, type CastInput } from '../cast/block';
 import type { ChatMessage } from '../llm/client';
+import { chapterShares, type OlderChapters } from './window';
 
 /** Everything the workbench knows when it assembles a prompt for one generation. */
 export type ContextInput = {
@@ -17,8 +18,13 @@ export type ContextInput = {
   userName: string;
   /** Sent as a system message just before the question of a brainstorm request; blank means not sent. */
   brainstormInstruction: string;
-  /** Storyline chapters in order; each becomes an assistant message. */
-  chapters: { body: string }[];
+  /**
+   * Storyline chapters in order; each becomes an assistant message, unless the story sends older chapters as summaries
+   * (older) and this one goes as its summary. title and summary matter only then.
+   */
+  chapters: { body: string; title?: string; summary?: string }[];
+  /** The story's choice about older chapters (see window.ts); absent or off: every chapter in full, as it always was. */
+  older?: OlderChapters;
   /** A brainstorm sends only the current question: earlier questions and answers are never part of a request. */
   action:
     | { kind: 'brainstorm'; question: string; draft: string | null; chapterNumber: number }
@@ -51,6 +57,22 @@ const WARN_RATIO = 0.85;
  */
 export function fillNames(text: string, char: string, user: string): string {
   return text.replace(/\{\{(char|user)\}\}|<(bot|user)>/gi, (_m, a?: string, b?: string) => ((a ?? b)!.toLowerCase() === 'user' ? user : char));
+}
+
+/** Heads the summaries of older chapters in the system message. */
+export const SUMMARIES_HEADING = '## Earlier chapters, summarised';
+
+/** A chapter title that only repeats its number ("Chapter 3"): printed as no title. */
+const NUMBER_ONLY = /^chapter\s+\d+$/i;
+
+/**
+ * "Chapter n: title", or "Chapter n" when the title is blank or only repeats the number.
+ * @param n the chapter's number
+ * @param title its title, already filled
+ */
+function chapterLabel(n: number, title: string): string {
+  const t = title.trim();
+  return t === '' || NUMBER_ONLY.test(t) ? `Chapter ${n}` : `Chapter ${n}: ${t}`;
 }
 
 /** Titles that mean the story has none yet. */
@@ -100,11 +122,26 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
     });
     parts.push('## Planned ahead\n' + blocks.join('\n\n'));
   }
+  const shares = chapterShares(input.chapters, input.older);
+  // the older chapters are the leading ones; chapterShares gives none unless at least one of them has a summary
+  const olderCount = shares.filter((share) => share !== 'full').length;
+  // a plan ask carries the story inside its user message, summaries included (below)
+  if (olderCount > 0 && input.action.kind !== 'plan') {
+    const lead =
+      olderCount === 1
+        ? 'Chapter 1 is given here as a summary. The chapters after it follow in full.'
+        : `Chapters 1 to ${olderCount} are given here as summaries. The chapters after them follow in full.`;
+    const entries = input.chapters.slice(0, olderCount).map((chapter, i) => {
+      const label = chapterLabel(i + 1, fill(chapter.title ?? ''));
+      return shares[i] === 'summary' ? label + '\n' + fill(chapter.summary ?? '').trim() : label + ' (given in full below)';
+    });
+    parts.push([SUMMARIES_HEADING + '\n' + lead, ...entries].join('\n\n'));
+  }
   if (parts.length > 0) messages.push({ role: 'system', content: parts.join('\n\n') });
 
   // A plan ask carries the chapters inside its one user message (below): sent as the model's own earlier replies, a
   // long run of chapters makes the next reply come out as another chapter instead of the JSON asked for.
-  if (input.action.kind !== 'plan') for (const chapter of input.chapters) messages.push({ role: 'assistant', content: chapter.body });
+  if (input.action.kind !== 'plan') for (const [i, chapter] of input.chapters.entries()) if (shares[i] !== 'summary') messages.push({ role: 'assistant', content: chapter.body });
 
   const { action } = input;
   if (action.kind === 'brainstorm') {
@@ -122,7 +159,7 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
     const values: Record<string, string> = { n: String(action.chapterNumber), marked: action.marked, instruction };
     messages.push({ role: 'user', content: REWRITE_TEMPLATE.replace(/\{(n|marked|instruction)\}/g, (_match, key: string) => values[key]!) });
   } else if (action.kind === 'plan') {
-    const story = input.chapters.length === 0 ? [] : ['## The story so far\n\n' + input.chapters.map((chapter) => chapter.body).join('\n\n---\n\n'), '---'];
+    const story = input.chapters.length === 0 ? [] : ['## The story so far\n\n' + input.chapters.map((chapter, i) => (shares[i] === 'summary' ? `[Summary of ${chapterLabel(i + 1, fill(chapter.title ?? ''))}]\n\n` + fill(chapter.summary ?? '').trim() : chapter.body)).join('\n\n---\n\n'), '---'];
     messages.push({ role: 'user', content: [...story, action.instruction, action.request, PLAN_REMINDER].join('\n\n') });
   } else {
     const filled = fill(action.template).replace(/\{(n|guide)\}/g, (_match, key: string) =>

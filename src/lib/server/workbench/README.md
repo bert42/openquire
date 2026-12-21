@@ -16,6 +16,12 @@ built from.
   premise goes into the system message as `## What this story is` after the writer prompt and before the cast; planned
   chapters go in as `## Planned ahead` after the notes, and only for a brainstorm or a plan ask (never a draft request
   or a rewrite).
+- `window.ts` is pure too: `chapterShares` decides which chapters go in full and which as summaries for a story that
+  sends older chapters as summaries (`stories.summarize_older`, the newest `stories.full_chapters` in full). An older
+  chapter without a summary goes in full, so no chapter is ever left out; with the switch off, or when no older chapter
+  has a summary, `buildMessages` gives exactly the messages it always gave. The summaries go at the end of the system
+  message under `## Earlier chapters, summarised` (inside the one user message for a plan ask). The summaries themselves
+  are written by `summaries/`.
 - `threads.ts` owns thread and message rows and the request builders: `contextFor` for a draft, a brainstorm or a plan
   ask and `rewriteContextFor` for a partial rewrite return the `ModelRequest` (`models/request.ts`) with the budget, and both use `threadPov(...).effectiveId` for the cast's point of view
   and `{{char}}`; `meterFor` estimates a Generate request with the active thread's saved guide.

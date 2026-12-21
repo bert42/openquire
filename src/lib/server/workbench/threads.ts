@@ -182,7 +182,8 @@ function loadInput(db: Database, storyId: number, action: ActionRequest) {
     planned: outline.planned(db, storyId).map((row) => ({ title: row.title, beats: beatsOf(row.beats) })),
     userName: story.user_name,
     brainstormInstruction: story.brainstorm_template,
-    chapters: chapters.list(db, storyId).map((c) => ({ body: c.body })),
+    chapters: chapters.list(db, storyId).map((c) => ({ body: c.body, title: c.title, summary: c.summary })),
+    older: { on: story.summarize_older === 1, full: story.full_chapters },
     action: full,
   };
   return { input, settings };
@@ -294,7 +295,9 @@ export function rewriteContextFor(
     planned: [],
     userName: story.user_name,
     brainstormInstruction: story.brainstorm_template,
-    chapters: before.chapters.map((c) => ({ body: c.body })),
+    // the text being rewritten is the thread's draft, never one of these: the window counts back from the chapter before it
+    chapters: before.chapters.map((c) => ({ body: c.body, title: c.title, summary: c.summary })),
+    older: { on: story.summarize_older === 1, full: story.full_chapters },
     action: { kind: 'rewrite', marked, instruction, chapterNumber: before.chapterNumber },
   };
   return writerRequest(db, thread.story_id, input, env, 'other');
