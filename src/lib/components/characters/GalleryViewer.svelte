@@ -103,12 +103,14 @@
 		<Dialog.Description class="sr-only">Picture {index + 1} of {total}: the picture, larger.</Dialog.Description>
 		{#if current}
 			<div class="viewer-body">
-				<button type="button" class="viewer-nav" aria-label="Previous picture" disabled={index === 0 || busy} onclick={() => step(-1)}>←</button>
 				<img class="viewer-image" src={`/characters/${character.id}/gallery/${current.id}`} alt={`${character.name}, picture ${index + 1}`} />
-				<button type="button" class="viewer-nav" aria-label="Next picture" disabled={index >= total - 1 || busy} onclick={() => step(1)}>→</button>
 			</div>
 			<div class="viewer-bar">
-				<span class="viewer-count" data-gallery-count>{index + 1} of {total}</span>
+				<span class="viewer-steps">
+					<button type="button" class="viewer-nav" aria-label="Previous picture" disabled={index === 0 || busy} onclick={() => step(-1)}>←</button>
+					<span class="viewer-count" data-gallery-count>{index + 1} of {total}</span>
+					<button type="button" class="viewer-nav" aria-label="Next picture" disabled={index >= total - 1 || busy} onclick={() => step(1)}>→</button>
+				</span>
 				{#if current.isPortrait}
 					<span class="viewer-portrait-note" data-is-portrait>This is the portrait</span>
 				{:else}
@@ -169,6 +171,11 @@
 		align-items: center;
 		justify-content: center;
 		margin-top: 0.75rem;
+	}
+	.viewer-steps {
+		display: inline-flex;
+		gap: 0.25rem;
+		align-items: center;
 	}
 	.viewer-count {
 		color: var(--muted-foreground);
