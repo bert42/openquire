@@ -79,13 +79,15 @@
 			{:else}
 				Used when this story sends older chapters as summaries.
 			{/if}
-			<a href="/stories/{summary.storyId}/writer#older-chapters">Older chapters</a>
+			<a href="/stories/{summary.storyId}/writer#older-chapters">Open Older chapters</a>
 		</p>
 	</div>
 </details>
 
 <style>
 	.chapter-summary {
+		/* no wider than the chapter text under it (the reading measure) */
+		max-width: 40rem;
 		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--card);
@@ -95,11 +97,22 @@
 		cursor: pointer;
 		font-size: 0.9rem;
 	}
+	.chapter-summary > summary::before {
+		content: '▸';
+		display: inline-block;
+		width: 1rem;
+		color: var(--muted-foreground);
+		transition: transform 0.12s;
+	}
+	.chapter-summary[open] > summary::before {
+		transform: rotate(90deg);
+	}
 	.chapter-summary > summary:focus-visible {
 		outline: 2px solid var(--ring);
 		outline-offset: 2px;
 	}
 	.heading {
+		margin-right: 0.5rem;
 		font-weight: 600;
 	}
 	.body {

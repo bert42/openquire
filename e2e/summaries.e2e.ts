@@ -85,6 +85,20 @@ test.describe('chapter summaries', () => {
     await expect(full).toHaveValue('3');
     await expect(card(page).getByRole('switch', { name: 'Send older chapters as summaries' })).toBeChecked();
 
+    // the switch and the number changed in one breath: both are kept (a save in flight must not drop the switch)
+    const toggle = card(page).getByRole('switch', { name: 'Send older chapters as summaries' });
+    await toggle.uncheck();
+    await toggle.check();
+    await full.fill('4');
+    await full.blur();
+    await expect(standing(page)).toHaveText('3 older chapters, all summarised');
+    await page.reload();
+    await expect(toggle).toBeChecked();
+    await expect(full).toHaveValue('4');
+    await full.fill('3');
+    await full.blur();
+    await expect(standing(page)).toHaveText('4 older chapters, all summarised');
+
     await full.fill('0');
     await full.blur();
     await expect(card(page)).toContainText('Keep between 1 and 50 chapters in full.');

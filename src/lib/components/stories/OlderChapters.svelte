@@ -18,15 +18,16 @@
 	 */
 	let { standing, form }: { standing: SummaryStanding; form: unknown } = $props();
 
-	/** True while the options are being saved. */
-	let saving = $state(false);
+	/** How many saves of the options are out; the switch and the number stay usable meanwhile, and the last post wins. */
+	let saves = $state(0);
+	const saving = $derived(saves > 0);
 	/** The switch and the number: the author's choice at once, the saved state again when the page data changes. */
 	let on = $state(untrack(() => standing.on));
 	let full = $state(untrack(() => String(standing.full)));
 	$effect(() => {
 		const saved = { on: standing.on, full: String(standing.full) };
 		untrack(() => {
-			if (optionsRefusal) return; // a refused number stays as typed
+			if (optionsRefusal || saves > 0) return; // a refused number stays as typed, and so does a choice still being saved
 			on = saved.on;
 			full = saved.full;
 		});
@@ -47,15 +48,16 @@
 			class="options"
 			novalidate
 			use:enhance={() => {
-				saving = true;
+				saves += 1;
 				return async ({ update }) => {
 					await update({ reset: false });
-					saving = false;
+					saves -= 1;
 				};
 			}}
 		>
 			<label class="switch-row">
-				<input type="checkbox" role="switch" name="on" value="1" bind:checked={on} disabled={saving} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
+				<!-- never disabled while a save is out: a disabled box is left out of the next post, which would switch it off -->
+				<input type="checkbox" role="switch" name="on" value="1" bind:checked={on} onchange={(e) => e.currentTarget.form?.requestSubmit()} />
 				<span>Send older chapters as summaries</span>
 			</label>
 			<label class="full-row">
