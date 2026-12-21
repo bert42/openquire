@@ -13,6 +13,7 @@
 	import NotesAction from '#lib/components/notes/NotesAction.svelte';
 	import NotesOffer from '#lib/components/notes/NotesOffer.svelte';
 	import Storyline from '#lib/components/storyline/Storyline.svelte';
+	import ChapterSummary from '#lib/components/storyline/ChapterSummary.svelte';
 	import { DISCARD_REWORK_CONFIRM, deleteChapterConfirm } from '#lib/client/confirm-texts';
 	import { submitting } from '#lib/client/results.svelte';
 	import { refusalIn, type ChapterScope } from '#lib/results/scopes';
@@ -23,7 +24,8 @@
 	 * A chapter: its rendered text in the reading measure, or (with ?edit=1) the autosaving editor with a Title box
 	 * above it (the title is the text's heading line; the box rewrites that line). Editor check opens the same working copy and starts the editor's check on it. Rework opens a
 	 * working copy in the review screen; while one is open the page offers Resume and Discard instead of Edit. Delete moves
-	 * the chapter to the story's trash after a confirmation and opens the trash, where Restore brings it back.
+	 * the chapter to the story's trash after a confirmation and opens the trash, where Restore brings it back. Under the
+	 * head sits the chapter's Summary (what the writer gets once the chapter is an older one), folded away.
 	 */
 	let { data, form }: PageProps = $props();
 
@@ -115,6 +117,7 @@
 					</Callout>
 				{/if}
 				<ErrorSlot error={refusal} />
+				<ChapterSummary chapterId={data.chapter.id} summary={data.summary} {form} />
 				{#if data.editing}
 					<div class="grid gap-1.5">
 						<label for="chapter-title" class="label">Title</label>

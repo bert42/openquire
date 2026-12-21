@@ -94,4 +94,69 @@ test.describe('chapter summaries', () => {
     await expect(standing(page)).toHaveText('2 older chapters, all summarised');
     await expect(card(page)).not.toContainText('Keep between 1 and 50');
   });
+
+  test('the Summary box on a chapter: read it, correct it, see it go out of date, write it again', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const chapterId = ids.chapterIds[2]!;
+    await open(page, `/chapters/${chapterId}`);
+    await expect(box(page).locator('[data-summary-line]')).toHaveText('written');
+    await expect(box(page)).not.toHaveAttribute('open', '');
+    await box(page).locator('summary').click();
+    const field = box(page).getByLabel('Summary of this chapter');
+    await expect(field).toHaveValue('Summary of chapter 3.');
+    await expect(box(page).getByRole('button', { name: 'Write again' })).toBeVisible();
+
+    await field.fill('Mara counted the third tide and wrote it down.');
+    await field.blur();
+    await expect(box(page)).toContainText('✓ saved');
+    await page.reload();
+    await box(page).locator('summary').click();
+    await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Mara counted the third tide and wrote it down.');
+    await expect(box(page).locator('[data-summary-stale]')).toHaveCount(0);
+
+    // the chapter text changes: the summary stays and is marked out of date
+    const res = await request.post(`/api/chapters/${chapterId}/autosave`, { form: { field: 'body', value: '# Tide 3\n\nMara counted tide 3 twice, to be sure.' }, headers: { origin: BASE } });
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await expect(box(page)).toHaveAttribute('open', '');
+    await expect(box(page).locator('[data-summary-line]')).toHaveText('out of date');
+    await expect(box(page).locator('[data-summary-stale]')).toHaveText('The chapter changed since this summary was written.');
+    await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Mara counted the third tide and wrote it down.');
+
+    await box(page).getByRole('button', { name: 'Write again' }).click();
+    await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Summary of chapter 3.', { timeout: 20_000 });
+    await expect(box(page).locator('[data-summary-stale]')).toHaveCount(0);
+    await expect(box(page).locator('[data-summary-line]')).toHaveText('written');
+  });
+
+  test('a summary that is too long is refused under the box; a slow one can be stopped and a failed one says why', async ({ page, request }) => {
+    test.setTimeout(60_000);
+    const chapterId = ids.chapterIds[3]!;
+    await open(page, `/chapters/${chapterId}`);
+    await box(page).locator('summary').click();
+    const field = box(page).getByLabel('Summary of this chapter');
+    await field.fill('x'.repeat(4001));
+    await field.blur();
+    await expect(box(page)).toContainText('A summary can be 4000 characters at most.');
+    await field.fill('Short again.');
+    await field.blur();
+    await expect(box(page)).toContainText('✓ saved');
+
+    let res = await request.post(`/api/chapters/${chapterId}/autosave`, { form: { field: 'body', value: '# Tide 4\n\n[slowsum] Mara waited for tide 4.' }, headers: { origin: BASE } });
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await box(page).getByRole('button', { name: 'Write again' }).click();
+    await expect(box(page)).toContainText('Writing the summary…');
+    await box(page).getByRole('button', { name: 'Stop' }).click();
+    await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Short again.', { timeout: 15_000 });
+    await expect(box(page).locator('[data-summary-stale]')).toBeVisible();
+
+    res = await request.post(`/api/chapters/${chapterId}/autosave`, { form: { field: 'body', value: '# Tide 4\n\n[failsum] Mara waited for tide 4.' }, headers: { origin: BASE } });
+    expect(res.ok()).toBe(true);
+    await page.reload();
+    await box(page).getByRole('button', { name: 'Write again' }).click();
+    await expect(box(page).getByRole('alert').filter({ hasText: 'mock exploded' })).toBeVisible({ timeout: 15_000 });
+    await expect(box(page).getByLabel('Summary of this chapter')).toHaveValue('Short again.');
+    await expect(box(page).getByRole('button', { name: 'Write again' })).toBeEnabled();
+  });
 });

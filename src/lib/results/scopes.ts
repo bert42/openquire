@@ -68,7 +68,7 @@ export type NotesScope = 'run' | 'cards' | 'history' | ReturnType<typeof suggest
 export type PlanScope = 'plan' | 'ask';
 
 /** A chapter's page (/chapters/[id]): the Rework button and the rework callout. */
-export type ChapterScope = 'rework';
+export type ChapterScope = 'rework' | 'summary';
 
 /**
  * The cast (/stories/[id]/cast): the picker, a member's panel, the story's point of view, and the "From the chapters"
