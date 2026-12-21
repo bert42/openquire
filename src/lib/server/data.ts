@@ -6,6 +6,8 @@ import type { ChatMessage, ModelInfo, Usage } from './llm/client';
 import type { CharacterRow } from './characters/repo';
 import * as characterService from './characters/service';
 import * as galleryService from './characters/gallery';
+import * as summaryActions from './summaries/actions';
+import type { ChapterSummary, SummaryStanding } from './summaries/actions';
 import type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 import type { GalleryItem } from './characters/gallery';
 import { offeredStarter, offeredStarters } from './starters/index';
@@ -52,6 +54,7 @@ export type { CastField } from './castsuggest/apply';
 export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, TestVerdict } from './services';
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 export type { GalleryItem } from './characters/gallery';
+export type { ChapterSummary, SummaryStanding };
 export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };
@@ -388,6 +391,23 @@ export interface Data {
     addPerson(ownerId: number, personId: number): Promise<{ characterId: number }>;
     skipPerson(ownerId: number, personId: number): Promise<void>;
   };
+  /** Chapter summaries (summaries/): what the writer gets in place of older chapters; every method is owner-checked (404) first. */
+  summaries: {
+    /** Where the story stands: the switch, the window, how many older chapters have a summary, and the live run. */
+    standing(ownerId: number, storyId: number): Promise<SummaryStanding>;
+    /** One chapter's summary, whether it is out of date, and its newest run. */
+    forChapter(ownerId: number, chapterId: number): Promise<ChapterSummary>;
+    /** Sets the switch and how many chapters stay in full (1 to 50). Starts nothing. */
+    setOptions(ownerId: number, storyId: number, options: { on: boolean; full: number }): Promise<void>;
+    /** Asks the editor for one chapter's summary. */
+    write(ownerId: number, chapterId: number): Promise<{ generationId: number }>;
+    /** Works through the chapters without a summary, oldest first; null when none lacks one. */
+    catchUp(ownerId: number, storyId: number): Promise<{ generationId: number } | null>;
+    /** Stops the story's live summary runs. */
+    stop(ownerId: number, storyId: number): Promise<void>;
+    /** Saves a summary edited by hand (blank removes it). */
+    save(ownerId: number, chapterId: number, text: string): Promise<void>;
+  };
 }
 
 /**
@@ -560,7 +580,12 @@ export function createData(db: Database, env: Env): Data {
       generate: (threadId, guide) => run(() => actions.generate(db, env, threadId, guide)),
       selectDraft: (threadId, draftId) => run(() => actions.selectDraft(db, threadId, draftId)),
       revert: (draftId) => run(() => actions.revertDraft(db, draftId)),
-      accept: (draftId, text, base) => run(() => actions.accept(db, draftId, text, base)),
+      accept: (draftId, text, base) =>
+        run(() => {
+          const accepted = actions.accept(db, draftId, text, base);
+          summaryActions.afterAccept(db, env, accepted.chapterId);
+          return accepted;
+        }),
     },
     review: {
       state: (ownerId, draftId) => run(() => review.state(db, env, ownerId, draftId)),
@@ -579,7 +604,12 @@ export function createData(db: Database, env: Env): Data {
       openRework: (ownerId, chapterId) => run(() => review.openRework(db, ownerId, chapterId)),
       saveRework: (ownerId, draftId, overwrite) => run(() => review.saveRework(db, ownerId, draftId, overwrite)),
       discardRework: (ownerId, draftId) => run(() => review.discardRework(db, ownerId, draftId)),
-      accept: (ownerId, draftId) => run(() => review.accept(db, ownerId, draftId)),
+      accept: (ownerId, draftId) =>
+        run(() => {
+          const accepted = review.accept(db, ownerId, draftId);
+          summaryActions.afterAccept(db, env, accepted.chapterId);
+          return accepted;
+        }),
     },
     activity: {
       live: (ownerId) => run(() => liveRuns(db, ownerId)),
@@ -612,6 +642,15 @@ export function createData(db: Database, env: Env): Data {
       restore: (ownerId, snapshotId) => run(() => castSuggest.restore(db, ownerId, snapshotId)),
       addPerson: (ownerId, personId) => run(() => castSuggest.addPerson(db, ownerId, personId)),
       skipPerson: (ownerId, personId) => run(() => castSuggest.skipPerson(db, ownerId, personId)),
+    },
+    summaries: {
+      standing: (ownerId, storyId) => run(() => summaryActions.standing(db, ownerId, storyId)),
+      forChapter: (ownerId, chapterId) => run(() => summaryActions.forChapter(db, ownerId, chapterId)),
+      setOptions: (ownerId, storyId, options) => run(() => summaryActions.setOptions(db, ownerId, storyId, options)),
+      write: (ownerId, chapterId) => run(() => summaryActions.write(db, env, ownerId, chapterId)),
+      catchUp: (ownerId, storyId) => run(() => summaryActions.catchUp(db, env, ownerId, storyId)),
+      stop: (ownerId, storyId) => run(() => summaryActions.stop(db, ownerId, storyId)),
+      save: (ownerId, chapterId, text) => run(() => summaryActions.save(db, ownerId, chapterId, text)),
     },
   };
 }
