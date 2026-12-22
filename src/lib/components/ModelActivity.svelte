@@ -19,7 +19,8 @@
 		scene: 'picturing the story…',
 		story_picture: 'making a picture…',
 		cast: 'reading for the cast…',
-		summary: 'summarising a chapter…'
+		summary: 'summarising a chapter…',
+		map: 'drawing the map…'
 	};
 </script>
 

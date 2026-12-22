@@ -68,12 +68,12 @@ function ownedChapter(db: Database, ownerId: number, chapterId: number): { chapt
 }
 
 /**
- * Whether the editor can write a summary for this story: 'trial' on the free trial with no editor connection of its
- * own (a summary never runs on the trial), 'no-editor' when the editor has no connection or model, else 'ok'.
+ * Whether the editor can write a summary or the story map for this story: 'trial' on the free trial with no editor
+ * connection of its own (neither runs on the trial), 'no-editor' when the editor has no connection or model, else 'ok'.
  * @param db open database
  * @param storyId story id
  */
-function availability(db: Database, storyId: number): SummaryStanding['available'] {
+export function availability(db: Database, storyId: number): SummaryStanding['available'] {
   const settings = editorSettings.effective(db, storyId);
   const configured = settings.model !== null && settings.model !== '' && settings.connection_id !== null && connections.get(db, settings.connection_id) !== null;
   if (configured) return 'ok';

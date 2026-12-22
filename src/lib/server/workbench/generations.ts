@@ -5,7 +5,7 @@ import { checkPicture, checkRoom, checkRuns, noteRun } from '../policy/limits';
 import type { TrialTicket } from '../policy/trial';
 import { MAX_IMAGE_URL_BYTES, buildImageBody, generateImage, type ImageRequest } from '../pictures/images';
 
-/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), a story picture candidate (story_picture_drafts: its scene, then its picture), a cast run (cast_runs), or a chapter summary (summary_runs). */
+/** What a generation writes into: a brainstorm reply (messages), a draft version (drafts), an editor check (checks), a partial rewrite (rewrites), a notes run (notes_runs), a character draft (character_drafts), a picture draft (picture_drafts), a plan ask (plan_runs), a story picture candidate (story_picture_drafts: its scene, then its picture), a cast run (cast_runs), a chapter summary (summary_runs), or the story map (map_runs). */
 export type Target =
   | { kind: 'brainstorm'; messageId: number }
   | { kind: 'draft'; draftId: number }
@@ -18,7 +18,8 @@ export type Target =
   | { kind: 'scene'; draftId: number }
   | { kind: 'story_picture'; draftId: number }
   | { kind: 'cast'; runId: number }
-  | { kind: 'summary'; runId: number };
+  | { kind: 'summary'; runId: number }
+  | { kind: 'map'; runId: number };
 /** The kinds a target can be started for. */
 export type TargetKind = Target['kind'];
 /** The kinds of run that send an image request instead of a chat request: a portrait and a story picture. */
@@ -186,6 +187,7 @@ const TABLES: Record<ChatKind, { table: string; text: string }> = {
   scene: { table: 'story_picture_drafts', text: 'reply' },
   cast: { table: 'cast_runs', text: 'reply' },
   summary: { table: 'summary_runs', text: 'reply' },
+  map: { table: 'map_runs', text: 'reply' },
 };
 
 /**
@@ -228,7 +230,7 @@ export function liveGenerationId(db: Database, threadId: number): number | null 
  */
 export function liveStoryGenerationId(db: Database, storyId: number): number | null {
   const row = db
-    .query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') AND kind NOT IN ('scene','story_picture','summary') ORDER BY id DESC LIMIT 1")
+    .query("SELECT id FROM generations WHERE story_id = ? AND status IN ('pending','streaming') AND kind NOT IN ('scene','story_picture','summary','map') ORDER BY id DESC LIMIT 1")
     .get(storyId) as { id: number } | null;
   return row?.id ?? null;
 }
@@ -313,6 +315,7 @@ export function liveRuns(db: Database, ownerId: number): LiveRun[] {
     if (g.kind === 'plan') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/plan` };
     if (g.kind === 'cast') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/cast` };
     if (g.kind === 'summary') return { id: g.id, kind: g.kind, href: g.summary_chapter_id !== null ? `/chapters/${g.summary_chapter_id}` : `/stories/${g.story_id}/writer` };
+    if (g.kind === 'map') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/map` };
     if (g.kind === 'scene' || g.kind === 'story_picture') return { id: g.id, kind: g.kind, href: `/stories/${g.story_id}/settings` };
     return { id: g.id, kind: g.kind, href: g.draft_id !== null ? `/review/${g.draft_id}` : `/stories/${g.story_id}` };
   });
@@ -355,6 +358,7 @@ function targetIdOf(t: Target): number {
     case 'notes':
     case 'cast':
     case 'summary':
+    case 'map':
       return t.runId;
   }
 }
@@ -391,7 +395,7 @@ export function startGeneration(
     if (kind === 'sheet' && liveGenerationFor(db, 'sheet', targetId) !== null) throw new DraftBusyError(targetId);
     if (threadId !== null) {
       if (isThreadBusy(db, threadId)) throw busyError(db, threadId) ?? new BusyError(threadId);
-    } else if (storyId !== null && kind !== 'scene' && kind !== 'summary') {
+    } else if (storyId !== null && kind !== 'scene' && kind !== 'summary' && kind !== 'map') {
       const live = liveStoryGenerationId(db, storyId);
       if (live !== null) throw new StoryBusyError(storyId, getGeneration(db, live)!.kind);
     }

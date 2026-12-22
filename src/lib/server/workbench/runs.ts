@@ -59,6 +59,7 @@ function targetOf(kind: RunKind, id: number): ChatTarget {
     case 'plan':
     case 'cast':
     case 'summary':
+    case 'map':
       return { kind, runId: id };
   }
 }

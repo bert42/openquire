@@ -8,6 +8,8 @@ import * as characterService from './characters/service';
 import * as galleryService from './characters/gallery';
 import * as summaryActions from './summaries/actions';
 import type { ChapterSummary, SummaryStanding } from './summaries/actions';
+import * as storymapActions from './storymap/actions';
+import type { MapStanding, MapView } from './storymap/actions';
 import type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 import type { GalleryItem } from './characters/gallery';
 import { offeredStarter, offeredStarters } from './starters/index';
@@ -55,6 +57,7 @@ export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, Te
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 export type { GalleryItem } from './characters/gallery';
 export type { ChapterSummary, SummaryStanding };
+export type { MapStanding, MapView };
 export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };
@@ -408,6 +411,15 @@ export interface Data {
     /** Saves a summary edited by hand (blank removes it). */
     save(ownerId: number, chapterId: number, text: string): Promise<void>;
   };
+  /** The story map (storymap/): facts per chapter and named themes drawn from them; every method is owner-checked (404) first. */
+  storymap: {
+    /** The map page's view: the standing, the chapters with their facts, the themes and the always-present cast. */
+    view(ownerId: number, storyId: number): Promise<MapView>;
+    /** Starts reading the chapters that are new or changed, then naming the themes; null when there is nothing to draw. */
+    draw(ownerId: number, storyId: number): Promise<{ generationId: number } | null>;
+    /** Stops the story's live map run. */
+    stop(ownerId: number, storyId: number): Promise<void>;
+  };
 }
 
 /**
@@ -651,6 +663,11 @@ export function createData(db: Database, env: Env): Data {
       catchUp: (ownerId, storyId) => run(() => summaryActions.catchUp(db, env, ownerId, storyId)),
       stop: (ownerId, storyId) => run(() => summaryActions.stop(db, ownerId, storyId)),
       save: (ownerId, chapterId, text) => run(() => summaryActions.save(db, ownerId, chapterId, text)),
+    },
+    storymap: {
+      view: (ownerId, storyId) => run(() => storymapActions.view(db, ownerId, storyId)),
+      draw: (ownerId, storyId) => run(() => storymapActions.draw(db, env, ownerId, storyId)),
+      stop: (ownerId, storyId) => run(() => storymapActions.stop(db, ownerId, storyId)),
     },
   };
 }
