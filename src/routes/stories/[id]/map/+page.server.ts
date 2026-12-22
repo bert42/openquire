@@ -21,6 +21,16 @@ export const actions: Actions = {
     return { ok: true as const, scope: 'map' as const };
   },
 
+  /** Reads every chapter again, then names the themes; the stored facts stay drawn until replaced. */
+  redraw: async ({ params, locals }) => {
+    try {
+      await runtime().data.storymap.redraw(locals.ownerId, Number(params.id));
+    } catch (e) {
+      return refuse(e, 'map');
+    }
+    return { ok: true as const, scope: 'map' as const };
+  },
+
   /** Stops the story's live map run; what is stored stays. */
   stop: async ({ params, locals }) => {
     try {

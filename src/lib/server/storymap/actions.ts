@@ -6,7 +6,7 @@ import { chapters } from '../storyline/repo';
 import { availability } from '../summaries/actions';
 import { fingerprint } from '../summaries/runs';
 import { storedFacts, storedThemes, type ChapterFacts, type Theme } from '#lib/text/story-map';
-import { liveMap, pendingChapters, startNext, stopMap, themesDue } from './runs';
+import { liveMap, MAP_BUSY_TEXT, pendingChapters, startNext, stopMap, themesDue } from './runs';
 
 type Env = Record<string, string | undefined>;
 
@@ -166,6 +166,24 @@ export function view(db: Database, ownerId: number, storyId: number): MapView {
  */
 export function draw(db: Database, env: Env, ownerId: number, storyId: number): { generationId: number } | null {
   ownedStory(db, ownerId, storyId);
+  return startNext(db, env, storyId);
+}
+
+/**
+ * Reads every chapter again: marks the facts of all the story's chapters as out of date (they stay drawn until
+ * replaced), then starts the chain as `draw` does, ending with the themes.
+ * @param db open database
+ * @param env environment variables, for connections whose key comes from an env var
+ * @param ownerId owning user
+ * @param storyId story id
+ * @returns the first run's generation, or null when the story has no chapter with text
+ * @throws UserError 404 (not the owner's story), 409 while the map is being drawn, and startNext's refusals (the
+ *   chapters then stay marked, so Update the map reads them)
+ */
+export function redraw(db: Database, env: Env, ownerId: number, storyId: number): { generationId: number } | null {
+  ownedStory(db, ownerId, storyId);
+  if (liveMap(db, storyId) !== null) throw new UserError(MAP_BUSY_TEXT, 409);
+  db.query("UPDATE chapters SET map_of = '' WHERE story_id = ? AND deleted_at IS NULL AND map_facts <> ''").run(storyId);
   return startNext(db, env, storyId);
 }
 

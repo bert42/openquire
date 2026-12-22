@@ -339,3 +339,18 @@ test('the facade exposes the group', async () => {
   const data = createData(db, ENV);
   expect(await data.storymap.view(OWNER, storyId)).toMatchObject({ standing: { total: 1, read: 0, pending: 1, available: 'ok' } });
 });
+
+test('redraw reads every chapter again, keeping the old facts drawn meanwhile, and is refused while a run is live', async () => {
+  const { db, storyId, seen } = setup(3);
+  storymap.draw(db, ENV, OWNER, storyId);
+  await settled(db, storyId);
+  const count = mapRequests(seen).length;
+  expect(storymap.view(db, OWNER, storyId).standing.pending).toBe(0);
+  storymap.redraw(db, ENV, OWNER, storyId);
+  expect(storymap.view(db, OWNER, storyId).chapters.every((c) => c.facts !== null)).toBe(true);
+  expect(refusal(() => storymap.redraw(db, ENV, OWNER, storyId)).status).toBe(409);
+  await settled(db, storyId);
+  expect(mapRequests(seen).slice(count).map(numberOf)).toEqual([1, 2, 3]);
+  expect(storymap.view(db, OWNER, storyId).standing).toMatchObject({ read: 3, pending: 0 });
+  expect(refusal(() => storymap.redraw(db, ENV, OWNER + 1, storyId)).status).toBe(404);
+});

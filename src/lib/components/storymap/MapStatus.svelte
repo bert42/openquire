@@ -50,11 +50,19 @@
 		{#if standing.failed}
 			<p class="error" role="alert" data-map-failed>{standing.failed}</p>
 		{/if}
-		{#if showButton}
-			<form method="POST" action="?/draw" use:enhance>
-				<ActionButton model variant="outline" size="sm" {label} busyLabel="Starting…" />
-			</form>
-		{/if}
+		<div class="buttons">
+			{#if showButton}
+				<form method="POST" action="?/draw" use:enhance>
+					<ActionButton model variant="outline" size="sm" {label} busyLabel="Starting…" />
+				</form>
+			{/if}
+			{#if standing.read > 0}
+				<form method="POST" action="?/redraw" use:enhance data-map-redraw>
+					<ActionButton model variant="ghost" size="sm" label="Read all again" busyLabel="Starting…" />
+				</form>
+				<span class="muted">Reads every chapter again: {standing.total === 1 ? '1 editor call' : `${standing.total} editor calls`}, then the themes.</span>
+			{/if}
+		</div>
 	{/if}
 	<ErrorSlot error={refusal?.error ?? null} link={refusal?.link ?? null} />
 </div>
@@ -66,6 +74,12 @@
 	.standing {
 		margin: 0;
 		font-size: 0.95rem;
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.6rem;
 	}
 	.run-line {
 		display: flex;

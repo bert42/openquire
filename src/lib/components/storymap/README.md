@@ -5,7 +5,7 @@ The Map page's drawings and status, fed by `data.storymap.view` and the geometry
 - `Journey.svelte`: the tension curve through the chapters, coloured by mood (`MOOD_COLOR`'s darker light-mode variants
   are CSS variables on the wrapper, and the dark-mode palette on `.dark`), theme bands behind it, each chapter as an
   SVG `<a href="/chapters/<id>">` with the accessible name `Chapter N: <title>`, and under the axis the "Who was around"
-  strip (`aroundRows`: the six people in the most chapters, at least two first, the always-present cast left out; the page names them in its "In every chapter" line, and `Constellation.svelte` leaves them out of its small stars too). Titles go through `mapTitle`.
+  strip (`aroundRows`: the twelve people in the most chapters, at least two first, the always-present cast left out; the page names them in its "In every chapter" line, and `Constellation.svelte` leaves them out of its small stars too). Titles go through `mapTitle`.
   A chapter without facts is a hollow dot at mid height with `Not read yet`; the curve counts it as tension 5.
 - `Constellation.svelte`: always the night sky, whatever the app theme: a star per chapter (size and heat by tension,
   colour by mood), the path of lines coloured by theme, theme names as constellation labels, and people as small stars

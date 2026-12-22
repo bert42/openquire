@@ -417,6 +417,8 @@ export interface Data {
     view(ownerId: number, storyId: number): Promise<MapView>;
     /** Starts reading the chapters that are new or changed, then naming the themes; null when there is nothing to draw. */
     draw(ownerId: number, storyId: number): Promise<{ generationId: number } | null>;
+    /** Reads every chapter again (the stored facts stay drawn until replaced), then names the themes. */
+    redraw(ownerId: number, storyId: number): Promise<{ generationId: number } | null>;
     /** Stops the story's live map run. */
     stop(ownerId: number, storyId: number): Promise<void>;
   };
@@ -667,6 +669,7 @@ export function createData(db: Database, env: Env): Data {
     storymap: {
       view: (ownerId, storyId) => run(() => storymapActions.view(db, ownerId, storyId)),
       draw: (ownerId, storyId) => run(() => storymapActions.draw(db, env, ownerId, storyId)),
+      redraw: (ownerId, storyId) => run(() => storymapActions.redraw(db, env, ownerId, storyId)),
       stop: (ownerId, storyId) => run(() => storymapActions.stop(db, ownerId, storyId)),
     },
   };

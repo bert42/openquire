@@ -81,7 +81,7 @@ test('satellites place at most four people around each chapter at the fixed angl
   expect(satellites(points, [])).toEqual([]);
 });
 
-test('aroundRows merges names ignoring case, leaves out always, sorts by chapters then first appearance, keeps six', () => {
+test('aroundRows merges names ignoring case, leaves out always, sorts by chapters then first appearance, keeps twelve', () => {
   const people = [
     ['Mira', 'Old Tam', 'mira'],
     ['MIRA', 'Jorren'],
@@ -95,14 +95,15 @@ test('aroundRows merges names ignoring case, leaves out always, sorts by chapter
     { name: 'Guest', chapters: [3, 4] },
     { name: 'Latecomer', chapters: [4] },
   ]);
-  expect(aroundRows([['one', 'two', 'three', 'four', 'five', 'six', 'seven'], ['eight', 'one'], ['two']], ['three'])).toEqual([
-    { name: 'one', chapters: [0, 1] },
-    { name: 'two', chapters: [0, 2] },
-    { name: 'four', chapters: [0] },
-    { name: 'five', chapters: [0] },
-    { name: 'six', chapters: [0] },
-    { name: 'seven', chapters: [0] },
+  const crowd = Array.from({ length: 14 }, (_, i) => `p${i}`);
+  const kept = aroundRows([crowd, ['late', 'p0'], ['p1']], ['p2']);
+  expect(kept).toHaveLength(12);
+  expect(kept.slice(0, 3)).toEqual([
+    { name: 'p0', chapters: [0, 1] },
+    { name: 'p1', chapters: [0, 2] },
+    { name: 'p3', chapters: [0] },
   ]);
+  expect(kept.some((row) => row.name === 'p2' || row.name === 'late')).toBe(false);
   expect(aroundRows([['b'], ['b', 'a'], ['a']], [])).toEqual([
     { name: 'b', chapters: [0, 1] },
     { name: 'a', chapters: [1, 2] },

@@ -144,7 +144,7 @@ export type AroundRow = { name: string; chapters: number[] };
 
 /**
  * The people of the strip under the Journey: names merged ignoring case (the first spelling wins), the cast members in
- * `always` left out, sorted by how many chapters they are in (most first) and then by first appearance, at most six.
+ * `always` left out, sorted by how many chapters they are in (most first) and then by first appearance, at most twelve.
  * `chapters` are zero-based chapter places.
  * @param people the names in each chapter
  * @param always the names to leave out (compared ignoring case)
@@ -171,5 +171,5 @@ export function aroundRows(people: string[][], always: string[]): AroundRow[] {
     if (b.chapters.length !== a.chapters.length) return b.chapters.length - a.chapters.length;
     return (a.chapters[0] ?? 0) - (b.chapters[0] ?? 0);
   });
-  return rows.slice(0, 6);
+  return rows.slice(0, 12);
 }
