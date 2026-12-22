@@ -1,24 +1,18 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import AutosaveField from '#lib/components/AutosaveField.svelte';
-	import ActionButton from '#lib/components/ActionButton.svelte';
 	import TagEditor from './TagEditor.svelte';
+	import CardExport from './CardExport.svelte';
 	import type { CharacterDetail } from '#lib/server/data';
 
 	/**
-	 * The sheet: autosaving Name, Personality, Looks and Voice; tags; the fixed line and Delete (with its confirm). A saved
-	 * name reloads the page data, so the heading, the title and Delete's confirm follow a rename; so do saved Looks, so
-	 * the picture maker's button and prompt follow them without a reload.
+	 * The sheet: autosaving Name, Personality, Looks and Voice; tags; the fixed line; Export card. A saved name reloads
+	 * the page data, so the heading, the title and Delete's confirm follow a rename; so do saved Looks, so the picture
+	 * maker's button and prompt follow them without a reload.
 	 */
 	let { character, tags, suggestions }: { character: CharacterDetail; tags: string[]; suggestions: string[] } = $props();
 	const url = untrack(() => `/api/characters/${character.id}/autosave`);
-	const confirm = $derived(
-		character.stories.length === 0
-			? `Delete ${character.name}?`
-			: `Delete ${character.name}? In: ${character.stories.map((s) => s.title).join(', ')}. The character is removed from those stories; chapters already written stay as they are.`,
-	);
 </script>
 
 <div class="sheet grid gap-5" data-block="sheet">
@@ -33,15 +27,10 @@
 		<TagEditor id={character.id} tags={tags} {suggestions} />
 	{/key}
 	<p class="sheet-hint muted">Saved as you type · changes show in every story this character is in</p>
+	<CardExport {character} />
 </div>
-<form method="POST" action="?/delete" use:enhance class="delete-character">
-	<ActionButton variant="destructive" label="Delete character" busyLabel="Deleting…" {confirm} />
-</form>
 
 <style>
-	.delete-character {
-		margin-top: 1rem;
-	}
 	.sheet-hint {
 		font-size: 0.8rem;
 	}

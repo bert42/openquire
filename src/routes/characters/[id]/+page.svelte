@@ -9,12 +9,13 @@
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
 	import Gallery from '#lib/components/characters/Gallery.svelte';
-	import CardExport from '#lib/components/characters/CardExport.svelte';
+	import ActionButton from '#lib/components/ActionButton.svelte';
+	import { enhance } from '$app/forms';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { refusalIn, type CharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
-	/** One character's sheet: picture, the writer's expansion, autosaving fields, tags, Export card, the stories used in, and Delete. */
+	/** One character's sheet: picture, the writer's expansion, autosaving fields with tags and Export card, the stories used in, and Delete at the bottom. */
 	let { data, form }: PageProps = $props();
 
 	let note = $state('');
@@ -31,6 +32,12 @@
 	/** A refusal of the picture's forms shows with the picture; any other (the expansion's) with the expansion. */
 	const pictureError = $derived(refusalIn<CharacterScope>(form, 'picture')?.error ?? null);
 	const expandError = $derived(pictureError === null && typeof form?.error === 'string' ? form.error : null);
+	/** Delete's confirm names the stories the character is in. */
+	const deleteConfirm = $derived(
+		data.character.stories.length === 0
+			? `Delete ${data.character.name}?`
+			: `Delete ${data.character.name}? In: ${data.character.stories.map((s) => s.title).join(', ')}. The character is removed from those stories; chapters already written stay as they are.`,
+	);
 
 </script>
 
@@ -64,9 +71,8 @@
 			<Card.Root size="sm">
 				<Card.Content><CharacterSheet character={data.character} tags={data.character.tags} suggestions={data.suggestions} /></Card.Content>
 			</Card.Root>
-			<CardExport character={data.character} />
 			<section class="grid gap-2" data-block="used-in">
-				<h2 class="text-sm font-medium">Used in</h2>
+				<h2 class="text-sm font-medium">Plays in</h2>
 				{#if data.character.stories.length === 0}
 					<p class="muted text-sm">Not in any story yet.</p>
 				{:else}
@@ -75,6 +81,9 @@
 					</ul>
 				{/if}
 			</section>
+			<form method="POST" action="?/delete" use:enhance class="delete-character" data-block="delete-character">
+				<ActionButton variant="destructive" label="Delete character" busyLabel="Deleting…" confirm={deleteConfirm} />
+			</form>
 		</div>
 	{/snippet}
 </Shell>
@@ -90,6 +99,11 @@
 		border-radius: var(--radius);
 		background: var(--muted);
 		font-size: 0.875rem;
+	}
+	.delete-character {
+		margin-top: 1.5rem;
+		padding-top: 1.25rem;
+		border-top: 1px solid var(--border);
 	}
 	.used-list {
 		display: grid;
