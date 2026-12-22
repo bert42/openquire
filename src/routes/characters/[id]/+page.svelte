@@ -9,11 +9,12 @@
 	import PictureEditor from '#lib/components/characters/PictureEditor.svelte';
 	import PictureMaker from '#lib/components/characters/PictureMaker.svelte';
 	import Gallery from '#lib/components/characters/Gallery.svelte';
+	import CardExport from '#lib/components/characters/CardExport.svelte';
 	import { createFollower } from '#lib/client/follower.svelte';
 	import { refusalIn, type CharacterScope } from '#lib/results/scopes';
 	import type { PageProps } from './$types';
 
-	/** One character's sheet: picture, the writer's expansion, autosaving fields, tags, the stories used in, and Delete. */
+	/** One character's sheet: picture, the writer's expansion, autosaving fields, tags, Export card, the stories used in, and Delete. */
 	let { data, form }: PageProps = $props();
 
 	let note = $state('');
@@ -63,6 +64,7 @@
 			<Card.Root size="sm">
 				<Card.Content><CharacterSheet character={data.character} tags={data.character.tags} suggestions={data.suggestions} /></Card.Content>
 			</Card.Root>
+			<CardExport character={data.character} />
 			<section class="grid gap-2" data-block="used-in">
 				<h2 class="text-sm font-medium">Used in</h2>
 				{#if data.character.stories.length === 0}

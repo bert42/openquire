@@ -170,6 +170,24 @@ export function setTags(db: Database, ownerId: number, id: number, tags: string[
 }
 
 /**
+ * A card's tags made to fit the sheet's rules without refusing the import: trimmed, blanks and repeats dropped, tags
+ * over 30 characters dropped, the first 12 kept.
+ * @param tags the card's tags
+ */
+function cardTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim();
+    const key = tag.toLowerCase();
+    if (!tag || tag.length > 30 || seen.has(key)) continue;
+    seen.add(key);
+    out.push(tag);
+  }
+  return out.slice(0, 12);
+}
+
+/**
  * Every tag the user's characters use, distinct and sorted, for suggestions.
  * @param db open database
  * @param ownerId owning user
@@ -273,7 +291,7 @@ export function importCard(db: Database, ownerId: number, card: Uint8Array, pict
   refuseTakenName(db, ownerId, name);
   // one transaction: a refused picture leaves no character behind
   const id = db.transaction(() => {
-    const created = characters.create(db, ownerId, { name, personality: parsed.description });
+    const created = parsed.sheet ? characters.create(db, ownerId, { name, ...parsed.sheet, tags: cardTags(parsed.tags ?? []) }) : characters.create(db, ownerId, { name, personality: parsed.description });
     if (pictureFile) setPicture(db, ownerId, created, pictureFile);
     if (storyId !== undefined) cast.add(db, storyId, created);
     return created;

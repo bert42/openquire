@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
@@ -214,6 +214,50 @@ test.describe('characters', () => {
     // a card's portrait is not a gallery picture
     await expect(page.locator('[data-block="gallery"] [data-gallery-item]')).toHaveCount(0);
     await expect(page.locator('[data-block="gallery"]')).toContainText('No pictures yet.');
+  });
+
+  test('Export card downloads the portrait as a PNG with the sheet inside, or a .json card without a portrait', async ({ page }) => {
+    await openLibrary(page);
+    await page.locator('.character-card', { hasText: 'Carded Kay' }).locator('.character-open').click();
+    await Promise.all([page.waitForResponse((r) => r.url().includes('/autosave') && r.ok()), page.getByLabel('Voice').fill('Clipped and dry.')]);
+    const block = page.locator('[data-block="card-export"]');
+    await expect(block).toContainText('the portrait as a PNG with the sheet inside');
+    const [pngDownload] = await Promise.all([page.waitForEvent('download'), block.getByRole('button', { name: 'Export card' }).click()]);
+    expect(pngDownload.suggestedFilename()).toBe('Carded Kay.png');
+    const bytes = readFileSync((await pngDownload.path())!);
+    expect([...bytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    /** The decoded card of a tEXt chunk with the given key. */
+    const cardOf = (key: string) => {
+      let pos = 8;
+      while (pos < bytes.length) {
+        const length = bytes.readUInt32BE(pos);
+        const data = bytes.subarray(pos + 8, pos + 8 + length);
+        expect(bytes.readUInt32BE(pos + 8 + length)).toBe(crc32(bytes.subarray(pos + 4, pos + 8 + length)));
+        if (bytes.subarray(pos + 4, pos + 8).toString('latin1') === 'tEXt' && data.subarray(0, key.length + 1).toString('latin1') === `${key}\0`)
+          return JSON.parse(Buffer.from(data.subarray(key.length + 1).toString('latin1'), 'base64').toString('utf8'));
+        pos += 12 + length;
+      }
+      return null;
+    };
+    const v2 = cardOf('chara');
+    expect(v2.spec).toBe('chara_card_v2');
+    expect(v2.data.name).toBe('Carded Kay');
+    expect(v2.data.description).toBe('Arrived on a card.\n\nVoice: Clipped and dry.');
+    expect(v2.data.extensions.openquire).toEqual({ personality: 'Arrived on a card.', looks: '', voice: 'Clipped and dry.' });
+    expect(cardOf('ccv3').spec).toBe('chara_card_v3');
+    await expect(block.locator('[role="alert"]')).toHaveCount(0);
+
+    await openLibrary(page);
+    const bare = page.locator('.character-card:not(:has(.portrait img))').first();
+    const name = (await bare.locator('.character-name').innerText()).trim();
+    await bare.locator('.character-open').click();
+    const jsonBlock = page.locator('[data-block="card-export"]');
+    await expect(jsonBlock).toContainText('as a .json file');
+    const [jsonDownload] = await Promise.all([page.waitForEvent('download'), jsonBlock.getByRole('button', { name: 'Export card' }).click()]);
+    expect(jsonDownload.suggestedFilename()).toBe(`${name}.json`);
+    const card = JSON.parse(readFileSync((await jsonDownload.path())!, 'utf8'));
+    expect(card.spec).toBe('chara_card_v2');
+    expect(card.data.name).toBe(name);
   });
 
   test('a starter character is added with its portrait and then reads as already there', async ({ page }) => {

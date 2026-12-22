@@ -12,6 +12,12 @@ modules that follow a generation run as it streams.
 back. `src/app.html` sets the same attribute from the same key before the first paint, so a reload does not flash the
 other layout.
 
+## Card export
+
+`card-export.ts`: `exportCard(characterId)` reads the sheet from `GET /characters/<id>/card`, and downloads a
+SillyTavern card: the portrait redrawn as a PNG with the card written into it (`embedCard` of `#lib/text/st-card`), or
+a `.json` card when there is no portrait. It throws a sentence for the writer when the sheet or portrait cannot be read.
+
 ## Action results
 
 `results.svelte.ts` is where a form action's answer reaches the page. The answer's types (the refusal, its scope, the

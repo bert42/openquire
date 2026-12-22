@@ -1,4 +1,10 @@
-export type StCard = { name: string; description: string; systemPrompt: string };
+import type { CardExtension } from '#lib/text/st-card';
+
+/**
+ * A card as read: its name, the merged description and its system prompt. A card OpenQuire exported also carries the
+ * sheet's own fields (`sheet`) and its tags.
+ */
+export type StCard = { name: string; description: string; systemPrompt: string; sheet?: CardExtension; tags?: string[] };
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -46,5 +52,12 @@ export function parseStCard(bytes: Uint8Array): StCard {
   const card = (parsed?.data ?? parsed) as Record<string, unknown>;
   if (card === null || typeof card !== 'object') throw new Error('This file does not contain valid character JSON');
   const parts = [str(card.description), card.personality ? `Personality: ${str(card.personality)}` : '', card.scenario ? `Scenario: ${str(card.scenario)}` : ''];
-  return { name: str(card.name), description: parts.filter((p) => p.trim() !== '').join('\n\n'), systemPrompt: str(card.system_prompt) };
+  const read: StCard = { name: str(card.name), description: parts.filter((p) => p.trim() !== '').join('\n\n'), systemPrompt: str(card.system_prompt) };
+  const own = (card.extensions as { openquire?: unknown } | null | undefined)?.openquire;
+  if (own !== null && typeof own === 'object') {
+    const o = own as Record<string, unknown>;
+    read.sheet = { personality: str(o.personality), looks: str(o.looks), voice: str(o.voice) };
+    read.tags = Array.isArray(card.tags) ? card.tags.filter((t): t is string => typeof t === 'string') : [];
+  }
+  return read;
 }
