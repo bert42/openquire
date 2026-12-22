@@ -163,9 +163,28 @@
 						{#if chapterPoint}
 							<line x1={point.x} y1={point.y} x2={chapterPoint[0]} y2={chapterPoint[1]} stroke={group.color} stroke-width="0.5" opacity="0.3" />
 						{/if}
-						<circle cx={point.x} cy={point.y} r="3.2" fill={group.color} filter="url(#sky-glow)" />
-						{#if i === 0}
-							<text x={point.x + 7} y={point.y + 4} class="person-name" style={`fill: ${group.color}`}>{group.name}</text>
+						{@const chapter = chapters[point.chapter]}
+						{#if chapter}
+							<a
+								class="person-link"
+								href={`/chapters/${chapter.id}`}
+								aria-label={`${group.name} in chapter ${chapter.number}: ${chapter.title}`}
+								onmouseenter={() => (active = chapter.id)}
+								onmouseleave={() => {
+									if (active === chapter.id) active = null;
+								}}
+								onfocus={() => (active = chapter.id)}
+								onblur={() => {
+									if (active === chapter.id) active = null;
+								}}
+							>
+								<title>{group.name}</title>
+								<circle cx={point.x} cy={point.y} r="9" fill="transparent" />
+								<circle class="person-star" cx={point.x} cy={point.y} r="3.2" fill={group.color} filter="url(#sky-glow)" />
+								{#if i === 0}
+									<text x={point.x + 7} y={point.y + 4} class="person-name" style={`fill: ${group.color}`}>{group.name}</text>
+								{/if}
+							</a>
 						{/if}
 					{/each}
 				</g>
@@ -228,6 +247,18 @@
 		letter-spacing: 0.3em;
 		text-transform: uppercase;
 		opacity: 0.8;
+	}
+	.person-link {
+		cursor: pointer;
+		outline: none;
+	}
+	.person-link:hover .person-star,
+	.person-link:focus-visible .person-star {
+		r: 5px;
+	}
+	.person-link:hover .person-name,
+	.person-link:focus-visible .person-name {
+		text-decoration: underline;
 	}
 	.chapter-link {
 		cursor: pointer;

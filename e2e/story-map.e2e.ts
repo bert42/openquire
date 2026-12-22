@@ -73,7 +73,7 @@ test.describe('the story map', () => {
     await expect(page.locator('[data-map-empty]')).toHaveCount(0);
     await expect(status(page).getByRole('button', { name: /Draw the map|Update the map/ })).toHaveCount(0);
 
-    const links = journey(page).locator('a[href^="/chapters/"]');
+    const links = journey(page).locator('a.chapter-link');
     await expect(links).toHaveCount(4);
     await expect(links.nth(0)).toHaveAttribute('aria-label', 'Chapter 1: Chapter 1');
     await expect(journey(page).locator('text.theme-name')).toHaveText('First stretch');
@@ -92,18 +92,23 @@ test.describe('the story map', () => {
   test('both views show the map, the switch survives a reload, and a chapter link opens the chapter', async ({ page }) => {
     test.setTimeout(30_000);
     await open(page, `/stories/${ids.mapStoryId}/map`);
-    await expect(journey(page).locator('a[href^="/chapters/"]')).toHaveCount(4);
+    await expect(journey(page).locator('a.chapter-link')).toHaveCount(4);
+    // the people's pills and names are links to the chapters they are in
+    const jorren = journey(page).locator('[data-around-row="Jorren"] a.person-link');
+    await expect(jorren).toHaveCount(5);
+    await expect(jorren.nth(0)).toHaveAttribute('aria-label', 'Jorren: first seen in chapter 1');
+    await expect(jorren.nth(2)).toHaveAttribute('aria-label', /^Jorren in chapter 2: /);
     await page.getByRole('button', { name: 'Constellation' }).click();
     await expect(page.getByRole('button', { name: 'Constellation' })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: 'Journey' })).toHaveAttribute('aria-pressed', 'false');
-    await expect(sky(page).locator('a[href^="/chapters/"]')).toHaveCount(4);
+    await expect(sky(page).locator('a.chapter-link')).toHaveCount(4);
     await expect(sky(page).locator('text.theme-name')).toHaveText('First stretch');
     await expect(sky(page).locator('[data-person="Jorren"]')).toContainText('Jorren');
 
     await page.reload();
     await expect(page.getByRole('button', { name: 'Constellation' })).toHaveAttribute('aria-pressed', 'true');
     await expect(sky(page)).toBeVisible();
-    await sky(page).locator('a[href^="/chapters/"]').nth(1).click();
+    await sky(page).locator('a.chapter-link').nth(1).click();
     await expect(page).toHaveURL(new RegExp(`/chapters/${ids.mapChapterIds[1]}$`));
     await expect(page.locator('.chapter-text')).toBeVisible();
   });
@@ -119,7 +124,7 @@ test.describe('the story map', () => {
     await open(page, `/stories/${ids.mapStoryId}/map`);
     await expect(status(page).locator('[data-map-standing]')).toHaveText('1 chapter is new or changed.');
     await expect(status(page).getByRole('button', { name: 'Update the map' })).toBeVisible();
-    const link = journey(page).locator('a[href^="/chapters/"]').nth(1);
+    const link = journey(page).locator('a.chapter-link').nth(1);
     await link.hover();
     await expect(page.locator('[data-map-card]')).toContainText('Chapter 2 · Place 2 · tension 3/10');
 
@@ -137,7 +142,7 @@ test.describe('the story map', () => {
     await expect(failed).toHaveAttribute('role', 'alert');
     await expect(status(page).locator('[data-map-standing]')).toHaveText('1 chapter is new or changed.');
     await expect(status(page).getByRole('button', { name: 'Update the map' })).toBeVisible();
-    const second = journey(page).locator('a[href^="/chapters/"]').nth(1);
+    const second = journey(page).locator('a.chapter-link').nth(1);
     await second.hover();
     await expect(page.locator('[data-map-card]')).toContainText('Not read yet');
   });
@@ -167,10 +172,10 @@ test.describe('the story map', () => {
     await expect(status(page).locator('[data-map-standing]')).toHaveText('2 chapters are new or changed.');
     await expect(status(page).locator('[data-map-failed]')).toHaveCount(0);
     await expect(status(page).getByRole('button', { name: 'Update the map' })).toBeVisible();
-    const first = journey(page).locator('a[href^="/chapters/"]').nth(0);
+    const first = journey(page).locator('a.chapter-link').nth(0);
     await first.hover();
     await expect(page.locator('[data-map-card]')).toContainText('With: Jorren, Guest 1');
-    const second = journey(page).locator('a[href^="/chapters/"]').nth(1);
+    const second = journey(page).locator('a.chapter-link').nth(1);
     await second.hover();
     await expect(page.locator('[data-map-card]')).toContainText('Not read yet');
   });

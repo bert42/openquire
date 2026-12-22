@@ -159,8 +159,14 @@
 				{#each rows as row, r (row.name)}
 					{@const y = layout.base + 84 + r * 22}
 					{@const color = `var(--around-${r % 6})`}
+					{@const firstChapter = chapters[row.chapters[0]!]}
 					<g data-around-row={row.name}>
-						<text x="6" y={y + 4} class="who-name" style={`fill: ${color}`}>{shortPerson(row.name)}</text>
+						{#if firstChapter}
+							<a class="person-link" href={`/chapters/${firstChapter.id}`} aria-label={`${row.name}: first seen in chapter ${firstChapter.number}`}>
+								<title>{row.name}: first seen in chapter {firstChapter.number}</title>
+								<text x="6" y={y + 4} class="who-name" style={`fill: ${color}`}>{shortPerson(row.name)}</text>
+							</a>
+						{/if}
 						{#if row.chapters.length > 1}
 							{@const first = points[row.chapters[0]!]}
 							{@const last = points[row.chapters.at(-1)!]}
@@ -170,8 +176,24 @@
 						{/if}
 						{#each row.chapters as ci (ci)}
 							{@const p = points[ci]}
-							{#if p}
-								<rect x={p[0] - 18} y={y - 5} width="36" height="10" rx="5" style={`fill: ${color}`} opacity="0.85" />
+							{@const chapter = chapters[ci]}
+							{#if p && chapter}
+								<a
+									class="person-link"
+									href={`/chapters/${chapter.id}`}
+									aria-label={`${row.name} in chapter ${chapter.number}: ${chapter.title}`}
+									onmouseenter={() => (active = chapter.id)}
+									onmouseleave={() => {
+										if (active === chapter.id) active = null;
+									}}
+									onfocus={() => (active = chapter.id)}
+									onblur={() => {
+										if (active === chapter.id) active = null;
+									}}
+								>
+									<rect x={p[0] - 30} y={y - 10} width="60" height="20" fill="transparent" />
+									<rect class="pill" x={p[0] - 18} y={y - 5} width="36" height="10" rx="5" style={`fill: ${color}`} opacity="0.85" />
+								</a>
 							{/if}
 						{/each}
 					</g>
@@ -246,6 +268,20 @@
 	.chapter-link {
 		cursor: pointer;
 		outline: none;
+	}
+	.person-link {
+		cursor: pointer;
+		outline: none;
+	}
+	.person-link:hover .pill,
+	.person-link:focus-visible .pill {
+		opacity: 1;
+		stroke: var(--foreground);
+		stroke-width: 1.5;
+	}
+	.person-link:hover .who-name,
+	.person-link:focus-visible .who-name {
+		text-decoration: underline;
 	}
 	.chapter-dot {
 		fill: var(--card);
