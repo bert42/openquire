@@ -16,6 +16,10 @@ export type ChapterRow = {
   summary: string;
   /** The fingerprint of the chapter text the summary was written from (or last checked against by hand); blank: none. */
   summary_of: string;
+  /** The story map's facts for this chapter as JSON; blank: none. */
+  map_facts: string;
+  /** The fingerprint of the chapter text the map facts came from; blank: none. */
+  map_of: string;
 };
 
 export type RevisionRow = { id: number; title: string; body: string; kind: 'create' | 'edit' | 'delete' | 'restore'; created_at: string };
@@ -51,7 +55,7 @@ export const chapters = {
    * @param id chapter id
    */
   get(db: Database, id: number): ChapterRow | null {
-    return (db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of FROM chapters WHERE id = ?').get(id) as ChapterRow | null) ?? null;
+    return (db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of, map_facts, map_of FROM chapters WHERE id = ?').get(id) as ChapterRow | null) ?? null;
   },
 
   /**
@@ -60,7 +64,7 @@ export const chapters = {
    * @param storyId story id
    */
   list(db: Database, storyId: number): ChapterRow[] {
-    return db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of FROM chapters WHERE story_id = ? AND deleted_at IS NULL ORDER BY position').all(storyId) as ChapterRow[];
+    return db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of, map_facts, map_of FROM chapters WHERE story_id = ? AND deleted_at IS NULL ORDER BY position').all(storyId) as ChapterRow[];
   },
 
   /**
@@ -69,7 +73,7 @@ export const chapters = {
    * @param storyId story id
    */
   trashed(db: Database, storyId: number): ChapterRow[] {
-    return db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of FROM chapters WHERE story_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC').all(storyId) as ChapterRow[];
+    return db.query('SELECT id, story_id, position, title, body, origin, deleted_at, pov_character_id, summary, summary_of, map_facts, map_of FROM chapters WHERE story_id = ? AND deleted_at IS NOT NULL ORDER BY deleted_at DESC, id DESC').all(storyId) as ChapterRow[];
   },
 
   /**

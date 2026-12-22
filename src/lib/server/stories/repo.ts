@@ -29,6 +29,10 @@ export type StoryRow = {
   full_chapters: number;
   /** Words and phrases the writer is told never to use, one per line as typed (see #lib/text/banned). */
   banned_phrases: string;
+  /** The story map's themes as JSON (chapter ids); blank: none. */
+  map_themes: string;
+  /** The fingerprint of the chapters the themes were made from; blank: none. */
+  map_themes_of: string;
   created_at: string;
   updated_at: string;
 };

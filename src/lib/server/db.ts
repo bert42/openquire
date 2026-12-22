@@ -538,6 +538,37 @@ CREATE INDEX summary_runs_chapter ON summary_runs(chapter_id);
   `
 ALTER TABLE stories ADD COLUMN banned_phrases TEXT NOT NULL DEFAULT '';
 `,
+  // 27: the story map: facts and their fingerprint per chapter, themes and their fingerprint per story, the `map`
+  // generation kind (generations rebuilt as in 25, ids still never reused) and a run per chapter or themes ask
+  `
+ALTER TABLE chapters ADD COLUMN map_facts TEXT NOT NULL DEFAULT '';
+ALTER TABLE chapters ADD COLUMN map_of TEXT NOT NULL DEFAULT '';
+ALTER TABLE stories ADD COLUMN map_themes TEXT NOT NULL DEFAULT '';
+ALTER TABLE stories ADD COLUMN map_themes_of TEXT NOT NULL DEFAULT '';
+CREATE TABLE generations_v27 (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL CHECK (kind IN ('brainstorm','draft','check','rewrite','notes','sheet','picture','plan','scene','story_picture','cast','summary','map')),
+  thread_id INTEGER REFERENCES threads(id) ON DELETE CASCADE,
+  story_id INTEGER REFERENCES stories(id) ON DELETE CASCADE,
+  owner_id INTEGER,
+  target_id INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','streaming','done','error','aborted')),
+  request_json TEXT NOT NULL,
+  error TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), finished_at TEXT,
+  CHECK ((thread_id IS NOT NULL) + (story_id IS NOT NULL) + (owner_id IS NOT NULL) = 1));
+INSERT INTO generations_v27 (id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at)
+  SELECT id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at FROM generations;
+DROP TABLE generations;
+ALTER TABLE generations_v27 RENAME TO generations;
+CREATE TABLE map_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  story_id INTEGER NOT NULL REFERENCES stories(id) ON DELETE CASCADE,
+  chapter_id INTEGER REFERENCES chapters(id) ON DELETE CASCADE,            -- null: a themes run
+  body_of TEXT NOT NULL,                                                  -- the fingerprint of what was sent (a chapter's text, or the themes' chapters)
+  stored INTEGER NOT NULL DEFAULT 0 CHECK (stored IN (0,1)),
+  reply TEXT NOT NULL DEFAULT '', reasoning TEXT NOT NULL DEFAULT '', model TEXT, usage_json TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')));
+CREATE INDEX map_runs_story ON map_runs(story_id);
+`,
 ];
 
 /**

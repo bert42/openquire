@@ -17,7 +17,7 @@ function buildV7Db(): Database {
 test('migration 8 adds the stored test outcome, untested for existing connections', () => {
   const db = buildV7Db();
   migrate(db);
-  expect(version(db)).toBe(26);
+  expect(version(db)).toBe(27);
   expect(db.query('SELECT test_status, tested_at, model_count, test_error FROM connections').get()).toEqual({
     test_status: null,
     tested_at: null,

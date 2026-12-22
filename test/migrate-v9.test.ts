@@ -22,7 +22,7 @@ const schemaObjects = (db: Database) => db.query("SELECT type, name, tbl_name, s
 const otherTables = (db: Database) =>
   db
     .query(
-      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT IN ('stories', 'characters', 'threads', 'chapters', 'generations', 'character_drafts', 'picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts', 'cast_runs', 'cast_suggestions', 'cast_snapshots', 'cast_people', 'character_gallery', 'summary_runs') ORDER BY name",
+      "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT IN ('stories', 'characters', 'threads', 'chapters', 'generations', 'character_drafts', 'picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts', 'cast_runs', 'cast_suggestions', 'cast_snapshots', 'cast_people', 'character_gallery', 'summary_runs', 'map_runs') ORDER BY name",
     )
     .all();
 
@@ -103,6 +103,8 @@ test('migration 10 rebuilds characters and stories without the old columns and l
     { name: 'summarize_older', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0, hidden: 0 },
     { name: 'full_chapters', type: 'INTEGER', notnull: 1, dflt_value: '5', pk: 0, hidden: 0 },
     { name: 'banned_phrases', type: 'TEXT', notnull: 1, dflt_value: "''", pk: 0, hidden: 0 },
+    { name: 'map_themes', type: 'TEXT', notnull: 1, dflt_value: "''", pk: 0, hidden: 0 },
+    { name: 'map_themes_of', type: 'TEXT', notnull: 1, dflt_value: "''", pk: 0, hidden: 0 },
   ];
   const storyRows = (db.query('SELECT * FROM stories ORDER BY id').all() as Record<string, unknown>[]).map(({ character_id: _c, ...rest }) => rest);
   const libraryBefore = library(db);
@@ -112,15 +114,15 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   migrate(db);
 
-  expect(version(db)).toBe(26);
+  expect(version(db)).toBe(27);
   expect(foreignKeys(db)).toBe(1);
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
   // every table keeps its rows; characters loses only the two placeholders, and later migrations add empty tables
   const after = counts(db);
-  expect(after).toEqual({ ...before, characters: before.characters! - 2, character_drafts: 0, picture_settings: 0, picture_drafts: 0, plan_chapters: 0, plan_runs: 0, plan_directions: 0, story_pictures: 0, story_picture_drafts: 0, cast_runs: 0, cast_suggestions: 0, cast_snapshots: 0, cast_people: 0, character_gallery: before.character_pictures!, summary_runs: 0 });
+  expect(after).toEqual({ ...before, characters: before.characters! - 2, character_drafts: 0, picture_settings: 0, picture_drafts: 0, plan_chapters: 0, plan_runs: 0, plan_directions: 0, story_pictures: 0, story_picture_drafts: 0, cast_runs: 0, cast_suggestions: 0, cast_snapshots: 0, cast_people: 0, character_gallery: before.character_pictures!, summary_runs: 0, map_runs: 0 });
   // no index, trigger or view is lost, and no other table's definition changed (the new picture tables' own indexes are
   // not part of the old schema)
-  const newTables = new Set(['picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts', 'cast_people', 'character_gallery', 'summary_runs']);
+  const newTables = new Set(['picture_settings', 'picture_drafts', 'plan_chapters', 'plan_runs', 'plan_directions', 'story_pictures', 'story_picture_drafts', 'cast_people', 'character_gallery', 'summary_runs', 'map_runs']);
   expect(schemaObjects(db).filter((o) => !newTables.has((o as { tbl_name: string }).tbl_name))).toEqual(objects);
   expect(otherTables(db)).toEqual(others);
 
@@ -146,6 +148,8 @@ test('migration 10 rebuilds characters and stories without the old columns and l
       summarize_older: 0,
       full_chapters: 5,
       banned_phrases: '',
+      map_themes: '',
+      map_themes_of: '',
     })),
   );
   expect((db.query('PRAGMA foreign_key_list(stories)').all() as { table: string; from: string; to: string; on_delete: string }[]).map((f) => [f.table, f.from, f.to, f.on_delete])).toEqual([
@@ -163,7 +167,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   // running it again does nothing
   migrate(db);
-  expect(version(db)).toBe(26);
+  expect(version(db)).toBe(27);
   db.close();
 });
 
@@ -221,7 +225,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
   v9.exec(`VACUUM INTO '${path}'`);
   v9.close();
   const db = openDb(path);
-  expect(version(db)).toBe(26);
+  expect(version(db)).toBe(27);
   expect(foreignKeys(db)).toBe(1);
   db.close();
   expect(existsSync(path + '.bak-v9')).toBe(true);
@@ -235,7 +239,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
 test('a fresh database is at version 10 with the library columns', () => {
   const db = new Database(':memory:');
   migrate(db);
-  expect(version(db)).toBe(26);
+  expect(version(db)).toBe(27);
   expect(columns(db, 'characters')).toEqual(['id', 'owner_id', 'name', 'personality', 'voice', 'tags', 'picture_version', 'created_at', 'updated_at', 'looks']);
   expect(columns(db, 'stories')).not.toContain('character_id');
   db.close();

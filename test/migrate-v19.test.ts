@@ -15,7 +15,7 @@ test('migration 19 keeps every generation row, takes the story picture kinds and
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(27);
   expect(db.query(`SELECT ${cols} FROM generations ORDER BY id`).all()).toEqual(before);
   expect(db.query('SELECT scene_style FROM picture_settings').get()).toEqual({ scene_style: '' });
   const draft = Number(db.query("INSERT INTO story_picture_drafts (story_id, angle) VALUES (1, 'a threshold')").run().lastInsertRowid);

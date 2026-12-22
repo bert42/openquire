@@ -18,7 +18,7 @@ test('migration 24 copies a portrait into the gallery, marked as the portrait, w
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(27);
   const rows = db.query('SELECT character_id, mime, bytes, thumb, is_portrait FROM character_gallery ORDER BY id').all() as {
     character_id: number;
     mime: string;

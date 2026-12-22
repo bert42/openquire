@@ -16,7 +16,7 @@ function v24(): Database {
 test('migration 25 adds the summary columns with their defaults and keeps the generation rows', () => {
   const db = v24();
   migrate(db);
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(27);
   expect(db.query('SELECT summary, summary_of FROM chapters ORDER BY id').all()).toEqual([
     { summary: '', summary_of: '' },
     { summary: '', summary_of: '' },
