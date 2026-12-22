@@ -1,16 +1,17 @@
-/** How a story's map is drawn: the tension curve (the default), or the night-sky constellation. */
-export type MapView = 'journey' | 'sky';
+/** How a story's map is drawn: the tension curve (the default), the night-sky constellation, or the circle around the central character. */
+export type MapView = 'journey' | 'sky' | 'circle';
 
 /** The `localStorage` key the choice is kept under; journey, the default, clears it. */
 export const MAP_VIEW_KEY = 'openquire.map.view';
 
 /**
- * The stored view: 'sky' when that was chosen, 'journey' when nothing (or something unknown) is stored or storage is
+ * The stored view: 'sky' or 'circle' when that was chosen, 'journey' when nothing (or something unknown) is stored or storage is
  * unavailable.
  */
 export function readMapView(): MapView {
   try {
-    return localStorage.getItem(MAP_VIEW_KEY) === 'sky' ? 'sky' : 'journey';
+    const stored = localStorage.getItem(MAP_VIEW_KEY);
+    return stored === 'sky' || stored === 'circle' ? stored : 'journey';
   } catch {
     return 'journey';
   }

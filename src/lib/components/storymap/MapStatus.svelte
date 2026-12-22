@@ -23,12 +23,13 @@
 	 * @param running the live run as the page data knows it
 	 */
 	function liveLine(running: NonNullable<MapStanding['running']>): string {
+		if (running.part === 'people') return 'Working out who is who…';
 		if (running.chapterNumber === null) return 'Naming the themes…';
 		return `Reading chapter ${running.chapterNumber}… (${running.left} left)`;
 	}
 
 	const label = $derived(standing.read === 0 ? 'Draw the map' : 'Update the map');
-	const showButton = $derived(standing.read === 0 || standing.pending > 0 || standing.themesStale);
+	const showButton = $derived(standing.read === 0 || standing.pending > 0 || standing.themesStale || standing.circleStale);
 </script>
 
 <div class="map-status grid gap-2" data-block="map-status">

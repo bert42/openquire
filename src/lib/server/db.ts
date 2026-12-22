@@ -569,6 +569,14 @@ CREATE TABLE map_runs (
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX map_runs_story ON map_runs(story_id);
 `,
+  // 28: the story map's Circle: who stands around the central character and what they are to them (JSON), the
+  // fingerprint of what it was judged from, and which story-level part a map run without a chapter is ('' themes,
+  // 'people' the Circle)
+  `
+ALTER TABLE stories ADD COLUMN map_people TEXT NOT NULL DEFAULT '';
+ALTER TABLE stories ADD COLUMN map_people_of TEXT NOT NULL DEFAULT '';
+ALTER TABLE map_runs ADD COLUMN part TEXT NOT NULL DEFAULT '' CHECK (part IN ('','people'));
+`,
 ];
 
 /**

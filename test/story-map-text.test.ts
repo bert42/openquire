@@ -4,6 +4,9 @@ import {
   jsonIn,
   mapStandingLine,
   mapTitle,
+  circlePeople,
+  parseBonds,
+  storedCircle,
   parseFacts,
   parseThemes,
   storedFacts,
@@ -185,4 +188,42 @@ test('mapTitle drops a leading "Chapter N" and falls back to it', () => {
   expect(mapTitle('Chapter 4', 4)).toBe('Chapter 4');
   expect(mapTitle('  ', 7)).toBe('Chapter 7');
   expect(mapTitle('Chapters of salt', 1)).toBe('Chapters of salt');
+});
+
+test('parseBonds keeps the listed names, clamps the bond and falls back on side', () => {
+  const reply = 'Here.\n```json\n{"people":[{"name":"jorren","bond":"7","side":"WITH","words":"  her  guide "},{"name":"Nobody","bond":2},{"name":"Sall","side":"sideways"},{"name":"Jorren","bond":1}]}\n```';
+  expect(parseBonds(reply, ['Jorren', 'Sall', 'Edda'])).toEqual([
+    { name: 'Jorren', bond: 5, side: 'with', words: 'her guide' },
+    { name: 'Sall', bond: 3, side: 'neither', words: '' },
+  ]);
+  expect(parseBonds('[{"name":"Sall","bond":0,"side":"against"}]', ['Sall'])).toEqual([{ name: 'Sall', bond: 1, side: 'against', words: '' }]);
+  expect(parseBonds('I could not do that.', ['Sall'])).toBeNull();
+  expect(parseBonds('{"suggestions":[]}', ['Sall'])).toEqual([]);
+});
+
+test('storedCircle reads what is stored and gives null for blank or broken text', () => {
+  expect(storedCircle('')).toBeNull();
+  expect(storedCircle('{nope')).toBeNull();
+  expect(storedCircle('{"center":"","people":[]}')).toBeNull();
+  expect(storedCircle('{"center":"Mira","people":[{"name":"Jorren","bond":4,"side":"both","words":"x"}]}')).toEqual({ center: 'Mira', people: [{ name: 'Jorren', bond: 4, side: 'both', words: 'x' }] });
+});
+
+test('circlePeople puts the most present cast member at the centre and keeps the others in order of appearance', () => {
+  const people = [['Mira', 'Old Tam'], ['mira', 'Jorren', 'Sall'], ['Mira', 'JORREN'], ['Mira', 'Old Tam']];
+  expect(circlePeople(people, ['Ewan', 'Mira'])).toEqual({
+    center: 'Mira',
+    people: [
+      { name: 'Old Tam', chapters: [0, 3] },
+      { name: 'Jorren', chapters: [1, 2] },
+      { name: 'Sall', chapters: [1] },
+    ],
+  });
+  // no cast member is named: the person in the most chapters is the centre
+  expect(circlePeople(people, ['Ewan']).center).toBe('Mira');
+  expect(circlePeople([], ['Mira'])).toEqual({ center: null, people: [] });
+  // at most 24 around the centre, the most present kept
+  const crowd = [['Mira', ...Array.from({ length: 30 }, (_, i) => `p${i}`)], ['Mira', 'p29']];
+  const kept = circlePeople(crowd, ['Mira']).people;
+  expect(kept).toHaveLength(24);
+  expect(kept.at(-1)!.name).toBe('p29');
 });

@@ -93,6 +93,18 @@ test.describe('the story map', () => {
     test.setTimeout(30_000);
     await open(page, `/stories/${ids.mapStoryId}/map`);
     await expect(journey(page).locator('a.chapter-link')).toHaveCount(4);
+    // the Circle: nobody of the cast is named, so the person in every chapter is the centre and the guests stand around
+    await page.getByRole('button', { name: 'Circle' }).click();
+    const circle = page.locator('[data-block="story-map"] .circle-wrap');
+    await expect(circle.locator('[data-circle-center]')).toHaveAttribute('data-circle-center', 'Jorren');
+    await expect(circle.locator('a.person-link')).toHaveCount(4);
+    const guest = circle.locator('a[data-circle-person="Guest 1"]');
+    await expect(guest).toHaveAttribute('href', /\/chapters\/\d+$/);
+    await expect(guest).toContainText('met on the road 1');
+    await guest.hover();
+    await expect(circle.locator('[data-circle-card]')).toContainText('on their side · bond 5/5');
+    await expect(circle.locator('[data-circle-card]')).toContainText('Chapter 1');
+    await page.getByRole('button', { name: 'Journey' }).click();
     // the people's pills and names are links to the chapters they are in
     const jorren = journey(page).locator('[data-around-row="Jorren"] a.person-link');
     await expect(jorren).toHaveCount(5);

@@ -26,7 +26,7 @@ test('migration 27 adds the map columns with their defaults and keeps every gene
   const db = v26();
   const before = db.query('SELECT id, kind, thread_id, story_id, owner_id, target_id, status, request_json, error, created_at, finished_at FROM generations ORDER BY id').all();
   migrate(db);
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(27);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(28);
   expect(db.query('SELECT map_facts, map_of FROM chapters ORDER BY id').all()).toEqual([
     { map_facts: '', map_of: '' },
     { map_facts: '', map_of: '' },

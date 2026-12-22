@@ -92,7 +92,7 @@ test('migration 26 adds the column, empty for the stories there are', () => {
   migrate(db, MIGRATIONS.slice(0, 25));
   db.query("INSERT INTO stories (id, title, generate_template, owner_id) VALUES (1, 'Tide', 'g', 1)").run();
   migrate(db);
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(27);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(28);
   expect(db.query('SELECT banned_phrases FROM stories WHERE id = 1').get()).toEqual({ banned_phrases: '' });
   db.close();
 });

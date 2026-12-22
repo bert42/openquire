@@ -5,11 +5,12 @@
 	import MapStatus from '#lib/components/storymap/MapStatus.svelte';
 	import Journey from '#lib/components/storymap/Journey.svelte';
 	import Constellation from '#lib/components/storymap/Constellation.svelte';
+	import Circle from '#lib/components/storymap/Circle.svelte';
 	import { applyMapView, readMapView, type MapView } from '#lib/client/map-view';
 	import type { PageProps } from './$types';
 
 	/**
-	 * A story's map page: the Journey (tension curve) or the Constellation (night-sky star map) of the same facts, with
+	 * A story's map page: the Journey (tension curve) or the Constellation (night-sky star map) or the Circle (who stands around the central character) of the same facts, with
 	 * the standing line, the Draw/Update the map button and the themes the editor named.
 	 */
 	let { data, form }: PageProps = $props();
@@ -42,6 +43,7 @@
 				<div class="view-switch" role="group" aria-label="How the map is drawn">
 					<button type="button" aria-pressed={view === 'journey'} onclick={() => show('journey')}>Journey</button>
 					<button type="button" aria-pressed={view === 'sky'} onclick={() => show('sky')}>Constellation</button>
+					<button type="button" aria-pressed={view === 'circle'} onclick={() => show('circle')}>Circle</button>
 				</div>
 			</div>
 			<MapStatus standing={data.standing} {form} />
@@ -55,8 +57,12 @@
 				{/if}
 				{#if view === 'journey'}
 					<Journey chapters={data.chapters} themes={data.themes} always={data.always} />
-				{:else}
+				{:else if view === 'sky'}
 					<Constellation chapters={data.chapters} themes={data.themes} always={data.always} />
+				{:else if data.circle && data.circle.people.length > 0}
+					<Circle circle={data.circle} />
+				{:else}
+					<p class="muted empty-state" data-circle-empty>Nobody else is named in the chapters read so far, so there is no circle to draw yet.</p>
 				{/if}
 			{/if}
 		</div>

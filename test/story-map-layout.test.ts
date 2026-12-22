@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { aroundRows, journeyLayout, MOOD_COLOR, satellites, skyLayout, smoothPath } from '../src/lib/text/story-map-layout';
+import { aroundRows, circleLayout, journeyLayout, MOOD_COLOR, satellites, skyLayout, smoothPath } from '../src/lib/text/story-map-layout';
 import { MOODS } from '../src/lib/text/story-map';
 
 test('smoothPath writes the mockup curve, one point or none', () => {
@@ -121,4 +121,21 @@ test('MOOD_COLOR has one colour for every mood', () => {
     dark: '#b0445a',
     bright: '#f3e6a0',
   });
+});
+
+test('circleLayout puts people round the centre by order, nearer for a stronger bond, bigger for more chapters', () => {
+  expect(circleLayout([])).toEqual({ width: 1000, height: 840, center: [500, 410], rings: [125, 185, 245, 300, 350], points: [], radius: [] });
+  const out = circleLayout([
+    { bond: 5, count: 1 },
+    { bond: 1, count: 20 },
+    { bond: null, count: 3 },
+    { bond: 3, count: 0 },
+  ]);
+  expect(out.points).toEqual([
+    [500, 285],
+    [850, 410],
+    [500, 760],
+    [255, 410],
+  ]);
+  expect(out.radius).toEqual([8.5, 19, 11.5, 8.5]);
 });

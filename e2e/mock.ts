@@ -3,7 +3,7 @@ import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
 import { CAST_INSTRUCTION } from '../src/lib/server/castsuggest/prompts';
 import { SUMMARY_INSTRUCTION } from '../src/lib/server/summaries/prompts';
-import { MAP_INSTRUCTION, THEMES_INSTRUCTION } from '../src/lib/server/storymap/prompts';
+import { MAP_INSTRUCTION, PEOPLE_INSTRUCTION, THEMES_INSTRUCTION } from '../src/lib/server/storymap/prompts';
 import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
 import { CAST_PEOPLE, CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
@@ -151,6 +151,11 @@ export function replyFor(body: any): MockReply {
   // the story map's themes: one theme over the first two chapters
   if (system.includes(THEMES_INSTRUCTION)) {
     return streamed(JSON.stringify({ themes: [{ name: 'First stretch', from: 1, to: 2 }] }));
+  }
+  // the story map's Circle: every listed person judged the same way, by their place in the list
+  if (system.includes(PEOPLE_INSTRUCTION)) {
+    const names = [...lastUserText(body).matchAll(/^- (.+) \(chapters? [\d, ]+\)$/gm)].map((m) => m[1]!);
+    return streamed(JSON.stringify({ people: names.map((name, i) => ({ name, bond: 5 - (i % 5), side: ['with', 'against', 'both', 'neither'][i % 4], words: `met on the road ${i + 1}` })) }));
   }
   // FAIL also keys on the model id: the connection test sends a fixed prompt, so a model named FAIL is how it is failed.
   const text = `${lastUserText(body)} ${typeof body?.model === 'string' ? body.model : ''}`;

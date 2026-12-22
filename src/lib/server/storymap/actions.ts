@@ -1,12 +1,12 @@
 import type { Database } from 'bun:sqlite';
-import { castInputFor } from '../cast/repo';
+import { cast, castInputFor } from '../cast/repo';
 import { UserError } from '../errors';
 import { stories, type StoryRow } from '../stories/repo';
 import { chapters } from '../storyline/repo';
 import { availability } from '../summaries/actions';
 import { fingerprint } from '../summaries/runs';
-import { storedFacts, storedThemes, type ChapterFacts, type Theme } from '#lib/text/story-map';
-import { liveMap, MAP_BUSY_TEXT, pendingChapters, startNext, stopMap, themesDue } from './runs';
+import { storedCircle, storedFacts, storedThemes, type ChapterFacts, type Side, type Theme } from '#lib/text/story-map';
+import { circleDue, circleInput, liveMap, MAP_BUSY_TEXT, pendingChapters, startNext, stopMap, themesDue } from './runs';
 
 type Env = Record<string, string | undefined>;
 
@@ -20,10 +20,12 @@ export type MapStanding = {
   pending: number;
   /** Whether the themes should be named again (re-ordering or new facts make them older). */
   themesStale: boolean;
+  /** Whether the Circle should be judged again (new facts, or someone else at the centre). */
+  circleStale: boolean;
   /** Whether the editor can draw the map: ok, not on the free trial, or the editor is not set up. */
   available: 'ok' | 'trial' | 'no-editor';
-  /** The live run to follow; chapterNumber is null for a themes run; left counts the chapters still to read after it. */
-  running: { generationId: number; chapterNumber: number | null; left: number } | null;
+  /** The live run to follow: which part it is, the chapter's number for a chapter run, and the chapters still to read after it. */
+  running: { generationId: number; part: 'chapter' | 'themes' | 'people'; chapterNumber: number | null; left: number } | null;
   /** Why the newest map run failed, or that its answer could not be read; null otherwise. */
   failed: string | null;
 };
@@ -46,6 +48,30 @@ export type MapView = {
   themes: Theme[];
   /** Cast members named in every chapter that has facts (the author's spelling). */
   always: string[];
+  /** The Circle: the central character and everyone around them; null when no chapter names anybody. */
+  circle: MapCircle | null;
+};
+
+/** One person around the centre of the Circle. */
+export type CirclePerson = {
+  name: string;
+  /** The numbers of the chapters they are in, in story order. */
+  chapters: number[];
+  /** The chapter they first appear in. */
+  firstChapterId: number;
+  /** How much they matter to the centre (1 to 5), which side they are on and a few words; null until the editor judged them. */
+  bond: number | null;
+  side: Side | null;
+  words: string;
+};
+
+/** The Circle as the Map page draws it. */
+export type MapCircle = {
+  /** The central character; characterId and pictureVersion are set for a cast member (pictureVersion 0: no portrait). */
+  center: { name: string; characterId: number | null; pictureVersion: number };
+  people: CirclePerson[];
+  /** Pairs of people (indexes into people) who are in a chapter together. */
+  pairs: [number, number][];
 };
 
 /** The owner's story, or a 404. */
@@ -66,13 +92,13 @@ function failedOf(db: Database, storyId: number, live: boolean): string | null {
   if (live) return null;
   const newest = db
     .query(
-      "SELECT g.status, g.error, r.chapter_id AS chapterId, r.stored AS stored FROM generations g LEFT JOIN map_runs r ON r.id = g.target_id WHERE g.kind = 'map' AND g.story_id = ? ORDER BY g.id DESC LIMIT 1",
+      "SELECT g.status, g.error, r.chapter_id AS chapterId, r.stored AS stored, r.part AS part FROM generations g LEFT JOIN map_runs r ON r.id = g.target_id WHERE g.kind = 'map' AND g.story_id = ? ORDER BY g.id DESC LIMIT 1",
     )
-    .get(storyId) as { status: string; error: string | null; chapterId: number | null; stored: number | null } | null;
+    .get(storyId) as { status: string; error: string | null; chapterId: number | null; stored: number | null; part: string | null } | null;
   if (!newest) return null;
   if (newest.status === 'error') return newest.error ?? null;
   if (newest.status !== 'done' || newest.stored === null || newest.stored !== 0) return null;
-  if (newest.chapterId === null) return "The model's answer for the themes could not be read. Try again.";
+  if (newest.chapterId === null) return newest.part === 'people' ? "The model's answer for the circle could not be read. Try again." : "The model's answer for the themes could not be read. Try again.";
   const chapter = chapters.get(db, newest.chapterId);
   if (!chapter) return null;
   return `The model's answer for chapter ${chapter.position} could not be read. Try again.`;
@@ -89,12 +115,13 @@ function standingOf(db: Database, story: StoryRow, list: ReturnType<typeof chapt
   let running: MapStanding['running'] = null;
   if (live) {
     if (live.chapterId === null) {
-      running = { generationId: live.generationId, chapterNumber: null, left: 0 };
+      running = { generationId: live.generationId, part: live.part, chapterNumber: null, left: 0 };
     } else {
       const chapter = chapters.get(db, live.chapterId);
       const pending = pendingChapters(db, story.id);
       running = {
         generationId: live.generationId,
+        part: 'chapter',
         chapterNumber: chapter ? chapter.position : null,
         left: pending.filter((c) => c.id !== live.chapterId).length,
       };
@@ -105,10 +132,39 @@ function standingOf(db: Database, story: StoryRow, list: ReturnType<typeof chapt
     read: list.filter((c) => storedFacts(c.map_facts) !== null).length,
     pending: pendingChapters(db, story.id).length,
     themesStale: themesDue(db, story.id),
+    circleStale: circleDue(db, story.id),
     available: availability(db, story.id),
     running,
     failed: failedOf(db, story.id, live !== null),
   };
+}
+
+/**
+ * The story's Circle: the centre and the people from the facts as they are now, each with the editor's judgement when
+ * the stored Circle has one for that name and was judged around the same centre.
+ * @param db open database
+ * @param story the story
+ * @param list its live chapters in story order
+ */
+function circleOf(db: Database, story: StoryRow, list: ReturnType<typeof chapters.list>): MapCircle | null {
+  const input = circleInput(db, story.id);
+  if (input.center === null) return null;
+  const centerKey = input.center.toLowerCase();
+  const member = cast.list(db, story.id).find((m) => m.name.trim().toLowerCase() === centerKey);
+  const stored = storedCircle(story.map_people);
+  const judged = new Map((stored && stored.center.toLowerCase() === centerKey ? stored.people : []).map((b) => [b.name.toLowerCase(), b]));
+  const idOf = new Map(list.map((c) => [c.position, c.id]));
+  const people: CirclePerson[] = input.people.map((p) => {
+    const bond = judged.get(p.name.toLowerCase());
+    return { name: p.name, chapters: p.chapters, firstChapterId: idOf.get(p.chapters[0]!)!, bond: bond?.bond ?? null, side: bond?.side ?? null, words: bond?.words ?? '' };
+  });
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < people.length; i++) {
+    for (let j = i + 1; j < people.length; j++) {
+      if (people[i]!.chapters.some((n) => people[j]!.chapters.includes(n))) pairs.push([i, j]);
+    }
+  }
+  return { center: { name: member?.name ?? input.center, characterId: member?.characterId ?? null, pictureVersion: member?.pictureVersion ?? 0 }, people, pairs };
 }
 
 /**
@@ -151,6 +207,7 @@ export function view(db: Database, ownerId: number, storyId: number): MapView {
     chapters: chaptersView,
     themes,
     always,
+    circle: circleOf(db, story, list),
   };
 }
 

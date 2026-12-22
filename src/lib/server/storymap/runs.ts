@@ -7,9 +7,9 @@ import { stories } from '../stories/repo';
 import { chapters, type ChapterRow } from '../storyline/repo';
 import { abortGeneration, type EndStatus } from '../workbench/generations';
 import { startRun } from '../workbench/runs';
-import { parseFacts, parseThemes, storedFacts } from '#lib/text/story-map';
+import { circlePeople, parseBonds, parseFacts, parseThemes, storedFacts } from '#lib/text/story-map';
 import { fingerprint } from '../summaries/runs';
-import { buildMapMessages, buildThemesMessages, type ThemesChapter } from './prompts';
+import { buildMapMessages, buildPeopleMessages, buildThemesMessages, type PeopleChapter, type ThemesChapter } from './prompts';
 
 type Env = Record<string, string | undefined>;
 
@@ -55,8 +55,52 @@ export function themesDue(db: Database, storyId: number): boolean {
   return count >= 4 && story.map_themes_of !== themesFingerprint(db, storyId);
 }
 
-/** The story's pending or streaming map generation, with the chapter it reads (null for a themes run). */
-export type LiveMap = { generationId: number; chapterId: number | null };
+/** The Circle of a story as its facts give it: the centre, and the other people with the numbers of their chapters. */
+export type CircleInput = { center: string | null; people: { name: string; chapters: number[] }[] };
+
+/**
+ * Who the story's Circle is drawn around and who stands around them, from the chapters that have facts.
+ * @param db open database
+ * @param storyId story id
+ */
+export function circleInput(db: Database, storyId: number): CircleInput {
+  const withFacts = chapters.list(db, storyId).flatMap((c) => {
+    const facts = storedFacts(c.map_facts);
+    return facts ? [{ number: c.position, people: facts.people }] : [];
+  });
+  const circle = circlePeople(
+    withFacts.map((c) => c.people),
+    castInputFor(db, storyId).members.map((m) => m.name),
+  );
+  return { center: circle.center, people: circle.people.map((p) => ({ name: p.name, chapters: p.chapters.map((i) => withFacts[i]!.number) })) };
+}
+
+/**
+ * The fingerprint of what the Circle is judged from: the chapters' facts and who is at the centre.
+ * @param db open database
+ * @param storyId story id
+ * @param center the central character's name
+ */
+export function circleFingerprint(db: Database, storyId: number, center: string): string {
+  return fingerprint(themesFingerprint(db, storyId) + '|' + center.toLowerCase());
+}
+
+/**
+ * Whether the story's Circle should be judged: there is a centre with at least one other person, and the stored Circle
+ * was judged from different facts.
+ * @param db open database
+ * @param storyId story id
+ */
+export function circleDue(db: Database, storyId: number): boolean {
+  const story = stories.byId(db, storyId);
+  if (!story) return false;
+  const circle = circleInput(db, storyId);
+  if (circle.center === null || circle.people.length === 0) return false;
+  return story.map_people_of !== circleFingerprint(db, storyId, circle.center);
+}
+
+/** The story's pending or streaming map generation: the chapter it reads, or which story-level part it is. */
+export type LiveMap = { generationId: number; chapterId: number | null; part: 'chapter' | 'themes' | 'people' };
 
 /**
  * The story's pending or streaming map run, or null when none is live.
@@ -66,10 +110,11 @@ export type LiveMap = { generationId: number; chapterId: number | null };
 export function liveMap(db: Database, storyId: number): LiveMap | null {
   const row = db
     .query(
-      "SELECT g.id AS generationId, r.chapter_id AS chapterId FROM generations g JOIN map_runs r ON r.id = g.target_id WHERE g.kind = 'map' AND g.story_id = ? AND g.status IN ('pending','streaming') ORDER BY g.id DESC LIMIT 1",
+      "SELECT g.id AS generationId, r.chapter_id AS chapterId, r.part AS part FROM generations g JOIN map_runs r ON r.id = g.target_id WHERE g.kind = 'map' AND g.story_id = ? AND g.status IN ('pending','streaming') ORDER BY g.id DESC LIMIT 1",
     )
-    .get(storyId) as { generationId: number; chapterId: number | null } | null;
-  return row ?? null;
+    .get(storyId) as { generationId: number; chapterId: number | null; part: string } | null;
+  if (!row) return null;
+  return { generationId: row.generationId, chapterId: row.chapterId, part: row.chapterId !== null ? 'chapter' : row.part === 'people' ? 'people' : 'themes' };
 }
 
 /**
@@ -104,6 +149,22 @@ function themesChapters(db: Database, storyId: number): ThemesChapter[] {
 }
 
 /**
+ * The chapters that have facts, as a Circle request tells them: the chapter's summary when it has one, else its key
+ * event.
+ * @param db open database
+ * @param storyId story id
+ */
+function peopleChapters(db: Database, storyId: number): PeopleChapter[] {
+  const list: PeopleChapter[] = [];
+  for (const chapter of chapters.list(db, storyId)) {
+    const facts = storedFacts(chapter.map_facts);
+    if (!facts) continue;
+    list.push({ number: chapter.position, title: chapter.title, told: chapter.summary.trim() !== '' ? chapter.summary : facts.event });
+  }
+  return list;
+}
+
+/**
  * Starts the next map run of a story: the first chapter that is new or changed; when none is, the themes if at least
  * four chapters have facts and the stored themes are older; otherwise nothing. The run belongs to the story and is no
  * notes, cast, plan or summary run: it neither waits for one nor makes one wait. Only one map run runs per story.
@@ -118,7 +179,9 @@ function themesChapters(db: Database, storyId: number): ThemesChapter[] {
 export function startNext(db: Database, env: Env, storyId: number): { generationId: number } | null {
   if (liveMap(db, storyId) !== null) throw new UserError(MAP_BUSY_TEXT, 409);
   const pending = pendingChapters(db, storyId)[0];
-  if (!pending && !themesDue(db, storyId)) return null;
+  const themes = !pending && themesDue(db, storyId);
+  const people = !pending && !themes && circleDue(db, storyId);
+  if (!pending && !themes && !people) return null;
   const story = stories.byId(db, storyId);
   if (!story) throw new UserError('Story not found', 404);
 
@@ -143,6 +206,30 @@ export function startNext(db: Database, env: Env, storyId: number): { generation
         conn,
         request: modelRequest(settings, messages),
         insert: () => Number(db.query('INSERT INTO map_runs (story_id, chapter_id, body_of) VALUES (?, ?, ?)').run(story.id, chapter.id, fingerprint(chapter.body)).lastInsertRowid),
+        finish: (runId, status) => finishMap(db, env, runId, status),
+      };
+    });
+    return { generationId };
+  }
+
+  if (people) {
+    const { generationId } = startRun(db, () => {
+      const { settings, conn } = resolveModel('editor', db, story.id, env);
+      const circle = circleInput(db, story.id);
+      if (circle.center === null) throw new UserError('The story has nobody to draw the circle around yet.', 400);
+      const center = circle.center;
+      const messages = buildPeopleMessages({ editorPrompt: settings.prompt, center, people: circle.people, chapters: peopleChapters(db, story.id) });
+      return {
+        scope: { storyId: story.id },
+        kind: 'map',
+        conn,
+        request: modelRequest(settings, messages),
+        insert: () =>
+          Number(
+            db
+              .query("INSERT INTO map_runs (story_id, chapter_id, body_of, part) VALUES (?, NULL, ?, 'people')")
+              .run(story.id, JSON.stringify({ of: circleFingerprint(db, story.id, center), center, names: circle.people.map((p) => p.name) })).lastInsertRowid,
+          ),
         finish: (runId, status) => finishMap(db, env, runId, status),
       };
     });
@@ -176,11 +263,12 @@ export function startNext(db: Database, env: Env, storyId: number): { generation
  */
 export function finishMap(db: Database, env: Env, runId: number, status: EndStatus): void {
   if (status !== 'done') return;
-  const run = db.query('SELECT story_id, chapter_id, body_of, reply FROM map_runs WHERE id = ?').get(runId) as {
+  const run = db.query('SELECT story_id, chapter_id, body_of, reply, part FROM map_runs WHERE id = ?').get(runId) as {
     story_id: number;
     chapter_id: number | null;
     body_of: string;
     reply: string;
+    part: string;
   } | null;
   if (!run) return;
   if (run.chapter_id !== null) {
@@ -197,6 +285,29 @@ export function finishMap(db: Database, env: Env, runId: number, status: EndStat
     }
     return;
   }
+  /** Starts whatever the chain still owes; a refusal ends it quietly. */
+  const next = (): void => {
+    try {
+      startNext(db, env, run.story_id);
+    } catch {
+      // the chain ends here; the page says what is still out of date
+    }
+  };
+  if (run.part === 'people') {
+    let sent: { of: string; center: string; names: string[] };
+    try {
+      sent = JSON.parse(run.body_of) as { of: string; center: string; names: string[] };
+    } catch {
+      return;
+    }
+    const bonds = parseBonds(run.reply, sent.names);
+    if (bonds === null) return;
+    db.transaction(() => {
+      db.query('UPDATE stories SET map_people = ?, map_people_of = ? WHERE id = ?').run(JSON.stringify({ center: sent.center, people: bonds }), sent.of, run.story_id);
+      db.query('UPDATE map_runs SET stored = 1 WHERE id = ?').run(runId);
+    })();
+    return;
+  }
   const list = chapters.list(db, run.story_id);
   const themes = parseThemes(run.reply, list.length).map((theme) => ({
     name: theme.name,
@@ -207,6 +318,7 @@ export function finishMap(db: Database, env: Env, runId: number, status: EndStat
     db.query('UPDATE stories SET map_themes = ?, map_themes_of = ? WHERE id = ?').run(JSON.stringify(themes), run.body_of, run.story_id);
     db.query('UPDATE map_runs SET stored = 1 WHERE id = ?').run(runId);
   })();
+  next();
 }
 
 /**

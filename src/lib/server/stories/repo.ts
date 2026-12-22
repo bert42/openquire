@@ -33,6 +33,10 @@ export type StoryRow = {
   map_themes: string;
   /** The fingerprint of the chapters the themes were made from; blank: none. */
   map_themes_of: string;
+  /** The story map's Circle as JSON (the centre's name and the judged people); blank: none. */
+  map_people: string;
+  /** The fingerprint of what the Circle was judged from; blank: none. */
+  map_people_of: string;
   created_at: string;
   updated_at: string;
 };

@@ -40,3 +40,15 @@ and the named stretches (themes) it proposes over them. The parsing and the draw
   (naming the chapter, or the themes). A stopped run or an older failure is not shown.
 - The `always` list is the cast members whose names appear (ignoring case) in the people of every chapter that has
   facts; chapters without facts are left out of that check.
+
+## The Circle
+
+After the chapters and the themes the chain makes one more story-level run (`map_runs.part = 'people'`, migration 28):
+`circleInput` works out the centre (`circlePeople`: the cast member named in the most chapters, else the person named
+most) and up to 24 others; `buildPeopleMessages` sends each chapter as told (its summary, else its key event), the
+centre and the people with their chapters under the fixed `PEOPLE_INSTRUCTION`; `parseBonds` keeps a bond (1 to 5), a
+side and a few words per listed name. The result is stored on the story (`map_people`, with `map_people_of`: the
+fingerprint of the facts and the centre), an empty list included; a reply with no list stores nothing and shows as
+"The model's answer for the circle could not be read. Try again.". The view always draws the people from the facts as
+they are now and joins the stored judgement by name, so a person the editor has not judged yet is still drawn
+(`bond: null`). A themes run now continues the chain, so the Circle follows it.

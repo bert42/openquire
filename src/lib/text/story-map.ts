@@ -221,11 +221,12 @@ export function storedThemes(json: string): StoredTheme[] {
  * Where a story stands with its map, as the Map page's standing line says it.
  * @param s how many chapters there are, how many have facts, how many are new or changed, and whether the themes are stale
  */
-export function mapStandingLine(s: { total: number; read: number; pending: number; themesStale: boolean }): string {
+export function mapStandingLine(s: { total: number; read: number; pending: number; themesStale: boolean; circleStale?: boolean }): string {
   if (s.total === 0) return 'No chapters yet.';
   if (s.read === 0) return 'The map has not been drawn yet.';
   if (s.pending > 0) return s.pending === 1 ? '1 chapter is new or changed.' : `${s.pending} chapters are new or changed.`;
   if (s.themesStale) return 'The themes are older than the chapters.';
+  if (s.circleStale) return 'The circle is older than the chapters.';
   return 'The map is up to date.';
 }
 
@@ -239,4 +240,118 @@ export function mapStandingLine(s: { total: number; read: number; pending: numbe
 export function mapTitle(title: string, number: number): string {
   const rest = title.trim().replace(/^chapter\s+\d+\s*[·:.,\-–—]*\s*/i, '').trim();
   return rest === '' ? `Chapter ${number}` : rest;
+}
+
+/** What a side character is to the central character: on their side, against them, both, or neither. */
+export const SIDES = ['with', 'against', 'both', 'neither'] as const;
+export type Side = (typeof SIDES)[number];
+
+/** One person of the Circle as the editor judged them: how much they matter (1 to 5), which side, and a few words. */
+export type Bond = { name: string; bond: number; side: Side; words: string };
+
+/** The Circle as stored on a story: who is at the centre and the judged people. */
+export type StoredCircle = { center: string; people: Bond[] };
+
+const BOND_WORDS_MAX = 60;
+/** The most people the Circle holds. */
+export const CIRCLE_MAX = 24;
+
+/**
+ * Reads the Circle's bonds from the editor's reply: `{"people":[...]}` or a bare array. Only the listed names are kept
+ * (compared ignoring case, the listed spelling wins, the first entry per name); the bond is rounded into 1..5 (3 when
+ * unusable), an unknown side becomes neither, the words are trimmed and cut to 60 characters.
+ * @param reply the model's reply
+ * @param names the names that were asked about
+ * @returns the bonds in the order of `names`, or null when the reply holds no list at all
+ */
+export function parseBonds(reply: string, names: string[]): Bond[] | null {
+  const obj = jsonIn(reply);
+  let list: unknown = obj !== null ? (obj as Record<string, unknown>).people : undefined;
+  if (!Array.isArray(list)) list = parseJson(balanced(reply, '[', ']'));
+  if (!Array.isArray(list)) return null;
+  const found = new Map<string, Omit<Bond, 'name'>>();
+  for (const raw of list) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const entry = raw as Record<string, unknown>;
+    const key = textOf(entry.name, PERSON_MAX).toLowerCase();
+    if (key === '' || found.has(key)) continue;
+    const n = numberOf(entry.bond);
+    const side = typeof entry.side === 'string' ? entry.side.trim().toLowerCase() : '';
+    found.set(key, {
+      bond: n === null ? 3 : Math.min(5, Math.max(1, Math.round(n))),
+      side: (SIDES as readonly string[]).includes(side) ? (side as Side) : 'neither',
+      words: textOf(entry.words, BOND_WORDS_MAX, true),
+    });
+  }
+  const bonds: Bond[] = [];
+  for (const name of names) {
+    const hit = found.get(name.trim().toLowerCase());
+    if (hit) bonds.push({ name, ...hit });
+  }
+  return bonds;
+}
+
+/**
+ * Reads the Circle stored on a story; blank or broken text gives null.
+ * @param json the stored JSON
+ */
+export function storedCircle(json: string): StoredCircle | null {
+  if (json.trim() === '') return null;
+  const parsed = parseJson(json.trim());
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const obj = parsed as Record<string, unknown>;
+  const center = textOf(obj.center, PERSON_MAX);
+  if (center === '' || !Array.isArray(obj.people)) return null;
+  const names = obj.people.map((p) => (p !== null && typeof p === 'object' ? textOf((p as Record<string, unknown>).name, PERSON_MAX) : '')).filter((name) => name !== '');
+  return { center, people: parseBonds(JSON.stringify({ people: obj.people }), names) ?? [] };
+}
+
+/** Who the Circle is drawn around and who stands around them, from the people named in each chapter. */
+export type CirclePeople = { center: string | null; people: { name: string; chapters: number[] }[] };
+
+/**
+ * Works out the Circle's people from the chapters' facts. The centre is the cast member named in the most chapters
+ * (the earlier cast member on a tie); with no cast member in any chapter, the person named in the most chapters.
+ * Everyone else is merged ignoring case (the first spelling wins); the 24 named in the most chapters are kept, in the
+ * order they first appear. `chapters` are zero-based chapter places.
+ * @param people the names in each chapter
+ * @param castNames the story's cast, in cast order
+ */
+export function circlePeople(people: string[][], castNames: string[]): CirclePeople {
+  const byKey = new Map<string, { name: string; chapters: number[] }>();
+  people.forEach((names, i) => {
+    for (const raw of names) {
+      const name = raw.trim();
+      if (name === '') continue;
+      const key = name.toLowerCase();
+      let row = byKey.get(key);
+      if (!row) byKey.set(key, (row = { name, chapters: [] }));
+      if (!row.chapters.includes(i)) row.chapters.push(i);
+    }
+  });
+  if (byKey.size === 0) return { center: null, people: [] };
+  let centerKey: string | null = null;
+  let center: string | null = null;
+  let best = 0;
+  for (const raw of castNames) {
+    const count = byKey.get(raw.trim().toLowerCase())?.chapters.length ?? 0;
+    if (count > best) {
+      best = count;
+      centerKey = raw.trim().toLowerCase();
+      center = raw.trim();
+    }
+  }
+  if (centerKey === null) {
+    for (const [key, row] of byKey) {
+      if (row.chapters.length > best) {
+        best = row.chapters.length;
+        centerKey = key;
+        center = row.name;
+      }
+    }
+  }
+  const others = [...byKey.entries()].filter(([key]) => key !== centerKey).map(([, row]) => row);
+  const kept = [...others].sort((a, b) => b.chapters.length - a.chapters.length || a.chapters[0]! - b.chapters[0]!).slice(0, CIRCLE_MAX);
+  kept.sort((a, b) => a.chapters[0]! - b.chapters[0]! || others.indexOf(a) - others.indexOf(b));
+  return { center, people: kept };
 }

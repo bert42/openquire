@@ -9,7 +9,7 @@ import * as galleryService from './characters/gallery';
 import * as summaryActions from './summaries/actions';
 import type { ChapterSummary, SummaryStanding } from './summaries/actions';
 import * as storymapActions from './storymap/actions';
-import type { MapChapter, MapStanding, MapView } from './storymap/actions';
+import type { CirclePerson, MapChapter, MapCircle, MapStanding, MapView } from './storymap/actions';
 import type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 import type { GalleryItem } from './characters/gallery';
 import { offeredStarter, offeredStarters } from './starters/index';
@@ -57,7 +57,7 @@ export type { ConnectionStatusView, FormFields, MaskedConnection, StoryField, Te
 export type { CharacterCard, CharacterDetail, StarterCard } from './characters/service';
 export type { GalleryItem } from './characters/gallery';
 export type { ChapterSummary, SummaryStanding };
-export type { MapChapter, MapStanding, MapView };
+export type { CirclePerson, MapChapter, MapCircle, MapStanding, MapView };
 export type { CastMember, CastView };
 export type { Sheet, DraftStatus, DraftView, FieldProposal };
 export type { PictureSettings, PictureSize, PictureSettingsPatch };

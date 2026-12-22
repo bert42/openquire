@@ -23,3 +23,7 @@ wider page and scrolls sideways once the story is long enough. Hover or focus se
 `MapCard` over the drawing; every chapter is a real link, so the map works with a keyboard.
 
 Tests: `test/story-map-layout.test.ts`, `test/story-map-text.test.ts` and `e2e/story-map.e2e.ts`.
+
+- `Circle.svelte`: the third view: the central character (portrait when a cast member has one) with everyone else
+  round them, placed by `circleLayout` (distance by bond, dot size by chapters), coloured by side, joined by faint
+  lines when two share a chapter; each person links to the chapter they first appear in and shows a card on hover.

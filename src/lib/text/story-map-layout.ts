@@ -173,3 +173,37 @@ export function aroundRows(people: string[][], always: string[]): AroundRow[] {
   });
   return rows.slice(0, 12);
 }
+
+/** The Circle view's box, its centre, the five ring distances (bond 5 to 1) and each person's place and dot size. */
+export type CircleLayout = {
+  width: number;
+  height: number;
+  center: [number, number];
+  rings: number[];
+  points: [number, number][];
+  radius: number[];
+};
+
+/** How far from the centre each bond sits, strongest first (bond 5 to bond 1). */
+const RINGS = [125, 185, 245, 300, 350];
+
+/**
+ * The Circle's layout: people go round the centre clockwise from the top in the order given (the order they first
+ * appear), so those who arrive together sit together; the distance is the bond (5 nearest, 1 and not yet judged on the
+ * outer ring); the dot grows with the number of chapters, up to eight.
+ * @param people each person's bond (null: not judged yet) and how many chapters they are in
+ */
+export function circleLayout(people: { bond: number | null; count: number }[]): CircleLayout {
+  const width = 1000;
+  const height = 840;
+  const center: [number, number] = [500, 410];
+  const n = people.length;
+  const points = people.map((p, i): [number, number] => {
+    const bond = p.bond === null ? 1 : Math.min(5, Math.max(1, Math.round(p.bond)));
+    const distance = RINGS[5 - bond]!;
+    const angle = -Math.PI / 2 + (i * 2 * Math.PI) / Math.max(1, n);
+    return [round1(center[0] + Math.cos(angle) * distance), round1(center[1] + Math.sin(angle) * distance)];
+  });
+  const radius = people.map((p) => round1(7 + Math.min(8, Math.max(1, p.count)) * 1.5));
+  return { width, height, center, rings: [...RINGS], points, radius };
+}

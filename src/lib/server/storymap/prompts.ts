@@ -8,6 +8,10 @@ export const MAP_INSTRUCTION =
 export const THEMES_INSTRUCTION =
   'Below is a list of a story\'s chapters, each with what happened in it. Group neighbouring chapters that belong to one stretch of the story (one goal, one journey, one trial after another) and give each stretch a name of at most five words, as a part title in a novel would read. Reply with one JSON object and nothing else: {"themes": [{"name": "...", "from": first chapter number, "to": last chapter number}]}. Stretches run in story order, do not overlap and have at least two chapters. Leave out a chapter that belongs to no stretch.';
 
+/** The app's fixed instruction for judging the people of a story's Circle. Not editable. */
+export const PEOPLE_INSTRUCTION =
+  'Below are a story\'s chapters, each with what happened in it, then the story\'s central character, then the other people of the story with the chapters they appear in. For each of those people, say what they are to the central character by the end of the chapters given. Reply with one JSON object and nothing else: {"people": [{"name": the name exactly as listed, "bond": a whole number from 1 (crossed the central character\'s path and left no mark) to 5 (one of the few who shape the central character\'s story), "side": one of "with" (on the central character\'s side), "against" (opposed to them), "both" (it changed, or it is mixed), "neither", "words": what they are to the central character, in at most eight words, lower case, no full stop}]}. Bond is how much the person matters to the central character, as a friend or as an enemy. Use only what the chapters say; when they say too little about someone, give bond 1 or 2 and side "neither". List every person once.';
+
 /** Everything a chapter's map request is built from. */
 export type MapInput = {
   /** The story's effective editor prompt. */
@@ -84,5 +88,36 @@ export function buildThemesMessages(input: ThemesInput): ChatMessage[] {
   return [
     { role: 'system', content: system },
     { role: 'user', content: lines.join('\n') },
+  ];
+}
+
+/** One chapter as a Circle request tells it: its summary when it has one, else its key event. */
+export type PeopleChapter = { number: number; title: string; told: string };
+
+/** Everything a Circle request is built from. */
+export type PeopleInput = {
+  /** The story's effective editor prompt. */
+  editorPrompt: string;
+  /** The central character's name. */
+  center: string;
+  /** The other people, each with the numbers of the chapters they appear in. */
+  people: { name: string; chapters: number[] }[];
+  /** The chapters that have facts, in story order. */
+  chapters: PeopleChapter[];
+};
+
+/**
+ * The system and user messages of a Circle request: the editor prompt and the fixed instruction, then the chapters as
+ * told, the central character and the people with their chapters. Pure.
+ * @param input the editor prompt, the centre, the people and the chapters
+ */
+export function buildPeopleMessages(input: PeopleInput): ChatMessage[] {
+  const system = [input.editorPrompt.trim(), PEOPLE_INSTRUCTION].filter((part) => part !== '').join('\n\n');
+  const told = input.chapters.map((c) => headingOf(c.number, c.title) + '\n' + c.told.trim());
+  const people = input.people.map((p) => `- ${p.name} (${p.chapters.length === 1 ? 'chapter' : 'chapters'} ${p.chapters.join(', ')})`);
+  const user = [...told, `The central character: ${input.center}.`, 'The other people:\n' + people.join('\n')];
+  return [
+    { role: 'system', content: system },
+    { role: 'user', content: user.join('\n\n') },
   ];
 }

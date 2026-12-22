@@ -9,7 +9,7 @@ import { startNotesRun } from '../src/lib/server/notes/runs';
 import { stories } from '../src/lib/server/stories/repo';
 import { chapters } from '../src/lib/server/storyline/repo';
 import * as storymap from '../src/lib/server/storymap/actions';
-import { buildMapMessages, buildThemesMessages, MAP_INSTRUCTION, THEMES_INSTRUCTION } from '../src/lib/server/storymap/prompts';
+import { buildMapMessages, buildThemesMessages, MAP_INSTRUCTION, PEOPLE_INSTRUCTION, THEMES_INSTRUCTION } from '../src/lib/server/storymap/prompts';
 import { liveMap, themesFingerprint, themesDue } from '../src/lib/server/storymap/runs';
 import { fingerprint } from '../src/lib/server/summaries/runs';
 import { abortGeneration, getGeneration, liveRuns, subscribe } from '../src/lib/server/workbench/generations';
@@ -181,7 +181,7 @@ test('the chain reads the chapters that lack facts, oldest first, then names the
   seedFacts(db, ids[0]!, { tension: 2, mood: 'calm', place: 'Place 1', event: 'Event one.', people: ['Jorren', 'Mara'] });
   const before = db.query('SELECT id, updated_at, (SELECT COUNT(*) FROM chapter_revisions WHERE chapter_id = chapters.id) AS revisions FROM chapters ORDER BY id').all();
   const started = storymap.draw(db, ENV, OWNER, storyId)!;
-  expect(storymap.view(db, OWNER, storyId).standing.running).toEqual({ generationId: started.generationId, chapterNumber: 2, left: 2 });
+  expect(storymap.view(db, OWNER, storyId).standing.running).toEqual({ part: 'chapter', generationId: started.generationId, chapterNumber: 2, left: 2 });
   await settled(db, storyId);
   expect(mapRequests(seen).map(numberOf)).toEqual([2, 3, 4]);
   expect(themesRequests(seen)).toHaveLength(1);
@@ -197,7 +197,7 @@ test('the chain reads the chapters that lack facts, oldest first, then names the
   expect(view.always).toEqual(['Mara']);
   expect(mapStandingLine(view.standing)).toBe('The map is up to date.');
   expect(db.query('SELECT id, updated_at, (SELECT COUNT(*) FROM chapter_revisions WHERE chapter_id = chapters.id) AS revisions FROM chapters ORDER BY id').all()).toEqual(before);
-  expect(db.query('SELECT stored FROM map_runs WHERE story_id = ? ORDER BY id').all(storyId)).toEqual([{ stored: 1 }, { stored: 1 }, { stored: 1 }, { stored: 1 }]);
+  expect(db.query('SELECT stored FROM map_runs WHERE story_id = ? ORDER BY id').all(storyId)).toEqual([{ stored: 1 }, { stored: 1 }, { stored: 1 }, { stored: 1 }, { stored: 1 }]);
 });
 
 test('under four chapters no themes are asked for, and the chain reads three chapters', async () => {
@@ -353,4 +353,34 @@ test('redraw reads every chapter again, keeping the old facts drawn meanwhile, a
   expect(mapRequests(seen).slice(count).map(numberOf)).toEqual([1, 2, 3]);
   expect(storymap.view(db, OWNER, storyId).standing).toMatchObject({ read: 3, pending: 0 });
   expect(refusal(() => storymap.redraw(db, ENV, OWNER + 1, storyId)).status).toBe(404);
+});
+
+test('the chain ends with the circle: the people around the cast member in every chapter, judged by the editor', async () => {
+  const seenPeople: any[] = [];
+  const { db, storyId, ids, seen } = setup(3);
+  storymap.draw(db, ENV, OWNER, storyId);
+  await settled(db, storyId);
+  for (const body of seen) if (String(body.messages[0].content).includes(PEOPLE_INSTRUCTION)) seenPeople.push(body);
+  expect(seenPeople).toHaveLength(1);
+  const asked = String(seenPeople[0].messages.at(-1).content);
+  expect(asked).toContain('The central character: Mara.');
+  expect(asked).toContain('- Jorren (chapters 1, 2, 3)');
+  expect(asked).toContain('- Guest 2 (chapter 2)');
+  expect(asked).toContain('Event of chapter 1.');
+  // the default mock answer names nobody: the circle is stored, drawn from the facts, with nobody judged yet
+  const view = storymap.view(db, OWNER, storyId);
+  expect(view.standing).toMatchObject({ pending: 0, circleStale: false, failed: null });
+  expect(view.circle!.center).toMatchObject({ name: 'Mara', pictureVersion: 0 });
+  expect(view.circle!.center.characterId).not.toBeNull();
+  expect(view.circle!.people.map((p) => p.name)).toEqual(['Jorren', 'Guest 1', 'Guest 2', 'Guest 3']);
+  expect(view.circle!.people[0]).toEqual({ name: 'Jorren', chapters: [1, 2, 3], firstChapterId: ids[0]!, bond: null, side: null, words: '' });
+  expect(view.circle!.pairs).toEqual([[0, 1], [0, 2], [0, 3]]);
+  // a stored judgement shows up by name, whatever the case
+  db.query('UPDATE stories SET map_people = ? WHERE id = ?').run(JSON.stringify({ center: 'mara', people: [{ name: 'JORREN', bond: 9, side: 'Both', words: ' cheated her, then followed her ' }] }), storyId);
+  expect(storymap.view(db, OWNER, storyId).circle!.people[0]).toMatchObject({ name: 'Jorren', bond: 5, side: 'both', words: 'cheated her, then followed her' });
+  // a new chapter makes the circle stale again
+  chapters.add(db, storyId, '# Night 4\n\nText of chapter 4.', 'generated');
+  storymap.draw(db, ENV, OWNER, storyId);
+  await settled(db, storyId);
+  expect(seen.filter((body) => String(body.messages[0].content).includes(PEOPLE_INSTRUCTION))).toHaveLength(2);
 });

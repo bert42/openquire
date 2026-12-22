@@ -60,6 +60,7 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
     bannedPhrases: ['ozone', 'a tapestry of'],
     chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary, map: c.id === opening ? facts : null })),
     mapThemes: [{ name: 'Leaving', from: 1, to: 2 }],
+    mapCircle: null,
     plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
     picture: null,
   });
