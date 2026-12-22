@@ -22,3 +22,14 @@ Pure text rules with no dependencies, shared by the server and the browser so bo
 - `titles.ts`: the chapter title rule. `extractTitle` finds the first heading (levels 1 to 3) among the first five
   non-empty lines, `stripLeadingHeading` removes it, and `setTitle` writes a title back as that heading (the chapter
   page's Title box).
+- `story-map.ts`: the story map's reading rules. `jsonIn` finds the first balanced JSON object in a model reply (a
+  code fence or prose around it tolerated); `parseFacts` reads one chapter's facts (a number or numeric string for the
+  tension rounded into 1..10, an unknown mood becomes uneasy, text trimmed and cut, people deduplicated ignoring case,
+  missing fields blank); `parseThemes` reads the themes, keeping valid whole-chapter runs in range, sorted, no overlaps,
+  at most twelve; `storedFacts` and `storedThemes` leniently read the stored columns; `mapStandingLine` is the Map
+  page's standing sentence. `MOODS` lists the moods.
+- `story-map-layout.ts`: the drawing's pure geometry and colours. `smoothPath` is the mockup's Catmull-Rom curve;
+  `journeyLayout` and `skyLayout` place the chapters and size the stars from their tensions (constant width until
+  twelve chapters, then wider; a single chapter sits at the middle); `satellites` puts up to four people around each
+  chapter's star; `aroundRows` merges names ignoring case for the "Who was around" strip (always-present cast left
+  out, most chapters first, six at most); `MOOD_COLOR` is each mood's colour.
