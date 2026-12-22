@@ -89,12 +89,11 @@ test.describe('the story map', () => {
     await expect(card).toContainText('With: Jorren, Guest 1');
   });
 
-  test('both views show the map, the switch survives a reload, and a chapter link opens the chapter', async ({ page }) => {
+  test('the three drawings stand under each other, and a chapter link opens the chapter', async ({ page }) => {
     test.setTimeout(30_000);
     await open(page, `/stories/${ids.mapStoryId}/map`);
     await expect(journey(page).locator('a.chapter-link')).toHaveCount(4);
     // the Circle: nobody of the cast is named, so the person in every chapter is the centre and the guests stand around
-    await page.getByRole('button', { name: 'Circle' }).click();
     const circle = page.locator('[data-block="story-map"] .circle-wrap');
     await expect(circle.locator('[data-circle-center]')).toHaveAttribute('data-circle-center', 'Jorren');
     await expect(circle.locator('a.person-link')).toHaveCount(4);
@@ -104,22 +103,15 @@ test.describe('the story map', () => {
     await guest.hover();
     await expect(circle.locator('[data-circle-card]')).toContainText('on their side · bond 5/5');
     await expect(circle.locator('[data-circle-card]')).toContainText('Chapter 1');
-    await page.getByRole('button', { name: 'Journey' }).click();
     // the people's pills and names are links to the chapters they are in
     const jorren = journey(page).locator('[data-around-row="Jorren"] a.person-link');
     await expect(jorren).toHaveCount(5);
     await expect(jorren.nth(0)).toHaveAttribute('aria-label', 'Jorren: first seen in chapter 1');
     await expect(jorren.nth(2)).toHaveAttribute('aria-label', /^Jorren in chapter 2: /);
-    await page.getByRole('button', { name: 'Constellation' }).click();
-    await expect(page.getByRole('button', { name: 'Constellation' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: 'Journey' })).toHaveAttribute('aria-pressed', 'false');
     await expect(sky(page).locator('a.chapter-link')).toHaveCount(4);
     await expect(sky(page).locator('text.theme-name')).toHaveText('First stretch');
     await expect(sky(page).locator('[data-person="Jorren"]')).toContainText('Jorren');
-
-    await page.reload();
-    await expect(page.getByRole('button', { name: 'Constellation' })).toHaveAttribute('aria-pressed', 'true');
-    await expect(sky(page)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Constellation' })).toBeVisible();
     await sky(page).locator('a.chapter-link').nth(1).click();
     await expect(page).toHaveURL(new RegExp(`/chapters/${ids.mapChapterIds[1]}$`));
     await expect(page.locator('.chapter-text')).toBeVisible();

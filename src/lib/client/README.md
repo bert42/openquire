@@ -25,11 +25,6 @@ a `.json` card when there is no portrait. It throws a sentence for the writer wh
 
 ## The Map page's view
 
-`map-view.ts` keeps which drawing the Map page shows: `'journey'` (the default) or `'sky'` (the Constellation).
-`applyMapView(view)` stores it in `localStorage` (`openquire.map.view`; journey clears the key) and sets
-`<html data-map-view>`, and `readMapView()` reads it back; the page reads it on mount and the Journey / Constellation
-switch writes it. A view that cannot be stored is still applied.
-
 ## Action results
 
 `results.svelte.ts` is where a form action's answer reaches the page. The answer's types (the refusal, its scope, the
