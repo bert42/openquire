@@ -62,7 +62,13 @@ test.describe('chapter summaries', () => {
 
   test('the Older chapters card: switch on, catch up, and the count follows the number kept in full', async ({ page }) => {
     test.setTimeout(60_000);
-    await open(page, `/stories/${ids.summaryStoryId}/writer`);
+    // the Workspace's Sent row leads to the card, also before summaries are on
+    await open(page, `/stories/${ids.summaryStoryId}`);
+    const chaptersLink = page.locator('#context-strip [data-sent-chapters]');
+    await expect(chaptersLink).toHaveText('chapters 1–7');
+    await expect(page.locator('#context-strip [data-sent-summaries]')).toHaveCount(0);
+    await chaptersLink.click();
+    await expect(page).toHaveURL(new RegExp(`/stories/${ids.summaryStoryId}/writer#older-chapters$`));
     await expect(card(page).getByRole('switch', { name: 'Send older chapters as summaries' })).not.toBeChecked();
     await expect(standing(page)).toHaveText('2 older chapters: 0 summarised, 2 not yet');
     await expect(card(page)).toContainText('7 chapters have no summary yet.');

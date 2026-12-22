@@ -44,7 +44,7 @@
 	const shown = $derived(headings.length > 8 ? headings.slice(0, 7) : headings);
 	const more = $derived(headings.length > 8 ? headings.length - 7 : 0);
 
-	/** The chapters as they go out: all in full, or the older ones as summaries (then the words link to the Older chapters card). */
+	/** The chapters as they go out: all in full, or the older ones as summaries. With any chapter the words link to the Older chapters card, where that is chosen. */
 	const summaryText = $derived.by(() => {
 		if (!sent.summaries) return null;
 		const { older, missing } = sent.summaries;
@@ -52,16 +52,17 @@
 		return line === null ? null : line.charAt(0).toLowerCase() + line.slice(1);
 	});
 	const chaptersText = $derived(summaryText ?? (sent.chapters === 0 ? 'no chapters yet' : sent.chapters === 1 ? 'chapter 1' : `chapters 1–${sent.chapters}`));
+	type SentPart = { text: string; href?: string; summaries?: boolean };
 	const parts = $derived(
-		[
+		([
 			sent.title ? { text: 'title' } : null,
 			sent.premise ? { text: 'premise' } : null,
-			summaryText ? { text: chaptersText, href: `/stories/${storyId}/writer#older-chapters` } : { text: chaptersText },
+			sent.chapters > 0 ? { text: chaptersText, href: `/stories/${storyId}/writer#older-chapters`, summaries: summaryText !== null } : { text: chaptersText },
 			sent.notes ? { text: 'notes' } : null,
 			sent.cast ? { text: 'cast' } : null,
 			{ text: 'the guide' },
 			sent.povName ? { text: `from ${sent.povName}'s point of view` } : null,
-		].filter((p): p is { text: string; href?: string } => p !== null),
+		] as (SentPart | null)[]).filter((p): p is SentPart => p !== null),
 	);
 
 	/** Saves the notes field if it is open; resolves true otherwise. */
@@ -159,7 +160,7 @@
 	<div class="row" data-row="sent">
 		<span class="row-label">Sent</span>
 		<span class="sent-words"
-			>{#each parts as part, i (part.text)}{i > 0 ? ' · ' : ''}{#if part.href}<a class="sent-summaries" data-sent-summaries href={part.href}>{part.text}</a>{:else}{part.text}{/if}{/each}</span
+			>{#each parts as part, i (part.text)}{i > 0 ? ' · ' : ''}{#if part.href}<a class="sent-summaries" data-sent-chapters data-sent-summaries={part.summaries ? '' : undefined} title="Choose how older chapters are sent" href={part.href}>{part.text}</a>{:else}{part.text}{/if}{/each}</span
 		>
 		<div id="meter" class="meter-slot"><MeterBar {...meter} /></div>
 	</div>
