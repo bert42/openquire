@@ -52,16 +52,17 @@
 		return line === null ? null : line.charAt(0).toLowerCase() + line.slice(1);
 	});
 	const chaptersText = $derived(summaryText ?? (sent.chapters === 0 ? 'no chapters yet' : sent.chapters === 1 ? 'chapter 1' : `chapters 1–${sent.chapters}`));
-	type SentPart = { text: string; href?: string; summaries?: boolean };
+	type SentPart = { text: string; href?: string; summaries?: boolean; banned?: boolean; title?: string };
 	const parts = $derived(
 		([
 			sent.title ? { text: 'title' } : null,
 			sent.premise ? { text: 'premise' } : null,
-			sent.chapters > 0 ? { text: chaptersText, href: `/stories/${storyId}/writer#older-chapters`, summaries: summaryText !== null } : { text: chaptersText },
+			sent.chapters > 0 ? { text: chaptersText, href: `/stories/${storyId}/writer#older-chapters`, summaries: summaryText !== null, title: 'Choose how older chapters are sent' } : { text: chaptersText },
 			sent.notes ? { text: 'notes' } : null,
 			sent.cast ? { text: 'cast' } : null,
 			{ text: 'the guide' },
 			sent.povName ? { text: `from ${sent.povName}'s point of view` } : null,
+			sent.banned > 0 ? { text: sent.banned === 1 ? '1 banned phrase' : `${sent.banned} banned phrases`, href: `/stories/${storyId}/writer#banned-phrases`, banned: true, title: 'Edit the banned phrases' } : null,
 		] as (SentPart | null)[]).filter((p): p is SentPart => p !== null),
 	);
 
@@ -160,7 +161,7 @@
 	<div class="row" data-row="sent">
 		<span class="row-label">Sent</span>
 		<span class="sent-words"
-			>{#each parts as part, i (part.text)}{i > 0 ? ' · ' : ''}{#if part.href}<a class="sent-summaries" data-sent-chapters data-sent-summaries={part.summaries ? '' : undefined} title="Choose how older chapters are sent" href={part.href}>{part.text}</a>{:else}{part.text}{/if}{/each}</span
+			>{#each parts as part, i (part.text)}{i > 0 ? ' · ' : ''}{#if part.href}<a class="sent-summaries" data-sent-chapters={part.banned ? undefined : ''} data-sent-banned={part.banned ? '' : undefined} data-sent-summaries={part.summaries ? '' : undefined} title={part.title} href={part.href}>{part.text}</a>{:else}{part.text}{/if}{/each}</span
 		>
 		<div id="meter" class="meter-slot"><MeterBar {...meter} /></div>
 	</div>

@@ -92,7 +92,7 @@ export type CharacterScope = 'expand' | 'applyExpansion' | 'discardExpansion' | 
 /** A story's settings page (/stories/[id]/settings): the story picture's make, stop and discard, and Delete story. */
 export type StorySettingsScope = 'picture' | 'delete';
 
-/** A story's Writer page (/stories/[id]/writer): the Older chapters card's options and its summary runs. */
+/** A story's Writer page (/stories/[id]/writer): the Older chapters card's options and its summary runs (the Banned phrases box autosaves and shows its own refusal). */
 export type WriterScope = 'older' | 'summaries';
 
 /**

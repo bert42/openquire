@@ -8,6 +8,7 @@
 	import * as Card from '#lib/components/ui/card/index';
 	import ErrorSlot from '#lib/components/ErrorSlot.svelte';
 	import OlderChapters from '#lib/components/stories/OlderChapters.svelte';
+	import BannedPhrases from '#lib/components/stories/BannedPhrases.svelte';
 	import type { PageProps } from './$types';
 
 	/**
@@ -41,6 +42,7 @@
 			</div>
 			<ConnectionWarning connection={data.connectionStatus} />
 			<OlderChapters standing={data.summaries} {form} />
+			<BannedPhrases storyId={data.story.id} value={data.bannedPhrases} />
 			<form
 				method="POST"
 				action="?/override"

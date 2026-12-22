@@ -102,6 +102,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
     { name: 'plan_lean', type: 'TEXT', notnull: 1, dflt_value: "''", pk: 0, hidden: 0 },
     { name: 'summarize_older', type: 'INTEGER', notnull: 1, dflt_value: '0', pk: 0, hidden: 0 },
     { name: 'full_chapters', type: 'INTEGER', notnull: 1, dflt_value: '5', pk: 0, hidden: 0 },
+    { name: 'banned_phrases', type: 'TEXT', notnull: 1, dflt_value: "''", pk: 0, hidden: 0 },
   ];
   const storyRows = (db.query('SELECT * FROM stories ORDER BY id').all() as Record<string, unknown>[]).map(({ character_id: _c, ...rest }) => rest);
   const libraryBefore = library(db);
@@ -111,7 +112,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   migrate(db);
 
-  expect(version(db)).toBe(25);
+  expect(version(db)).toBe(26);
   expect(foreignKeys(db)).toBe(1);
   expect(db.query('PRAGMA foreign_key_check').all()).toEqual([]);
   // every table keeps its rows; characters loses only the two placeholders, and later migrations add empty tables
@@ -144,6 +145,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
       plan_lean: '',
       summarize_older: 0,
       full_chapters: 5,
+      banned_phrases: '',
     })),
   );
   expect((db.query('PRAGMA foreign_key_list(stories)').all() as { table: string; from: string; to: string; on_delete: string }[]).map((f) => [f.table, f.from, f.to, f.on_delete])).toEqual([
@@ -161,7 +163,7 @@ test('migration 10 rebuilds characters and stories without the old columns and l
 
   // running it again does nothing
   migrate(db);
-  expect(version(db)).toBe(25);
+  expect(version(db)).toBe(26);
   db.close();
 });
 
@@ -219,7 +221,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
   v9.exec(`VACUUM INTO '${path}'`);
   v9.close();
   const db = openDb(path);
-  expect(version(db)).toBe(25);
+  expect(version(db)).toBe(26);
   expect(foreignKeys(db)).toBe(1);
   db.close();
   expect(existsSync(path + '.bak-v9')).toBe(true);
@@ -233,7 +235,7 @@ test('opening a v9 file backs it up as .bak-v9 first, then migrates it to 10', (
 test('a fresh database is at version 10 with the library columns', () => {
   const db = new Database(':memory:');
   migrate(db);
-  expect(version(db)).toBe(25);
+  expect(version(db)).toBe(26);
   expect(columns(db, 'characters')).toEqual(['id', 'owner_id', 'name', 'personality', 'voice', 'tags', 'picture_version', 'created_at', 'updated_at', 'looks']);
   expect(columns(db, 'stories')).not.toContain('character_id');
   db.close();

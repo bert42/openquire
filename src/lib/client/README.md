@@ -12,6 +12,11 @@ modules that follow a generation run as it streams.
 back. `src/app.html` sets the same attribute from the same key before the first paint, so a reload does not flash the
 other layout.
 
+## Banned phrases
+
+`banned-marks.ts`: the `bannedMarks` action wraps a story's banned phrases found in rendered text in
+`<mark class="banned">` (the draft card), and takes the marks out again when the text or the list changes.
+
 ## Card export
 
 `card-export.ts`: `exportCard(characterId)` reads the sheet from `GET /characters/<id>/card`, and downloads a

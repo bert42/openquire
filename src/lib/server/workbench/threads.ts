@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { parseBanned } from '#lib/text/banned';
 import type { ChatMessage, Conn } from '../llm/client';
 import { resolveModel, writerSettings, type Purpose } from '../models/settings';
 import { modelRequest, type ModelRequest } from '../models/request';
@@ -184,6 +185,7 @@ function loadInput(db: Database, storyId: number, action: ActionRequest) {
     brainstormInstruction: story.brainstorm_template,
     chapters: chapters.list(db, storyId).map((c) => ({ body: c.body, title: c.title, summary: c.summary })),
     older: { on: story.summarize_older === 1, full: story.full_chapters },
+    banned: parseBanned(story.banned_phrases),
     action: full,
   };
   return { input, settings };
@@ -298,6 +300,7 @@ export function rewriteContextFor(
     // the text being rewritten is the thread's draft, never one of these: the window counts back from the chapter before it
     chapters: before.chapters.map((c) => ({ body: c.body, title: c.title, summary: c.summary })),
     older: { on: story.summarize_older === 1, full: story.full_chapters },
+    banned: parseBanned(story.banned_phrases),
     action: { kind: 'rewrite', marked, instruction, chapterNumber: before.chapterNumber },
   };
   return writerRequest(db, thread.story_id, input, env, 'other');

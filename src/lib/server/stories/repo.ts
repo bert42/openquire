@@ -27,6 +27,8 @@ export type StoryRow = {
   summarize_older: number;
   /** How many of the newest chapters go in full when summarize_older is on (1 to 50). */
   full_chapters: number;
+  /** Words and phrases the writer is told never to use, one per line as typed (see #lib/text/banned). */
+  banned_phrases: string;
   created_at: string;
   updated_at: string;
 };
@@ -49,9 +51,9 @@ export type StoryCardRow = {
   workedAt: string;
 };
 
-type StoryPatch = Partial<Pick<StoryRow, 'title' | 'kicker' | 'byline' | 'lede' | 'notes' | 'idea_pad' | 'premise' | 'plan_lean' | 'generate_template' | 'brainstorm_template' | 'user_name'>>;
+type StoryPatch = Partial<Pick<StoryRow, 'title' | 'kicker' | 'byline' | 'lede' | 'notes' | 'idea_pad' | 'premise' | 'plan_lean' | 'generate_template' | 'brainstorm_template' | 'user_name' | 'banned_phrases'>>;
 
-const STORY_FIELDS = ['title', 'kicker', 'byline', 'lede', 'notes', 'idea_pad', 'premise', 'plan_lean', 'generate_template', 'brainstorm_template', 'user_name'] as const;
+const STORY_FIELDS = ['title', 'kicker', 'byline', 'lede', 'notes', 'idea_pad', 'premise', 'plan_lean', 'generate_template', 'brainstorm_template', 'user_name', 'banned_phrases'] as const;
 
 /**
  * The Stories page's card rows (see stories.cards), for every story of the owner or just one.

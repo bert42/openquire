@@ -8,16 +8,17 @@ import { MODEL_SETTINGS_FIELDS, type ModelSettingsDraft, type ModelSettingsResul
 const refuse = refuser<WriterScope>();
 
 /**
- * Where the story stands with its chapter summaries (the Older chapters card), the story's own writer settings (null when it uses the global ones), the global ones, the saved connections and the
+ * Where the story stands with its chapter summaries (the Older chapters card), its banned phrases as typed, the story's own writer settings (null when it uses the global ones), the global ones, the saved connections and the
  * models of the story's own connection; a listing failure is a warning.
  */
 export const load: PageServerLoad = async ({ params, locals }) => {
   const { data } = runtime();
-  const [state, global, conns, summaries] = await Promise.all([
+  const [state, global, conns, summaries, story] = await Promise.all([
     data.writer.forStory(locals.ownerId, Number(params.id)),
     data.writer.global(),
     data.connections.list(),
     data.summaries.standing(locals.ownerId, Number(params.id)),
+    data.stories.get(locals.ownerId, Number(params.id)),
   ]);
   const listed = state?.override ? await data.connections.models(state.override.connection_id) : { models: [], warning: undefined };
   const connectionId = state?.override ? state.override.connection_id : global.connection_id;
@@ -30,6 +31,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     warning: listed.warning ?? null,
     connectionStatus,
     summaries,
+    bannedPhrases: story?.banned_phrases ?? '',
   };
 };
 

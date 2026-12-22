@@ -215,6 +215,8 @@ export function replyFor(body: any): MockReply {
       ],
     };
   }
+  // a draft of real sentences that repeat (the banned phrases spec counts and marks them)
+  if (text.includes('[fogprose]')) return streamed('# Chapter Four · Fog\n\n' + 'The fog came in over the causeway and Mara counted the stones by touch. '.repeat(8));
   return { stream: [content('# Chapter Four · Mock\n\n'), content('Generated '), content('body.'), { usage: USAGE, choices: [] }, '[DONE]'] };
 }
 

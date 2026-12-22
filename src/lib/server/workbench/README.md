@@ -18,6 +18,10 @@ built from.
   premise goes into the system message as `## What this story is` after the writer prompt and before the cast; planned
   chapters go in as `## Planned ahead` after the notes, and only for a brainstorm or a plan ask (never a draft request
   or a rewrite).
+- Banned phrases (`stories.banned_phrases`, migration 26, parsed by `#lib/text/banned`): `buildMessages` sends them as
+  a system message just before the final user message of a draft request and a partial rewrite, never with a
+  brainstorm or a plan ask. `workbenchState` gives the parsed list on the draft (`draft.banned`, for the card's line
+  and marks) and its size in `sent.banned`. The list is saved through `saveStoryField`, which refuses one over its limits.
 - `window.ts` is pure too: `chapterShares` decides which chapters go in full and which as summaries for a story that
   sends older chapters as summaries (`stories.summarize_older`, the newest `stories.full_chapters` in full). An older
   chapter without a summary goes in full, so no chapter is ever left out; with the switch off, or when no older chapter

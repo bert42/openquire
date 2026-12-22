@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { bannedProblem } from '#lib/text/banned';
 import { DEFAULT_TIMEOUT_MS, ENV_KEY_REFUSED_TEXT, connections, maskedKeyOf, parseExtraHeaders, resolveConn, type ConnectionRow } from './connections/repo';
 import { TEST_TIMEOUT_MS, describeFailure, type Failure } from './connections/status';
 import { UserError } from './errors';
@@ -33,7 +34,7 @@ type Env = Record<string, string | undefined>;
 export type FormFields = Record<string, unknown>;
 
 /** The story fields the settings and workbench pages autosave one at a time. */
-export const STORY_FIELDS = ['title', 'kicker', 'byline', 'lede', 'notes', 'idea_pad', 'premise', 'plan_lean', 'generate_template', 'brainstorm_template', 'user_name'] as const;
+export const STORY_FIELDS = ['title', 'kicker', 'byline', 'lede', 'notes', 'idea_pad', 'premise', 'plan_lean', 'generate_template', 'brainstorm_template', 'user_name', 'banned_phrases'] as const;
 export type StoryField = (typeof STORY_FIELDS)[number];
 
 /** A saved connection as the settings page shows it: the key masked, never in full. */
@@ -154,8 +155,8 @@ export function createStory(db: Database, ownerId: number, form: FormFields): nu
 }
 
 /**
- * Saves one story field (autosave). The title and your name may not be blank, and the title may not be another of the
- * user's stories' title.
+ * Saves one story field (autosave). The title and your name may not be blank, the title may not be another of the
+ * user's stories' title, and the banned phrases must fit their limits (bannedProblem).
  * @param db open database
  * @param ownerId owning user
  * @param storyId story id
@@ -170,6 +171,10 @@ export function saveStoryField(db: Database, ownerId: number, storyId: number, f
   if (field === 'title' && value.trim() === '') throw new UserError('Title cannot be empty.', 400, { field });
   if (field === 'title') refuseTakenTitle(db, ownerId, value, story.id);
   if (field === 'user_name' && value.trim() === '') throw new UserError('Your name cannot be empty.', 400, { field });
+  if (field === 'banned_phrases') {
+    const problem = bannedProblem(value);
+    if (problem) throw new UserError(problem, 400, { field });
+  }
   stories.update(db, ownerId, story.id, { [field as StoryField]: value });
 }
 

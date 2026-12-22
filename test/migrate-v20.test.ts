@@ -14,7 +14,7 @@ test('migration 20 moves stories on the old default generate instruction to the 
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26);
   expect(db.query('SELECT generate_template AS t FROM stories WHERE id = 1').get()).toEqual({ t: DEFAULT_GENERATE_TEMPLATE });
   expect(db.query('SELECT generate_template AS t FROM stories WHERE id = 2').get()).toEqual({ t: 'Write {n} my way. {guide}' });
   expect(DEFAULT_GENERATE_TEMPLATE).not.toContain('Chapter {n} ·');

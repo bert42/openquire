@@ -10,6 +10,10 @@ Pure text rules with no dependencies, shared by the server and the browser so bo
 - `headings.ts`: the notes' heading rule, shared by the suggestions engine and the Workbench's strip.
 - `cast-line.ts`: the cast line of a story card.
 - `same-name.ts`: when two names count as the same.
+- `banned.ts`: a story's banned phrases. `parseBanned` reads the box (one phrase per line), `bannedProblem` is the
+  save's refusal (over 100 phrases, or one over 80 characters), `bannedInstruction` what the writer is told,
+  `findBanned` the search in a text (any case, any spacing, whole words, the longer of two overlapping phrases) and
+  `bannedLine` the line under a draft.
 - `st-card.ts`: writing a SillyTavern character card from a sheet. `cardDescription` merges Personality, Looks
   ("Appearance:") and Voice ("Voice:"); `cardJson(sheet, 2 | 3)` is the card object, with the three fields kept apart
   under `data.extensions.openquire`; `embedCard(png, sheet)` writes it into a PNG as a `chara` (version 2) and a `ccv3`

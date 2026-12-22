@@ -11,6 +11,8 @@
 	import SentView from '#lib/components/workbench/SentView.svelte';
 	import { draftAcceptConfirm } from '#lib/client/confirm-texts';
 	import { showNotice } from '#lib/client/results.svelte';
+	import { bannedMarks } from '#lib/client/banned-marks';
+	import { bannedLine, findBanned } from '#lib/text/banned';
 	import type { WorkbenchState } from '#lib/server/data';
 
 	type Props = {
@@ -32,8 +34,8 @@
 
 	/**
 	 * One finished draft version: its version among the thread's drafts with ‹ ›, the "edited" badge, the model, the
-	 * guide it was written from, its thinking and how it ended, the text rendered from Markdown (or, while Edit is on,
-	 * the autosaving edit box), a quiet line while the editor has not read it, and Revert to generated, what was sent,
+	 * guide it was written from, its thinking and how it ended, the text rendered from Markdown with the story's banned phrases marked (or, while Edit is on,
+	 * the autosaving edit box), a line naming the banned phrases found, a quiet line while the editor has not read it, and Revert to generated, what was sent,
 	 * Editor check (opens the review screen and starts the check; once checked, Review · n open only opens it), Edit/Done,
 	 * Regenerate and Accept as chapter (which says so when the editor has not read the draft).
 	 */
@@ -73,6 +75,8 @@
 	const generation = $derived(draft.generation);
 	const incomplete = $derived(generation?.status === 'aborted' || generation?.status === 'error');
 	const editorId = $derived(`draft-text-${draft.id}`);
+	/** The story's banned phrases found in the text as it stands (the edit box's while it is open). */
+	const bannedFound = $derived(draft.banned.length === 0 ? null : bannedLine(findBanned(editing ? text : draft.text, draft.banned)));
 
 	/**
 	 * Edit opens the edit box. Done waits for the box's save: once the server holds the text it re-reads the page and
@@ -221,7 +225,10 @@
 			{/if}
 		</div>
 	{:else}
-		<Markdown html={draft.html} class="draft-prose" />
+		<div use:bannedMarks={{ phrases: draft.banned, key: draft.html }}><Markdown html={draft.html} class="draft-prose" /></div>
+	{/if}
+	{#if bannedFound && !generation?.live}
+		<p class="text-sm banned-line" data-banned-found role="status">{bannedFound} <a href="/stories/{storyId}/writer#banned-phrases">Edit the list</a></p>
 	{/if}
 	{#if unchecked && !generation?.live && draft.text.trim() !== ''}<p class="muted text-sm unchecked" data-unchecked>The editor has not read this draft yet.</p>{/if}
 	<div class="block-actions">
@@ -290,6 +297,20 @@
 	}
 	.unchecked {
 		margin: 0;
+	}
+	.banned-line {
+		margin: 0 0 0.35rem;
+		color: var(--save-failed);
+	}
+	.banned-line a {
+		color: var(--muted-foreground);
+		text-decoration: underline;
+	}
+	.draft-card :global(mark.banned) {
+		border-bottom: 2px solid var(--save-failed);
+		border-radius: 2px;
+		background: color-mix(in srgb, var(--save-failed) 18%, transparent);
+		color: inherit;
 	}
 	.draft-editor :global(textarea) {
 		max-width: 70ch;

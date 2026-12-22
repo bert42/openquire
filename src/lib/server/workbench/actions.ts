@@ -1,4 +1,5 @@
 import type { Database } from 'bun:sqlite';
+import { parseBanned } from '#lib/text/banned';
 import { ACCEPTED_TEXT, BUSY_TEXT, NO_TEMPLATE_TEXT, REWORK_THREAD_TEXT, REWRITE_PENDING_TEXT, STALE_TEXT_TEXT, UserError, refuseBusy, toUserError } from '../errors';
 import { renderMarkdown } from '../markdown';
 import { stories, type StoryRow } from '../stories/repo';
@@ -50,6 +51,8 @@ export type WorkbenchState = {
      * it simply returned nothing.
      */
     empty: { limit: number | null } | null;
+    /** The story's banned phrases (parsed): the card counts and marks them in the text. */
+    banned: string[];
   } | null;
   /** The storyline; rework: the chapter has an open rework. */
   chapters: { id: number; position: number; title: string; latest: boolean; rework: boolean }[];
@@ -65,6 +68,8 @@ export type WorkbenchState = {
     povName: string | null;
     /** Set when older chapters go as summaries: how many chapters are older than the window, and how many of those have no summary (and go in full). */
     summaries: { older: number; missing: number } | null;
+    /** How many banned phrases the story has (0: none are sent). */
+    banned: number;
   };
   /** The plan as the Workspace shows it: the first planned chapter (null with none), and the card this thread used in its guide. */
   plan: { next: { id: number; number: number; title: string } | null; using: number | null };
@@ -568,6 +573,7 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
         generation: genInfo(latestGenerationFor(db, 'brainstorm', m.id)),
       }
     : null;
+  const banned = parseBanned(story.banned_phrases);
   const d = thread.selected_draft_id === null ? null : drafts.get(db, thread.selected_draft_id);
   const draftText = d ? (d.edited_text ?? d.generated_text) : '';
   const draft: WorkbenchState['draft'] = d
@@ -587,6 +593,7 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
         base: steps.token(db, d.id),
         // only what the writer left empty: a draft the author emptied by hand is their own doing
         empty: d.edited_text === null ? emptyOf(d.generated_text, d.usage_json, latestGenerationFor(db, 'draft', d.id)) : null,
+        banned,
       }
     : null;
   const list = chapters.list(db, story.id);
@@ -607,7 +614,7 @@ export function workbenchState(db: Database, ownerId: number, storyId: number): 
     chapters: list.map((c) => ({ id: c.id, position: c.position, title: c.title, latest: c.id === latest, rework: reworking.has(c.id) })),
     meter: { estimate: b.estimate, limit: b.limit, level: meterLevel(b.estimate, b.limit) },
     templateLacksGuide: lacksGuide(story.generate_template),
-    sent: { title: storyTitleLine(story.title) !== '', premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName, summaries: olderShares.length > 0 ? { older: olderShares.length, missing: olderShares.filter((share) => share === 'full-missing').length } : null },
+    sent: { title: storyTitleLine(story.title) !== '', premise: story.premise.trim() !== '', chapters: list.length, notes: story.notes.trim() !== '', cast: input.members.length > 0, povName: input.povName, summaries: olderShares.length > 0 ? { older: olderShares.length, missing: olderShares.filter((share) => share === 'full-missing').length } : null, banned: banned.length },
     plan: { next: nextPlanned ? { id: nextPlanned.id, number: list.length + 1, title: nextPlanned.title } : null, using: thread.plan_chapter_id },
   };
 }

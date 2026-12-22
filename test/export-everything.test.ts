@@ -18,6 +18,7 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
   db.query('UPDATE stories SET premise = ?, notes = ? WHERE id = ?').run('A premise.', 'Some notes.', first!);
   const opening = chapters.add(db, first!, 'The first chapter.', 'imported').id;
   db.query("UPDATE chapters SET summary = 'It began.' WHERE id = ?").run(opening);
+  db.query("UPDATE stories SET banned_phrases = 'ozone\n\na tapestry of\nOzone'").run();
   const trashed = chapters.add(db, first!, 'Gone to the trash.', 'imported').id;
   chapters.add(db, first!, 'The third chapter.', 'imported');
   chapters.remove(db, trashed);
@@ -47,6 +48,7 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
     title: 'The Same',
     premise: 'A premise.',
     notes: 'Some notes.',
+    bannedPhrases: ['ozone', 'a tapestry of'],
     chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary })),
     plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
     picture: null,

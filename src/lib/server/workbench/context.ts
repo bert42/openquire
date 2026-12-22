@@ -1,6 +1,7 @@
 import { castBlock, charName, fillCastText, povBlock, type CastInput } from '../cast/block';
 import type { ChatMessage } from '../llm/client';
 import { chapterShares, type OlderChapters } from './window';
+import { bannedInstruction } from '#lib/text/banned';
 
 /** Everything the workbench knows when it assembles a prompt for one generation. */
 export type ContextInput = {
@@ -25,6 +26,11 @@ export type ContextInput = {
   chapters: { body: string; title?: string; summary?: string }[];
   /** The story's choice about older chapters (see window.ts); absent or off: every chapter in full, as it always was. */
   older?: OlderChapters;
+  /**
+   * The story's banned phrases (parsed). A draft request and a partial rewrite carry them as a system message just
+   * before the final user message; a brainstorm and a plan ask never do. Absent or empty: nothing is sent.
+   */
+  banned?: string[];
   /** A brainstorm sends only the current question: earlier questions and answers are never part of a request. */
   action:
     | { kind: 'brainstorm'; question: string; draft: string | null; chapterNumber: number }
@@ -144,6 +150,8 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
   if (input.action.kind !== 'plan') for (const [i, chapter] of input.chapters.entries()) if (shares[i] !== 'summary') messages.push({ role: 'assistant', content: chapter.body });
 
   const { action } = input;
+  // the writer's own text is what the list is about: said last, after the chapters, where it is not lost among them
+  const banned = bannedInstruction(input.banned ?? []);
   if (action.kind === 'brainstorm') {
     if (action.draft !== null) {
       messages.push({
@@ -155,6 +163,7 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
     if (instruction) messages.push({ role: 'system', content: instruction });
     messages.push({ role: 'user', content: action.question });
   } else if (action.kind === 'rewrite') {
+    if (banned) messages.push({ role: 'system', content: banned });
     const instruction = action.instruction.trim() || REWRITE_DEFAULT_INSTRUCTION;
     const values: Record<string, string> = { n: String(action.chapterNumber), marked: action.marked, instruction };
     messages.push({ role: 'user', content: REWRITE_TEMPLATE.replace(/\{(n|marked|instruction)\}/g, (_match, key: string) => values[key]!) });
@@ -162,6 +171,7 @@ export function buildMessages(input: ContextInput): ChatMessage[] {
     const story = input.chapters.length === 0 ? [] : ['## The story so far\n\n' + input.chapters.map((chapter, i) => (shares[i] === 'summary' ? `[Summary of ${chapterLabel(i + 1, fill(chapter.title ?? ''))}]\n\n` + fill(chapter.summary ?? '').trim() : chapter.body)).join('\n\n---\n\n'), '---'];
     messages.push({ role: 'user', content: [...story, action.instruction, action.request, PLAN_REMINDER].join('\n\n') });
   } else {
+    if (banned) messages.push({ role: 'system', content: banned });
     const filled = fill(action.template).replace(/\{(n|guide)\}/g, (_match, key: string) =>
       key === 'n' ? String(action.chapterNumber) : action.guide,
     );

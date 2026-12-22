@@ -23,7 +23,7 @@ test('migration 21 keeps every generation row, takes the cast kind and never reu
 
   migrate(db);
 
-  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(25);
+  expect((db.query('PRAGMA user_version').get() as { user_version: number }).user_version).toBe(26);
   expect(db.query(`SELECT ${COLS} FROM generations ORDER BY id`).all()).toEqual(before);
   db.query("INSERT INTO generations (kind, story_id, target_id, status, request_json) VALUES ('cast', 1, 1, 'done', '{}')").run();
   expect(() => db.query("INSERT INTO generations (kind, story_id, target_id, status, request_json) VALUES ('bogus', 1, 1, 'done', '{}')").run()).toThrow();

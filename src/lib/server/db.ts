@@ -534,6 +534,10 @@ CREATE TABLE summary_runs (
   created_at TEXT NOT NULL DEFAULT (datetime('now')));
 CREATE INDEX summary_runs_chapter ON summary_runs(chapter_id);
 `,
+  // 26: a story's banned phrases, one per line as typed (see #lib/text/banned)
+  `
+ALTER TABLE stories ADD COLUMN banned_phrases TEXT NOT NULL DEFAULT '';
+`,
 ];
 
 /**
