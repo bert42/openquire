@@ -56,6 +56,19 @@
 	const activeChapter = $derived(chapters.find((c) => c.id === active) ?? null);
 
 	/**
+	 * How a chapter's label lines up with its star: the first starts at its star and the last ends at its star, so
+	 * neither runs past the drawing's edge; the rest are centred.
+	 * @param i the chapter's place
+	 * @param n how many chapters there are
+	 */
+	function anchorOf(i: number, n: number): 'start' | 'middle' | 'end' {
+		if (n <= 1) return 'middle';
+		if (i === 0) return 'start';
+		if (i === n - 1) return 'end';
+		return 'middle';
+	}
+
+	/**
 	 * A number rounded to one decimal.
 	 * @param n the number
 	 */
@@ -180,9 +193,9 @@
 					{:else}
 						<circle cx={p[0]} cy={p[1]} r={radius} class="hollow-star" />
 					{/if}
-					<text x={p[0]} y={p[1] - radius - 12} text-anchor="middle" class="chapter-title">{chapter.number}. {chapter.title}</text>
-					<circle cx={p[0]} cy={p[1]} r="34" fill="transparent" />
+					<circle class="hit" cx={p[0]} cy={p[1]} r="34" fill="transparent" />
 				</a>
+				<text x={p[0]} y={p[1] - radius - 12} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{chapter.number}. {chapter.title}</text>
 			{/each}
 		</svg>
 	</div>
@@ -227,6 +240,10 @@
 		fill: #f1ecff;
 		font-family: var(--font-story);
 		font-size: 12.5px;
+		pointer-events: none;
+	}
+	.hit {
+		pointer-events: all;
 	}
 	.chapter-link:focus-visible .hollow-star,
 	.chapter-link:focus-visible > circle:not([fill='transparent']) {

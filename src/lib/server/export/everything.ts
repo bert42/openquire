@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite';
 import { parseBanned } from '#lib/text/banned';
+import { storedFacts, storedThemes } from '#lib/text/story-map';
 import { stories } from '../stories/repo';
 import { chapters } from '../storyline/repo';
 import { renderStoryHtml, slugOf } from './html';
@@ -29,8 +30,9 @@ function utf8(text: string): Uint8Array {
  * characters.json, characters/<id>-<slug>.<ext> and characters/<id>-<slug>-gallery/<pictureId>.<ext> (the gallery's view
  * pictures; thumbs are not exported). `<n>` is a story's 1-based place in creation order, so every name is distinct and
  * made only of a-z, 0-9, `-` and `.` whatever the title holds. A story's JSON holds its title, premise, notes, banned phrases (a list), chapters
- * (title, body and summary (blank when none), in order, trashed ones left out), planned chapters (title and beats) and the file name of its kept
- * picture, or null; characters.json holds each character's own fields by name (id, name, personality, voice, looks,
+ * (title, body, summary (blank when none) and map (the chapter's story-map facts object, or null), in order, trashed ones left out),
+ * mapThemes (the story map's themes as `{ name, from, to }` in current chapter numbers, unbroken live runs only), planned chapters
+ * (title and beats) and the file name of its kept picture, or null; characters.json holds each character's own fields by name (id, name, personality, voice, looks,
  * tags, created_at, updated_at; no owner or internal columns, no picture bytes) with the name of its picture file, or
  * null, and `gallery` listing its gallery picture files in id order (empty when none); a character with a portrait gets
  * that file.
@@ -51,12 +53,20 @@ export function everything(db: Database, ownerId: number): ZipFile[] {
       picture = `${base}.${EXTENSION[kept.mime] ?? 'bin'}`;
       files.push({ name: picture, data: new Uint8Array(kept.bytes) });
     }
+    const liveIndex = new Map(live.map((c, i) => [c.id, i]));
+    const mapThemes = storedThemes(story.map_themes).flatMap((theme) => {
+      const from = liveIndex.get(theme.fromId);
+      const to = liveIndex.get(theme.toId);
+      if (from === undefined || to === undefined || from >= to) return [];
+      return [{ name: theme.name, from: live[from]!.position, to: live[to]!.position }];
+    });
     const json = {
       title: story.title,
       premise: story.premise,
       notes: story.notes,
       bannedPhrases: parseBanned(story.banned_phrases),
-      chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary })),
+      chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary, map: storedFacts(c.map_facts) })),
+      mapThemes,
       plannedChapters: planned.map((p) => ({ title: p.title, beats: p.beats })),
       picture,
     };

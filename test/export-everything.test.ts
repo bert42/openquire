@@ -18,9 +18,18 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
   db.query('UPDATE stories SET premise = ?, notes = ? WHERE id = ?').run('A premise.', 'Some notes.', first!);
   const opening = chapters.add(db, first!, 'The first chapter.', 'imported').id;
   db.query("UPDATE chapters SET summary = 'It began.' WHERE id = ?").run(opening);
+  const facts = { tension: 6, mood: 'tense', place: 'Harrow Vale', event: 'She left.', people: ['Jorren'] };
+  db.query("UPDATE chapters SET map_facts = ?, map_of = 'fp' WHERE id = ?").run(JSON.stringify(facts), opening);
   db.query("UPDATE stories SET banned_phrases = 'ozone\n\na tapestry of\nOzone'").run();
   const trashed = chapters.add(db, first!, 'Gone to the trash.', 'imported').id;
-  chapters.add(db, first!, 'The third chapter.', 'imported');
+  const third = chapters.add(db, first!, 'The third chapter.', 'imported').id;
+  db.query('UPDATE stories SET map_themes = ? WHERE id = ?').run(
+    JSON.stringify([
+      { name: 'Leaving', fromId: opening, toId: third },
+      { name: 'Gone', fromId: trashed, toId: third },
+    ]),
+    first!,
+  );
   chapters.remove(db, trashed);
   db.query('INSERT INTO plan_chapters (story_id, position, title, beats) VALUES (?, 1, ?, ?)').run(first!, 'Later', 'A beat.');
 
@@ -49,7 +58,8 @@ test('stories get distinct safe names in creation order; the JSON leaves out a t
     premise: 'A premise.',
     notes: 'Some notes.',
     bannedPhrases: ['ozone', 'a tapestry of'],
-    chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary })),
+    chapters: live.map((c) => ({ title: c.title, body: c.body, summary: c.summary, map: c.id === opening ? facts : null })),
+    mapThemes: [{ name: 'Leaving', from: 1, to: 2 }],
     plannedChapters: [{ title: 'Later', beats: 'A beat.' }],
     picture: null,
   });

@@ -59,7 +59,7 @@
 		display: flex;
 		flex-direction: row;
 		align-items: center;
-		gap: 0.25rem;
+		gap: 0.125rem;
 		overflow-x: auto;
 	}
 	.rail-gap {
@@ -78,6 +78,7 @@
 		.rail {
 			flex-direction: column;
 			align-items: stretch;
+			gap: 0.25rem;
 			overflow-x: visible;
 			height: 100%;
 		}

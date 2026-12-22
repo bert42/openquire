@@ -168,6 +168,9 @@ textarea.story-text {
 }
 
 /* Three-column page shell: one column on narrow screens (the story rail a row under the top bar), side columns sticky from 1000px. */
+.col-rail {
+  min-width: 0;
+}
 .shell-columns {
   display: grid;
   grid-template-columns: 1fr;

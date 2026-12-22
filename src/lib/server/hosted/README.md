@@ -280,6 +280,8 @@ host. Rotating it (re-sealing every stored key) is not built yet.
 
 A free trial on the operator's key: one brainstorm answer (`'brainstorm'`), one chapter (`'chapter'`) and one editor
 check (`'check'`) per person.
+The story map (`storymap/`) and chapter summaries never run on the trial: their availability check names `'trial'`
+and their pages say so, and they resolve only on the editor's own connection.
 The config, the counters, the per-database policy, its use at model resolution and in a run, and the pages that show it
 are described below.
 

@@ -57,6 +57,27 @@
 	}
 
 	/**
+	 * How a chapter's labels line up with its point: the first starts at its point and the last ends at its point, so
+	 * neither runs past the drawing's edge; the rest are centred.
+	 * @param i the chapter's place
+	 * @param n how many chapters there are
+	 */
+	function anchorOf(i: number, n: number): 'start' | 'middle' | 'end' {
+		if (n <= 1) return 'middle';
+		if (i === 0) return 'start';
+		if (i === n - 1) return 'end';
+		return 'middle';
+	}
+
+	/**
+	 * A person's name cut to fit the strip's label column.
+	 * @param name the person's name
+	 */
+	function shortPerson(name: string): string {
+		return name.length > 8 ? `${name.slice(0, 7)}…` : name;
+	}
+
+	/**
 	 * The label under the axis: the chapter's number and place, or that it is not read yet.
 	 * @param chapter the chapter
 	 */
@@ -126,10 +147,10 @@
 						class:hollow={!chapter.facts}
 						style={chapter.facts ? `stroke: ${color}` : undefined}
 					/>
-					<text x={p[0]} y={p[1] - 20} text-anchor="middle" class="chapter-title">{shortTitle(chapter.title)}</text>
-					<text x={p[0]} y={layout.base + 18} text-anchor="middle" class="chapter-place">{placeLabel(chapter)}</text>
-					<rect x={p[0] - 45} y={layout.top - 30} width="90" height={layout.base - layout.top + 60} fill="transparent" />
+					<rect class="hit" x={p[0] - 45} y={layout.top - 30} width="90" height={layout.base - layout.top + 60} fill="transparent" />
 				</a>
+				<text x={p[0]} y={p[1] - 20} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{shortTitle(chapter.title)}</text>
+				<text x={p[0]} y={layout.base + 18} text-anchor={anchorOf(i, chapters.length)} class="chapter-place">{placeLabel(chapter)}</text>
 			{/each}
 
 			{#each always as name, k (name)}
@@ -141,12 +162,12 @@
 			{/each}
 
 			{#if rows.length > 0}
-				<text x={layout.left - 40} y={layout.base + 48} class="who-heading">WHO WAS AROUND</text>
+				<text x="6" y={layout.base + 48} class="who-heading">WHO WAS AROUND</text>
 				{#each rows as row, r (row.name)}
 					{@const y = layout.base + 70 + r * 22}
 					{@const color = `var(--around-${r % 6})`}
 					<g data-around-row={row.name}>
-						<text x={layout.left - 40} y={y + 4} class="who-name" style={`fill: ${color}`}>{row.name}</text>
+						<text x="6" y={y + 4} class="who-name" style={`fill: ${color}`}>{shortPerson(row.name)}</text>
 						{#if row.chapters.length > 1}
 							{@const first = points[row.chapters[0]!]}
 							{@const last = points[row.chapters.at(-1)!]}
@@ -157,7 +178,7 @@
 						{#each row.chapters as ci (ci)}
 							{@const p = points[ci]}
 							{#if p}
-								<rect x={p[0] - 26} y={y - 5} width="52" height="10" rx="5" style={`fill: ${color}`} opacity="0.85" />
+								<rect x={p[0] - 18} y={y - 5} width="36" height="10" rx="5" style={`fill: ${color}`} opacity="0.85" />
 							{/if}
 						{/each}
 					</g>
@@ -245,11 +266,16 @@
 		fill: var(--foreground);
 		font-family: var(--font-story);
 		font-size: 12.5px;
+		pointer-events: none;
 	}
 	.chapter-place {
 		fill: var(--muted-foreground);
 		font-family: var(--font-ui);
 		font-size: 11px;
+		pointer-events: none;
+	}
+	.hit {
+		pointer-events: all;
 	}
 	.chapter-link:focus-visible .chapter-dot {
 		stroke: var(--ring);
@@ -268,12 +294,12 @@
 	.who-heading {
 		fill: var(--muted-foreground);
 		font-family: var(--font-ui);
-		font-size: 11px;
-		letter-spacing: 0.08em;
+		font-size: 10px;
+		letter-spacing: 0.06em;
 	}
 	.who-name {
 		font-family: var(--font-ui);
-		font-size: 12px;
+		font-size: 10.5px;
 	}
 	.card-layer {
 		position: absolute;
