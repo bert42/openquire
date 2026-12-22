@@ -272,7 +272,7 @@ test.describe('characters', () => {
     await expect(page).toHaveURL(/\/cast\?member=\d+$/);
     await expect(memberPanel(page)).toContainText('Mara Quill');
     await expect(chipOf(page, 'Mara Quill')).toHaveAttribute('aria-current', 'true');
-    const tabs = page.locator('[data-cast-tabs]');
+    const tabs = page.locator('[data-rail]');
     await expect(tabs.getByRole('link', { name: 'Writer', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/writer`);
     await expect(tabs.getByRole('link', { name: 'Editor', exact: true })).toHaveAttribute('href', `/stories/${ids.storyId}/editor`);
     // the Empty Shelf lost its only character when Unnamed was deleted

@@ -8,8 +8,8 @@ const PAGES: { path: string; current: string | null }[] = [
   { path: '/plan', current: 'Plan' },
   { path: '/notes', current: 'Notes' },
   { path: '/cast', current: 'Cast' },
-  { path: '/writer', current: 'Cast' },
-  { path: '/editor', current: 'Cast' },
+  { path: '/writer', current: 'Writer' },
+  { path: '/editor', current: 'Editor' },
   { path: '/settings', current: 'Settings' },
   { path: '/import', current: 'Import' },
   { path: '/trash', current: null }
@@ -38,7 +38,7 @@ test('each rail link opens its page', async ({ page }) => {
     ['Write', '']
   ];
   await page.goto(`/stories/${storyId}`);
-  await expect(page.locator('[data-rail] a')).toHaveText(['Write', 'Plan', 'Notes', 'Cast', 'Import', 'Settings']);
+  await expect(page.locator('[data-rail] a')).toHaveText(['Write', 'Plan', 'Notes', 'Cast', 'Writer', 'Editor', 'Import', 'Settings']);
   for (const [name, path] of links) {
     await page.locator('[data-rail]').getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${storyId}${path}$`));
@@ -46,23 +46,18 @@ test('each rail link opens its page', async ({ page }) => {
   }
 });
 
-test('cast, writer and editor share a tab row', async ({ page }) => {
+test('Cast, Writer and Editor each have their own rail item, and the old tab row is gone', async ({ page }) => {
   const { storyId } = seedIds();
   await page.goto(`/stories/${storyId}/cast`);
-  const steps: [string, string][] = [
-    ['Cast', 'cast'],
+  for (const [name, path] of [
     ['Writer', 'writer'],
     ['Editor', 'editor'],
     ['Cast', 'cast']
-  ];
-  for (const [name, path] of steps) {
-    const tabs = page.locator('[data-cast-tabs]');
-    await expect(tabs).toHaveAttribute('aria-label', 'Cast pages');
-    await expect(tabs.locator('a')).toHaveText(['Cast', 'Writer', 'Editor']);
-    await tabs.getByRole('link', { name, exact: true }).click();
+  ] as const) {
+    await page.locator('[data-rail]').getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${storyId}/${path}$`));
-    await expect(tabs.locator('[aria-current="page"]')).toHaveText(name);
-    await expect(page.locator('[data-rail] [aria-current="page"]')).toHaveText('Cast');
+    await expect(page.locator('[data-rail] [aria-current="page"]')).toHaveText(name);
+    await expect(page.locator('[data-cast-tabs]')).toHaveCount(0);
   }
 });
 

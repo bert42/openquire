@@ -4,7 +4,6 @@
 	import { afterNavigate } from '$app/navigation';
 	import Shell from '#lib/components/Shell.svelte';
 	import StoryRail from '#lib/components/stories/StoryRail.svelte';
-	import CastTabs from '#lib/components/cast/CastTabs.svelte';
 	import CastChips from '#lib/components/cast/CastChips.svelte';
 	import CastPicker from '#lib/components/cast/CastPicker.svelte';
 	import CastMember from '#lib/components/cast/CastMember.svelte';
@@ -86,7 +85,6 @@
 	{#snippet rail()}<StoryRail storyId={data.story.id} current="cast" />{/snippet}
 	{#snippet center()}
 		<div class="grid gap-4">
-			<CastTabs storyId={data.story.id} current="cast" />
 			<div class="page-head">
 				<h1>Cast</h1>
 			</div>

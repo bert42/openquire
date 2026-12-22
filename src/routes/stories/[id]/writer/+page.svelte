@@ -3,7 +3,6 @@
 	import { enhance } from '$app/forms';
 	import Shell from '#lib/components/Shell.svelte';
 	import StoryRail from '#lib/components/stories/StoryRail.svelte';
-	import CastTabs from '#lib/components/cast/CastTabs.svelte';
 	import ModelSettingsForm from '#lib/components/settings/ModelSettingsForm.svelte';
 	import ConnectionWarning from '#lib/components/settings/ConnectionWarning.svelte';
 	import * as Card from '#lib/components/ui/card/index';
@@ -34,10 +33,9 @@
 <svelte:head><title>Writer · {data.story.title} · OpenQuire</title></svelte:head>
 
 <Shell section="stories" story={data.story} page="Writer">
-	{#snippet rail()}<StoryRail storyId={data.story.id} current="cast" />{/snippet}
+	{#snippet rail()}<StoryRail storyId={data.story.id} current="writer" />{/snippet}
 	{#snippet center()}
 		<div class="grid gap-4">
-			<CastTabs storyId={data.story.id} current="writer" />
 			<div class="page-head">
 				<h1>Writer</h1>
 			</div>
