@@ -228,3 +228,15 @@ export function mapStandingLine(s: { total: number; read: number; pending: numbe
   if (s.themesStale) return 'The themes are older than the chapters.';
   return 'The map is up to date.';
 }
+
+/**
+ * A chapter's title as the map labels it: a leading "Chapter N" (with its separator) is dropped, since the map shows
+ * the number itself; a title that is nothing else, or blank, becomes "Chapter N".
+ * @param title the chapter title as stored
+ * @param number the chapter's number in the story
+ * @returns the label
+ */
+export function mapTitle(title: string, number: number): string {
+  const rest = title.trim().replace(/^chapter\s+\d+\s*[·:.,\-–—]*\s*/i, '').trim();
+  return rest === '' ? `Chapter ${number}` : rest;
+}

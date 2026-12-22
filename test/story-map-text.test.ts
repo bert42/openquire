@@ -3,6 +3,7 @@ import {
   MOODS,
   jsonIn,
   mapStandingLine,
+  mapTitle,
   parseFacts,
   parseThemes,
   storedFacts,
@@ -176,4 +177,12 @@ describe('mapStandingLine', () => {
     expect(mapStandingLine({ total: 3, read: 3, pending: 0, themesStale: true })).toBe('The themes are older than the chapters.');
     expect(mapStandingLine({ total: 3, read: 3, pending: 0, themesStale: false })).toBe('The map is up to date.');
   });
+});
+
+test('mapTitle drops a leading "Chapter N" and falls back to it', () => {
+  expect(mapTitle('Chapter 3 · The First Storm', 3)).toBe('The First Storm');
+  expect(mapTitle('chapter 12: Bone bridge', 12)).toBe('Bone bridge');
+  expect(mapTitle('Chapter 4', 4)).toBe('Chapter 4');
+  expect(mapTitle('  ', 7)).toBe('Chapter 7');
+  expect(mapTitle('Chapters of salt', 1)).toBe('Chapters of salt');
 });

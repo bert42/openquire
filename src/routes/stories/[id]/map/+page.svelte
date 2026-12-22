@@ -50,6 +50,9 @@
 					The editor reads each chapter once and notes its tension, mood, place, key event and who was there. Nothing is sent until you press the button.
 				</p>
 			{:else if data.chapters.length > 0}
+				{#if data.always.length > 0}
+					<p class="muted always-line" data-map-always>In every chapter: {data.always.join(', ')}.</p>
+				{/if}
 				{#if view === 'journey'}
 					<Journey chapters={data.chapters} themes={data.themes} always={data.always} />
 				{:else}
@@ -91,6 +94,10 @@
 		background: var(--muted);
 		color: var(--foreground);
 		font-weight: 600;
+	}
+	.always-line {
+		margin: 0;
+		font-size: 0.85rem;
 	}
 	.empty-state {
 		margin: 0;

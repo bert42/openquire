@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MapCard from './MapCard.svelte';
 	import { aroundRows, journeyLayout, smoothPath } from '#lib/text/story-map-layout';
-	import type { Theme } from '#lib/text/story-map';
+	import { mapTitle, type Theme } from '#lib/text/story-map';
 	import type { MapChapter } from '#lib/server/data';
 
 	/** The Journey drawing: the tension curve through the chapters, theme bands behind and the "Who was around" strip. */
@@ -149,16 +149,8 @@
 					/>
 					<rect class="hit" x={p[0] - 45} y={layout.top - 30} width="90" height={layout.base - layout.top + 60} fill="transparent" />
 				</a>
-				<text x={p[0]} y={p[1] - 20} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{shortTitle(chapter.title)}</text>
+				<text x={p[0]} y={p[1] - 20} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{shortTitle(mapTitle(chapter.title, chapter.number))}</text>
 				<text x={p[0]} y={layout.base + 18} text-anchor={anchorOf(i, chapters.length)} class="chapter-place">{placeLabel(chapter)}</text>
-			{/each}
-
-			{#each always as name, k (name)}
-				{@const cy = layout.top + 40 + k * 44}
-				<g class="always" data-always={name}>
-					<circle cx={layout.left - 52} cy={cy} r="16" />
-					<text x={layout.left - 52} y={cy + 4} text-anchor="middle">{name.length > 8 ? `${name.slice(0, 7)}…` : name}</text>
-				</g>
 			{/each}
 
 			{#if rows.length > 0}
@@ -280,16 +272,6 @@
 	.chapter-link:focus-visible .chapter-dot {
 		stroke: var(--ring);
 		stroke-width: 4;
-	}
-	.always circle {
-		fill: var(--card);
-		stroke: var(--brand);
-		stroke-width: 2;
-	}
-	.always text {
-		fill: var(--foreground);
-		font-family: var(--font-ui);
-		font-size: 9.5px;
 	}
 	.who-heading {
 		fill: var(--muted-foreground);

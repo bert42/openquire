@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { mapTitle } from '#lib/text/story-map';
 	import type { MapChapter } from '#lib/server/data';
 
 	/** The card shown over a chapter a reader points at or focuses on the map. */
@@ -9,12 +10,12 @@
 	<div class="map-card" data-map-card role="tooltip">
 		{#if chapter.facts}
 			<div class="meta">{[`Chapter ${chapter.number}`, chapter.facts.place, `tension ${chapter.facts.tension}/10`].filter((part) => part !== '').join(' · ')}</div>
-			<div class="title">{chapter.title}</div>
+			<div class="title">{mapTitle(chapter.title, chapter.number)}</div>
 			{#if chapter.facts.event.trim() !== ''}<div class="event">{chapter.facts.event}</div>{/if}
 			{#if chapter.facts.people.length > 0}<div class="with">With: {chapter.facts.people.join(', ')}</div>{/if}
 		{:else}
 			<div class="meta">Chapter {chapter.number} · Not read yet</div>
-			<div class="title">{chapter.title}</div>
+			<div class="title">{mapTitle(chapter.title, chapter.number)}</div>
 		{/if}
 	</div>
 {/if}

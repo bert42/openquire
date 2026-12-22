@@ -1,7 +1,7 @@
 <script lang="ts">
 	import MapCard from './MapCard.svelte';
 	import { MOOD_COLOR, satellites, skyLayout } from '#lib/text/story-map-layout';
-	import type { Theme } from '#lib/text/story-map';
+	import { mapTitle, type Theme } from '#lib/text/story-map';
 	import type { MapChapter } from '#lib/server/data';
 
 	/** The Constellation drawing: a star per chapter in a night sky, theme constellations and people as small stars. */
@@ -13,7 +13,9 @@
 	const tensions = $derived(chapters.map((c) => c.facts?.tension ?? 5));
 	const layout = $derived(skyLayout(tensions));
 	const points = $derived(layout.points);
-	const people = $derived(chapters.map((c) => c.facts?.people ?? []));
+	/** Who was in each chapter, without those who are in every one (they would circle every star). */
+	const everywhere = $derived(new Set(always.map((name) => name.trim().toLowerCase())));
+	const people = $derived(chapters.map((c) => (c.facts?.people ?? []).filter((name) => !everywhere.has(name.toLowerCase()))));
 	const satellites_ = $derived(satellites(points, people));
 	const stars = $derived(seededStars(layout.width, layout.height));
 
@@ -195,7 +197,7 @@
 					{/if}
 					<circle class="hit" cx={p[0]} cy={p[1]} r="34" fill="transparent" />
 				</a>
-				<text x={p[0]} y={p[1] - radius - 12} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{chapter.number}. {chapter.title}</text>
+				<text x={p[0]} y={p[1] - radius - 12} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{chapter.number}. {mapTitle(chapter.title, chapter.number)}</text>
 			{/each}
 		</svg>
 	</div>
