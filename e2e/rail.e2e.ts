@@ -8,6 +8,7 @@ const PAGES: { path: string; current: string | null }[] = [
   { path: '/plan', current: 'Plan' },
   { path: '/notes', current: 'Notes' },
   { path: '/cast', current: 'Cast' },
+  { path: '/map', current: 'Map' },
   { path: '/writer', current: 'Writer' },
   { path: '/editor', current: 'Editor' },
   { path: '/settings', current: 'Settings' },
@@ -33,12 +34,13 @@ test('each rail link opens its page', async ({ page }) => {
     ['Plan', '/plan'],
     ['Notes', '/notes'],
     ['Cast', '/cast'],
+    ['Map', '/map'],
     ['Import', '/import'],
     ['Settings', '/settings'],
     ['Write', '']
   ];
   await page.goto(`/stories/${storyId}`);
-  await expect(page.locator('[data-rail] a')).toHaveText(['Write', 'Plan', 'Notes', 'Cast', 'Writer', 'Editor', 'Import', 'Settings']);
+  await expect(page.locator('[data-rail] a')).toHaveText(['Write', 'Plan', 'Notes', 'Cast', 'Map', 'Writer', 'Editor', 'Import', 'Settings']);
   for (const [name, path] of links) {
     await page.locator('[data-rail]').getByRole('link', { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/stories/${storyId}${path}$`));

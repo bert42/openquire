@@ -577,6 +577,14 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(card.getByRole('button', { name: 'Summarise the rest' })).toHaveCount(0);
   });
 
+  test('on the trial, the map cannot be drawn: the Map page says so and offers no button', async () => {
+    await open(pc, '/stories/1/map');
+    const status = pc.locator('[data-block="map-status"]');
+    await expect(status.locator('[data-map-unavailable="trial"]')).toHaveText('Not available on the free trial. Add your own API key to draw the map.');
+    await expect(status.locator('[data-map-unavailable="trial"]').getByRole('link', { name: 'Add your own API key' })).toHaveAttribute('href', '/settings/connections');
+    await expect(status.getByRole('button', { name: 'Draw the map' })).toHaveCount(0);
+  });
+
   test('the first account, with a connection of its own, still generates on it', async () => {
     await open(pa, '/stories/2');
     await pa.locator('#guide').fill('Write another chapter.');

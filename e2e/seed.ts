@@ -257,3 +257,39 @@ export function addSummaryStory(dbPath: string): SummaryStoryIds {
     db.close();
   }
 }
+
+/** The story map stories' ids: what addMapStory() made. */
+export type MapStoryIds = {
+  mapStoryId: number;
+  mapChapterIds: number[];
+  mapFailStoryId: number;
+  mapFailChapterIds: number[];
+  mapSlowStoryId: number;
+  mapSlowChapterIds: number[];
+};
+
+/**
+ * Adds the story map stories: four chapters to draw and theme ("The Salt Road"), a two-chapter story whose second
+ * chapter garbles the map answer ("The Garbled Road"), and a three-chapter story whose second chapter answers slowly
+ * ("The Slow Road"); all on the global settings (the mock connection). Run after seed() on the same database.
+ * @param dbPath path of the seeded scratch database
+ * @returns the ids of the stories and their chapters, in story order
+ */
+export function addMapStory(dbPath: string): MapStoryIds {
+  const db = openDb(dbPath);
+  try {
+    const mapStoryId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Salt Road' });
+    const mapChapterIds = Array.from({ length: 4 }, (_, i) => chapters.add(db, mapStoryId, `# Chapter ${i + 1}\n\nChapter ${i + 1} of the salt road.`, 'imported').id);
+    const mapFailStoryId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Garbled Road' });
+    const mapFailChapterIds = [chapters.add(db, mapFailStoryId, '# Chapter 1\n\nThe first chapter is clear.', 'imported').id, chapters.add(db, mapFailStoryId, '# Chapter 2\n\n[garblemap] The second chapter garbles.', 'imported').id];
+    const mapSlowStoryId = stories.create(db, LOCAL_OWNER_ID, { title: 'The Slow Road' });
+    const mapSlowChapterIds = [
+      chapters.add(db, mapSlowStoryId, '# Chapter 1\n\nThe first chapter comes quickly.', 'imported').id,
+      chapters.add(db, mapSlowStoryId, '# Chapter 2\n\n[slowmap] The second chapter waits.', 'imported').id,
+      chapters.add(db, mapSlowStoryId, '# Chapter 3\n\nThe third chapter is never reached.', 'imported').id,
+    ];
+    return { mapStoryId, mapChapterIds, mapFailStoryId, mapFailChapterIds, mapSlowStoryId, mapSlowChapterIds };
+  } finally {
+    db.close();
+  }
+}

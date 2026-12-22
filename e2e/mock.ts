@@ -3,6 +3,7 @@ import { BUILDER_INSTRUCTION } from '../src/lib/server/builder/prompts';
 import { PLAN_INSTRUCTION } from '../src/lib/server/plan/prompts';
 import { CAST_INSTRUCTION } from '../src/lib/server/castsuggest/prompts';
 import { SUMMARY_INSTRUCTION } from '../src/lib/server/summaries/prompts';
+import { MAP_INSTRUCTION, THEMES_INSTRUCTION } from '../src/lib/server/storymap/prompts';
 import { SCENE_INSTRUCTION } from '../src/lib/server/pictures/scene';
 import { CAST_PEOPLE, CAST_REPLY, EDITOR_FINDINGS, NOTES_REPLY, PLAN_DIRECTIONS, PORTRAIT_PNG_B64, REWRITE_REPLY } from './fixtures';
 
@@ -133,6 +134,23 @@ export function replyFor(body: any): MockReply {
     if (asked.includes('[failsum]')) return { status: 500, json: { error: { message: 'mock exploded' } } };
     const n = /# Chapter (\d+)/.exec(asked)?.[1] ?? '?';
     return streamed(`Summary of chapter ${n}.`, asked.includes('[slowsum]') ? 2500 : 0);
+  }
+  // the story map's chapter facts: a failure when the chapter holds [failmap], prose when [garblemap], 2.5 s late
+  // when [slowmap], else the mock facts for chapter <n>
+  const system = String(body?.messages?.[0]?.content ?? '');
+  if (system.includes(MAP_INSTRUCTION)) {
+    const asked = lastUserText(body);
+    if (asked.includes('[failmap]')) return { status: 500, json: { error: { message: 'mock exploded' } } };
+    if (asked.includes('[garblemap]')) return streamed('I could not do that.');
+    const n = Number(/# Chapter (\d+)/.exec(asked)?.[1] ?? 1);
+    return streamed(
+      JSON.stringify({ tension: (n % 10) + 1, mood: 'tense', place: `Place ${n}`, event: `Event of chapter ${n}.`, people: ['Jorren', `Guest ${n}`] }),
+      asked.includes('[slowmap]') ? 2500 : 0,
+    );
+  }
+  // the story map's themes: one theme over the first two chapters
+  if (system.includes(THEMES_INSTRUCTION)) {
+    return streamed(JSON.stringify({ themes: [{ name: 'First stretch', from: 1, to: 2 }] }));
   }
   // FAIL also keys on the model id: the connection test sends a fixed prompt, so a model named FAIL is how it is failed.
   const text = `${lastUserText(body)} ${typeof body?.model === 'string' ? body.model : ''}`;

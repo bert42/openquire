@@ -80,6 +80,9 @@ export type CastScope = 'picker' | 'member' | 'pov' | 'run' | 'cards' | 'history
 /** The import (/stories/[id]/import): the pasted-text card, the chat card and the review table. */
 export type ImportScope = 'text' | 'chat' | 'commit';
 
+/** The story map (/stories/[id]/map): drawing and stopping the map's runs. */
+export type MapScope = 'map';
+
 /** The trash (/stories/[id]/trash). */
 export type TrashScope = 'trash';
 
@@ -114,7 +117,7 @@ export const testScope = (id: number) => `test-${id}` as const;
 export type SettingsScope = 'new' | 'delete' | ReturnType<typeof connectionScope> | ReturnType<typeof testScope> | 'writer' | 'editor' | 'pictures';
 
 /** Every scope of every page. */
-export type Scope = WorkbenchScope | ReviewScope | NotesScope | PlanScope | ChapterScope | CastScope | ImportScope | TrashScope | NewCharacterScope | CharacterScope | StorySettingsScope | WriterScope | SettingsScope;
+export type Scope = WorkbenchScope | ReviewScope | NotesScope | PlanScope | ChapterScope | CastScope | ImportScope | TrashScope | NewCharacterScope | CharacterScope | StorySettingsScope | WriterScope | MapScope | SettingsScope;
 
 /**
  * The refusal in an applied form result (page.form, or a page's form prop) when it belongs to the given scope, else

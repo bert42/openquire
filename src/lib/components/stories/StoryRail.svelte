@@ -1,6 +1,7 @@
 <script lang="ts">
 	import BookOpenIcon from '@lucide/svelte/icons/book-open';
 	import FileUpIcon from '@lucide/svelte/icons/file-up';
+	import MapIcon from '@lucide/svelte/icons/map';
 	import NotebookPenIcon from '@lucide/svelte/icons/notebook-pen';
 	import PenLineIcon from '@lucide/svelte/icons/pen-line';
 	import RouteIcon from '@lucide/svelte/icons/route';
@@ -8,7 +9,7 @@
 	import SpellCheckIcon from '@lucide/svelte/icons/spell-check';
 	import UsersIcon from '@lucide/svelte/icons/users';
 
-	type Key = 'write' | 'plan' | 'notes' | 'cast' | 'writer' | 'editor' | 'import' | 'settings';
+	type Key = 'write' | 'plan' | 'notes' | 'cast' | 'map' | 'writer' | 'editor' | 'import' | 'settings';
 	type Item = { key: Key; label: string; href: string; icon: typeof BookOpenIcon };
 	type Props = {
 		storyId: number;
@@ -17,7 +18,7 @@
 	};
 
 	/**
-	 * The slim rail down the left of every story page: Write, Plan, Notes and Cast, then Writer and Editor (the story's
+	 * The slim rail down the left of every story page: Write, Plan, Notes, Cast and Map, then Writer and Editor (the story's
 	 * model settings, where older chapters are also set to go as summaries), then (pushed to the end) Import and Settings. Each item is an icon above a short label; the current one is on a muted pill and has aria-current="page".
 	 * Under 1000px the rail is a row (the shell places it under the top bar).
 	 */
@@ -28,6 +29,7 @@
 		{ key: 'plan', label: 'Plan', href: `/stories/${storyId}/plan`, icon: RouteIcon },
 		{ key: 'notes', label: 'Notes', href: `/stories/${storyId}/notes`, icon: NotebookPenIcon },
 		{ key: 'cast', label: 'Cast', href: `/stories/${storyId}/cast`, icon: UsersIcon },
+		{ key: 'map', label: 'Map', href: `/stories/${storyId}/map`, icon: MapIcon },
 		{ key: 'writer', label: 'Writer', href: `/stories/${storyId}/writer`, icon: PenLineIcon },
 		{ key: 'editor', label: 'Editor', href: `/stories/${storyId}/editor`, icon: SpellCheckIcon }
 	]);

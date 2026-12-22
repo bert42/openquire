@@ -1,0 +1,284 @@
+<script lang="ts">
+	import MapCard from './MapCard.svelte';
+	import { aroundRows, journeyLayout, smoothPath } from '#lib/text/story-map-layout';
+	import type { Theme } from '#lib/text/story-map';
+	import type { MapChapter } from '#lib/server/data';
+
+	/** The Journey drawing: the tension curve through the chapters, theme bands behind and the "Who was around" strip. */
+	let { chapters, themes, always }: { chapters: MapChapter[]; themes: Theme[]; always: string[] } = $props();
+
+	const tensions = $derived(chapters.map((c) => c.facts?.tension ?? 5));
+	const layout = $derived(journeyLayout(tensions));
+	const points = $derived(layout.points);
+	const people = $derived(chapters.map((c) => c.facts?.people ?? []));
+	const rows = $derived(aroundRows(people, always));
+	const right = $derived(layout.width - 50);
+	const height = $derived(Math.max(470, layout.base + 70 + Math.max(0, rows.length - 1) * 22 + 20));
+	const linePath = $derived(smoothPath(points));
+	const areaPath = $derived(points.length > 0 ? `${linePath} L${right},${layout.base} L${layout.left},${layout.base} Z` : '');
+
+	/** The active chapter (hovered or focused) whose card is shown. */
+	let active = $state<number | null>(null);
+	const activeChapter = $derived(chapters.find((c) => c.id === active) ?? null);
+
+	/**
+	 * The colour of a chapter's mood; a chapter without facts is a muted hollow dot.
+	 * @param chapter the chapter
+	 */
+	function colorOf(chapter: MapChapter): string {
+		return chapter.facts ? `var(--mood-${chapter.facts.mood})` : 'var(--chart-muted)';
+	}
+
+	/**
+	 * The colour of a theme band by its place in the list.
+	 * @param index the theme's index
+	 */
+	function themeColor(index: number): string {
+		return `var(--theme-${index % 4})`;
+	}
+
+	/**
+	 * The horizontal extent of a theme's band, in the chapter places it covers.
+	 * @param theme the theme, by current chapter numbers
+	 */
+	function bandOf(theme: Theme): { x0: number; x1: number } | null {
+		const from = chapters.findIndex((c) => c.number === theme.from);
+		const to = chapters.findIndex((c) => c.number === theme.to);
+		if (from < 0 || to < 0) return null;
+		return { x0: points[from]![0] - 40, x1: points[to]![0] + 40 };
+	}
+
+	/**
+	 * A chapter title cut to fit above its point.
+	 * @param title the chapter title
+	 */
+	function shortTitle(title: string): string {
+		return title.length > 20 ? `${title.slice(0, 19)}…` : title;
+	}
+
+	/**
+	 * The label under the axis: the chapter's number and place, or that it is not read yet.
+	 * @param chapter the chapter
+	 */
+	function placeLabel(chapter: MapChapter): string {
+		return chapter.facts ? `${chapter.number} · ${chapter.facts.place}` : `${chapter.number} · Not read yet`;
+	}
+</script>
+
+<div class="journey-wrap">
+	<div class="scroller">
+		<svg
+			class="journey"
+			viewBox="0 0 {layout.width} {height}"
+			style={`width: max(100%, ${layout.width}px)`}
+			role="group"
+			aria-label="Story map: the journey"
+		>
+			<defs>
+				<linearGradient id="journey-line" x1="0" x2="1" y1="0" y2="0">
+					{#each chapters as chapter, i (chapter.id)}
+						<stop offset={chapters.length === 1 ? 0 : i / (chapters.length - 1)} style={`stop-color: ${colorOf(chapter)}`} />
+					{/each}
+				</linearGradient>
+				<linearGradient id="journey-area" x1="0" x2="0" y1="0" y2="1">
+					<stop offset="0" style="stop-color: var(--foreground); stop-opacity: 0.14" />
+					<stop offset="1" style="stop-color: var(--foreground); stop-opacity: 0" />
+				</linearGradient>
+			</defs>
+
+			{#each themes as theme, index (theme.name + theme.from + theme.to)}
+				{@const band = bandOf(theme)}
+				{#if band}
+					<rect x={band.x0} y="30" width={band.x1 - band.x0} height={layout.base - 10} rx="12" style={`fill: ${themeColor(index)}`} opacity="0.12" />
+					<text x={band.x0 + 12} y="48" class="theme-name" style={`fill: ${themeColor(index)}`}>{theme.name}</text>
+				{/if}
+			{/each}
+
+			{#if points.length > 0}
+				<path d={areaPath} fill="url(#journey-area)" />
+				<path d={linePath} fill="none" stroke="url(#journey-line)" stroke-width="4" stroke-linecap="round" />
+			{/if}
+
+			<line x1={layout.left - 30} x2={right + 30} y1={layout.base} y2={layout.base} class="axis" />
+
+			{#each chapters as chapter, i (chapter.id)}
+				{@const p = points[i]!}
+				{@const color = colorOf(chapter)}
+				<a
+					class="chapter-link"
+					href={`/chapters/${chapter.id}`}
+					aria-label={`Chapter ${chapter.number}: ${chapter.title}`}
+					onmouseenter={() => (active = chapter.id)}
+					onmouseleave={() => {
+						if (active === chapter.id) active = null;
+					}}
+					onfocus={() => (active = chapter.id)}
+					onblur={() => {
+						if (active === chapter.id) active = null;
+					}}
+				>
+					{#if chapter.facts}<circle cx={p[0]} cy={p[1]} r="22" style={`fill: ${color}`} opacity="0.14" />{/if}
+					<circle
+						cx={p[0]}
+						cy={p[1]}
+						r="9"
+						class="chapter-dot"
+						class:hollow={!chapter.facts}
+						style={chapter.facts ? `stroke: ${color}` : undefined}
+					/>
+					<text x={p[0]} y={p[1] - 20} text-anchor="middle" class="chapter-title">{shortTitle(chapter.title)}</text>
+					<text x={p[0]} y={layout.base + 18} text-anchor="middle" class="chapter-place">{placeLabel(chapter)}</text>
+					<rect x={p[0] - 45} y={layout.top - 30} width="90" height={layout.base - layout.top + 60} fill="transparent" />
+				</a>
+			{/each}
+
+			{#each always as name, k (name)}
+				{@const cy = layout.top + 40 + k * 44}
+				<g class="always" data-always={name}>
+					<circle cx={layout.left - 52} cy={cy} r="16" />
+					<text x={layout.left - 52} y={cy + 4} text-anchor="middle">{name.length > 8 ? `${name.slice(0, 7)}…` : name}</text>
+				</g>
+			{/each}
+
+			{#if rows.length > 0}
+				<text x={layout.left - 40} y={layout.base + 48} class="who-heading">WHO WAS AROUND</text>
+				{#each rows as row, r (row.name)}
+					{@const y = layout.base + 70 + r * 22}
+					{@const color = `var(--around-${r % 6})`}
+					<g data-around-row={row.name}>
+						<text x={layout.left - 40} y={y + 4} class="who-name" style={`fill: ${color}`}>{row.name}</text>
+						{#if row.chapters.length > 1}
+							{@const first = points[row.chapters[0]!]}
+							{@const last = points[row.chapters.at(-1)!]}
+							{#if first && last}
+								<line x1={first[0]} x2={last[0]} y1={y} y2={y} style={`stroke: ${color}`} stroke-width="1" opacity="0.35" stroke-dasharray="3 4" />
+							{/if}
+						{/if}
+						{#each row.chapters as ci (ci)}
+							{@const p = points[ci]}
+							{#if p}
+								<rect x={p[0] - 26} y={y - 5} width="52" height="10" rx="5" style={`fill: ${color}`} opacity="0.85" />
+							{/if}
+						{/each}
+					</g>
+				{/each}
+			{/if}
+		</svg>
+	</div>
+	<div class="card-layer"><MapCard chapter={activeChapter} /></div>
+</div>
+
+<style>
+	.journey-wrap {
+		--mood-calm: #3d7c6b;
+		--mood-warm: #b8663a;
+		--mood-uneasy: #96701c;
+		--mood-tense: #b8561a;
+		--mood-dark: #9c2f47;
+		--mood-bright: #8a7716;
+		--theme-0: #4c7048;
+		--theme-1: #6b4f92;
+		--theme-2: #8a6a35;
+		--theme-3: #3f6b86;
+		--around-0: #8a6a1c;
+		--around-1: #2f7a68;
+		--around-2: #70489a;
+		--around-3: #b8561a;
+		--around-4: #3f6a9a;
+		--around-5: #9a4a56;
+		--chart-muted: var(--muted-foreground);
+		position: relative;
+		border: 1px solid var(--border);
+		border-radius: calc(var(--radius) + 2px);
+		background: var(--card);
+	}
+	:global(.dark) .journey-wrap {
+		--mood-calm: #7fb6a4;
+		--mood-warm: #e6a57e;
+		--mood-uneasy: #d9b45a;
+		--mood-tense: #e0803f;
+		--mood-dark: #b0445a;
+		--mood-bright: #f3e6a0;
+		--theme-0: #6f8f6a;
+		--theme-1: #8a6fb0;
+		--theme-2: #b08a4f;
+		--theme-3: #6fa0bd;
+		--around-0: #d9b45a;
+		--around-1: #7fb6a4;
+		--around-2: #b58ad6;
+		--around-3: #e0803f;
+		--around-4: #8fb0d9;
+		--around-5: #c98d8d;
+	}
+	.scroller {
+		overflow-x: auto;
+		padding: 0.75rem;
+	}
+	svg {
+		display: block;
+		height: auto;
+	}
+	.theme-name {
+		font-family: var(--font-ui);
+		font-size: 12px;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+	.axis {
+		stroke: var(--border);
+	}
+	.chapter-link {
+		cursor: pointer;
+		outline: none;
+	}
+	.chapter-dot {
+		fill: var(--card);
+		stroke-width: 3;
+	}
+	.chapter-dot.hollow {
+		fill: none;
+		stroke: var(--chart-muted);
+		stroke-width: 2;
+		stroke-dasharray: 3 3;
+	}
+	.chapter-title {
+		fill: var(--foreground);
+		font-family: var(--font-story);
+		font-size: 12.5px;
+	}
+	.chapter-place {
+		fill: var(--muted-foreground);
+		font-family: var(--font-ui);
+		font-size: 11px;
+	}
+	.chapter-link:focus-visible .chapter-dot {
+		stroke: var(--ring);
+		stroke-width: 4;
+	}
+	.always circle {
+		fill: var(--card);
+		stroke: var(--brand);
+		stroke-width: 2;
+	}
+	.always text {
+		fill: var(--foreground);
+		font-family: var(--font-ui);
+		font-size: 9.5px;
+	}
+	.who-heading {
+		fill: var(--muted-foreground);
+		font-family: var(--font-ui);
+		font-size: 11px;
+		letter-spacing: 0.08em;
+	}
+	.who-name {
+		font-family: var(--font-ui);
+		font-size: 12px;
+	}
+	.card-layer {
+		position: absolute;
+		top: 0.5rem;
+		right: 0.5rem;
+		z-index: 2;
+	}
+</style>
