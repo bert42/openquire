@@ -29,7 +29,7 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
 }
 
 /** A valid 1×1 RGBA PNG, with an optional SillyTavern card in a tEXt chunk. */
-function png(card?: { name: string; description: string; system_prompt?: string }): Uint8Array {
+function png(card?: { name: string; description: string; system_prompt?: string; mes_example?: string }): Uint8Array {
   const ihdr = new Uint8Array(13);
   new DataView(ihdr.buffer).setUint32(0, 1);
   new DataView(ihdr.buffer).setUint32(4, 1);
@@ -199,12 +199,15 @@ test.describe('characters', () => {
 
   test('a PNG card imports as a library character with its picture; the stored picture carries no card data', async ({ page, request }) => {
     await openLibrary(page);
-    const card = png({ name: 'Carded Kay', description: 'Arrived on a card.', system_prompt: 'Be Kay.' });
+    const card = png({ name: 'Carded Kay', description: 'Arrived on a card.', system_prompt: 'Be Kay.', mes_example: '<START>\n{{user}}: Who are you?\n{{char}}: Kay. Just {{char}}.\n{{user}}: And?\n{{char}}: That is all.' });
     await page.locator('[data-block="card-import"] input[type="file"]').setInputFiles({ name: 'kay.png', mimeType: 'image/png', buffer: Buffer.from(card) });
     await page.getByRole('button', { name: 'Import card' }).click();
     await expect(page).toHaveURL(/\/characters\/\d+\?added=1&dropped=1$/);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Carded Kay');
     await expect(page.getByLabel('Personality')).toHaveValue('Arrived on a card.');
+    // the card's example dialogue: her own lines, in a box of several lines
+    await expect(page.getByLabel('Voice')).toHaveValue('Example lines:\nKay. Just Carded Kay.\nThat is all.');
+    expect(await page.getByLabel('Voice').evaluate((el) => el.tagName)).toBe('TEXTAREA');
     await expect(page.locator('.dropped-prompt')).toContainText('It was not imported');
     const src = await page.locator('.portrait img').getAttribute('src');
     const bytes = Buffer.from(await (await request.get(src!)).body());

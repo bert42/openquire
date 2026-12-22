@@ -681,13 +681,13 @@ test('parseStChat malformed line', () => expect(() => parseStChat('{}\n{oops')).
 
 test('parseStCard v2 png prefers ccv3', () => {
   const png = makePng([textChunk('chara', { name: 'Old' }), textChunk('ccv3', { data: { name: 'New', description: 'D', system_prompt: 'S' } })]);
-  expect(parseStCard(png)).toEqual({ name: 'New', description: 'D', systemPrompt: 'S' });
+  expect(parseStCard(png)).toEqual({ name: 'New', description: 'D', voice: '', systemPrompt: 'S' });
   expect(parseStCard(makePng([textChunk('chara', { name: 'Old' })])).name).toBe('Old');
 });
 
 test('parseStCard maps personality and scenario, from JSON bytes', () => {
   const json = new TextEncoder().encode(JSON.stringify({ name: 'M', description: 'Desc', personality: 'Dry', scenario: 'Rain' }));
-  expect(parseStCard(json)).toEqual({ name: 'M', description: 'Desc\n\nPersonality: Dry\n\nScenario: Rain', systemPrompt: '' });
+  expect(parseStCard(json)).toEqual({ name: 'M', description: 'Desc\n\nPersonality: Dry\n\nScenario: Rain', voice: '', systemPrompt: '' });
 });
 
 test('parseStCard png without card', () => expect(() => parseStCard(makePng([]))).toThrow('No character data found in this PNG'));

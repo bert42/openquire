@@ -291,7 +291,7 @@ export function importCard(db: Database, ownerId: number, card: Uint8Array, pict
   refuseTakenName(db, ownerId, name);
   // one transaction: a refused picture leaves no character behind
   const id = db.transaction(() => {
-    const created = parsed.sheet ? characters.create(db, ownerId, { name, ...parsed.sheet, tags: cardTags(parsed.tags ?? []) }) : characters.create(db, ownerId, { name, personality: parsed.description });
+    const created = parsed.sheet ? characters.create(db, ownerId, { name, ...parsed.sheet, tags: cardTags(parsed.tags ?? []) }) : characters.create(db, ownerId, { name, personality: parsed.description, voice: parsed.voice });
     if (pictureFile) setPicture(db, ownerId, created, pictureFile);
     if (storyId !== undefined) cast.add(db, storyId, created);
     return created;

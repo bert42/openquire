@@ -22,7 +22,7 @@
 		<AutosaveField {url} field="looks" value={character.looks} label="Looks" multiline story rows={6} id="character-looks" onsaved={() => invalidateAll()} />
 		<p class="looks-hint muted">How they look. The writer reads it; a generated picture is made from it.</p>
 	</div>
-	<AutosaveField {url} field="voice" value={character.voice} label="Voice" id="character-voice" />
+	<AutosaveField {url} field="voice" value={character.voice} label="Voice" multiline story autogrow rows={3} id="character-voice" />
 	{#key tags.join('\u0000')}
 		<TagEditor id={character.id} tags={tags} {suggestions} />
 	{/key}
