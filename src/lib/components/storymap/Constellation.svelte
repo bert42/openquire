@@ -213,6 +213,8 @@
 	}
 	.scroller {
 		overflow-x: auto;
+		scrollbar-width: thin;
+		scrollbar-color: #3a3f63 transparent;
 		padding: 0.5rem;
 	}
 	svg {

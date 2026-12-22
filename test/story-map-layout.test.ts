@@ -10,23 +10,23 @@ test('smoothPath writes the mockup curve, one point or none', () => {
 });
 
 test('journeyLayout sits chapters from left to right, height by tension, and grows past twelve', () => {
-  expect(journeyLayout([])).toEqual({ width: 1200, height: 300, left: 70, top: 60, base: 270, points: [] });
-  expect(journeyLayout([5])).toEqual({ width: 1200, height: 300, left: 70, top: 60, base: 270, points: [[610, 165]] });
+  expect(journeyLayout([])).toEqual({ width: 1200, height: 324, left: 150, top: 84, base: 294, points: [] });
+  expect(journeyLayout([5])).toEqual({ width: 1200, height: 324, left: 150, top: 84, base: 294, points: [[650, 189]] });
   expect(journeyLayout([2, 10])).toEqual({
     width: 1200,
-    height: 300,
-    left: 70,
-    top: 60,
-    base: 270,
+    height: 324,
+    left: 150,
+    top: 84,
+    base: 294,
     points: [
-      [70, 228],
-      [1150, 60],
+      [150, 252],
+      [1150, 84],
     ],
   });
   const many = journeyLayout(Array.from({ length: 40 }, (_, i) => (i % 10) + 1));
-  expect(many.width).toBe(3845);
+  expect(many.width).toBe(5680);
   expect(many.points).toHaveLength(40);
-  expect(many.points.at(-1)).toEqual([3795, many.points.at(-1)![1]]);
+  expect(many.points.at(-1)).toEqual([5630, many.points.at(-1)![1]]);
   for (const p of many.points) for (const v of p) expect(Number.isFinite(v)).toBe(true);
 });
 
@@ -47,7 +47,7 @@ test('skyLayout places stars with the fixed wobble, clamps height and sizes them
     expect(skyLayout([t]).radius[0]).toBeCloseTo(r, 1);
   }
   const many = skyLayout(Array.from({ length: 40 }, () => 6));
-  expect(many.width).toBe(3885);
+  expect(many.width).toBe(5640);
   expect(many.points).toHaveLength(40);
   for (const [x, y] of many.points) {
     expect(Number.isFinite(x)).toBe(true);

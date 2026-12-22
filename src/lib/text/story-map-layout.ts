@@ -65,16 +65,18 @@ export type JourneyLayout = {
 /**
  * The Journey's layout: chapters left to right, height by tension (1 at the base, 10 at the top). A single chapter sits
  * in the middle of the plotted span; none gives no points.
+ * The left margin holds the names of the "Who was around" strip, and a chapter gets at least 140 units so its title and
+ * place have room.
  * @param tensions each chapter's tension (1 to 10)
  */
 export function journeyLayout(tensions: number[]): JourneyLayout {
   const n = tensions.length;
-  const width = Math.max(1200, 140 + (n - 1) * 95);
-  const left = 70;
-  const top = 60;
-  const base = 270;
-  const height = 300;
-  const x = (i: number): number => (n === 1 ? left + (width - 120) / 2 : left + (i * (width - 120)) / Math.max(1, n - 1));
+  const width = Math.max(1200, 220 + (n - 1) * 140);
+  const left = 150;
+  const top = 84;
+  const base = 294;
+  const height = 324;
+  const x = (i: number): number => (n === 1 ? left + (width - 200) / 2 : left + (i * (width - 200)) / Math.max(1, n - 1));
   const y = (tension: number): number => base - (tension / 10) * (base - top);
   const points = tensions.map((tension, i): [number, number] => [round1(x(i)), round1(y(tension))]);
   return { width, height, left, top, base, points };
@@ -95,7 +97,7 @@ export type SkyLayout = {
  */
 export function skyLayout(tensions: number[]): SkyLayout {
   const n = tensions.length;
-  const width = Math.max(1200, 180 + (n - 1) * 95);
+  const width = Math.max(1200, 180 + (n - 1) * 140);
   const height = 520;
   const x = (i: number): number => (n === 1 ? 90 + (width - 180) / 2 : 90 + (i * (width - 180)) / Math.max(1, n - 1));
   const y = (tension: number, i: number): number => clamp(440 - tension * 34 + (((i * 37) % 5) - 2) * 14, 60, 440);

@@ -13,7 +13,7 @@
 	const people = $derived(chapters.map((c) => c.facts?.people ?? []));
 	const rows = $derived(aroundRows(people, always));
 	const right = $derived(layout.width - 50);
-	const height = $derived(Math.max(470, layout.base + 70 + Math.max(0, rows.length - 1) * 22 + 20));
+	const height = $derived(Math.max(470, layout.base + 84 + Math.max(0, rows.length - 1) * 22 + 20));
 	const linePath = $derived(smoothPath(points));
 	const areaPath = $derived(points.length > 0 ? `${linePath} L${right},${layout.base} L${layout.left},${layout.base} Z` : '');
 
@@ -53,7 +53,7 @@
 	 * @param title the chapter title
 	 */
 	function shortTitle(title: string): string {
-		return title.length > 20 ? `${title.slice(0, 19)}…` : title;
+		return title.length > 34 ? `${title.slice(0, 33)}…` : title;
 	}
 
 	/**
@@ -74,7 +74,7 @@
 	 * @param name the person's name
 	 */
 	function shortPerson(name: string): string {
-		return name.length > 8 ? `${name.slice(0, 7)}…` : name;
+		return name.length > 20 ? `${name.slice(0, 19)}…` : name;
 	}
 
 	/**
@@ -82,7 +82,8 @@
 	 * @param chapter the chapter
 	 */
 	function placeLabel(chapter: MapChapter): string {
-		return chapter.facts ? `${chapter.number} · ${chapter.facts.place}` : `${chapter.number} · Not read yet`;
+		const place = chapter.facts ? chapter.facts.place : 'Not read yet';
+		return `${chapter.number} · ${place.length > 34 ? `${place.slice(0, 33)}…` : place}`;
 	}
 </script>
 
@@ -149,14 +150,14 @@
 					/>
 					<rect class="hit" x={p[0] - 45} y={layout.top - 30} width="90" height={layout.base - layout.top + 60} fill="transparent" />
 				</a>
-				<text x={p[0]} y={p[1] - 20} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{shortTitle(mapTitle(chapter.title, chapter.number))}</text>
-				<text x={p[0]} y={layout.base + 18} text-anchor={anchorOf(i, chapters.length)} class="chapter-place">{placeLabel(chapter)}</text>
+				<text x={p[0]} y={p[1] - (i % 2 === 1 ? 37 : 20)} text-anchor={anchorOf(i, chapters.length)} class="chapter-title">{shortTitle(mapTitle(chapter.title, chapter.number))}</text>
+				<text x={p[0]} y={layout.base + (i % 2 === 1 ? 33 : 18)} text-anchor={anchorOf(i, chapters.length)} class="chapter-place">{placeLabel(chapter)}</text>
 			{/each}
 
 			{#if rows.length > 0}
-				<text x="6" y={layout.base + 48} class="who-heading">WHO WAS AROUND</text>
+				<text x="6" y={layout.base + 62} class="who-heading">WHO WAS AROUND</text>
 				{#each rows as row, r (row.name)}
-					{@const y = layout.base + 70 + r * 22}
+					{@const y = layout.base + 84 + r * 22}
 					{@const color = `var(--around-${r % 6})`}
 					<g data-around-row={row.name}>
 						<text x="6" y={y + 4} class="who-name" style={`fill: ${color}`}>{shortPerson(row.name)}</text>
@@ -225,6 +226,8 @@
 	}
 	.scroller {
 		overflow-x: auto;
+		scrollbar-width: thin;
+		scrollbar-color: var(--border) transparent;
 		padding: 0.75rem;
 	}
 	svg {
