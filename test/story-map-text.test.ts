@@ -4,6 +4,7 @@ import {
   jsonIn,
   mapStandingLine,
   mapTitle,
+  mergeNames,
   circlePeople,
   parseBonds,
   storedCircle,
@@ -226,4 +227,25 @@ test('circlePeople puts the most present cast member at the centre and keeps the
   const kept = circlePeople(crowd, ['Mira']).people;
   expect(kept).toHaveLength(24);
   expect(kept.at(-1)!.name).toBe('p29');
+});
+
+test('mergeNames gives one person one name: the cast spelling, and a short name its only longer form', () => {
+  const people = [
+    ['ILSE BRANDT', 'the envoy', 'Wim'],
+    ['Ixil', 'Ilse', 'Wim Toller', 'Corvane'],
+    ['Ixil of the Ninth Tide', 'Magistrate Corvane', 'Mother', 'Ixil'],
+    ['Mother Anwen', 'Mother Superior', 'Toller'],
+  ];
+  expect(mergeNames(people, ['Ilse Brandt', 'Ixil of the Ninth Tide'])).toEqual([
+    ['Ilse Brandt', 'the envoy', 'Wim Toller'],
+    ['Ixil of the Ninth Tide', 'Ilse Brandt', 'Wim Toller', 'Magistrate Corvane'],
+    ['Ixil of the Ninth Tide', 'Magistrate Corvane', 'Mother'],
+    ['Mother Anwen', 'Mother Superior', 'Wim Toller'],
+  ]);
+  // a title before a surname finds the one person with that surname; two with it are left alone
+  expect(mergeNames([['Captain Brandt', 'Mr Aske'], ['Ilse']], ['Ilse Brandt'])).toEqual([['Ilse Brandt', 'Mr Aske'], ['Ilse Brandt']]);
+  expect(mergeNames([['Captain Brandt']], ['Ilse Brandt', 'Tom Brandt'])).toEqual([['Captain Brandt']]);
+  // two cast members share a first name: left alone
+  expect(mergeNames([['Anna']], ['Anna Holt', 'Anna Reyes'])).toEqual([['Anna']]);
+  expect(mergeNames([], ['Mira'])).toEqual([]);
 });

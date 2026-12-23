@@ -355,3 +355,83 @@ export function circlePeople(people: string[][], castNames: string[]): CirclePeo
   kept.sort((a, b) => a.chapters[0]! - b.chapters[0]! || others.indexOf(a) - others.indexOf(b));
   return { center, people: kept };
 }
+
+/** Words that stand before a name as a title or rank. */
+const TITLES = new Set(['mr', 'mrs', 'ms', 'miss', 'dr', 'doctor', 'sir', 'lady', 'lord', 'captain', 'sergeant', 'lieutenant', 'colonel', 'general', 'officer', 'professor', 'father', 'mother', 'sister', 'brother', 'master', 'mistress', 'king', 'queen', 'prince', 'princess', 'magistrate', 'judge']);
+
+/**
+ * Gives one person one name across a story's chapters. A name that is a cast member's name in another case becomes the
+ * cast's spelling. A shorter name becomes a longer one when it is that name's first or last words ("Ixil" for
+ * "Ixil of the Ninth Tide", "Corvane" for "Magistrate Corvane") and exactly one such longer name is known: a cast
+ * member's when one fits, else one found in the chapters. A name with a title before a surname ("Captain Brandt")
+ * becomes the one known name that ends in that surname ("Ilse Brandt"). Anything ambiguous is left as it is. Repeats inside a chapter
+ * that this creates are dropped.
+ * @param people the names in each chapter
+ * @param castNames the story's cast
+ * @returns the same chapters with the merged names
+ */
+export function mergeNames(people: string[][], castNames: string[]): string[][] {
+  const cast = castNames.map((name) => name.trim()).filter((name) => name !== '');
+  const found: string[] = [];
+  const seen = new Set<string>();
+  for (const names of people) {
+    for (const raw of names) {
+      const name = raw.trim();
+      if (name === '' || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      found.push(name);
+    }
+  }
+  /** The longer names of a list that a name is the first or last words of. */
+  const longer = (name: string, list: string[]): string[] => {
+    const key = name.toLowerCase();
+    const hits = new Map<string, string>();
+    for (const other of list) {
+      const o = other.toLowerCase();
+      if (o !== key && (o.startsWith(key + ' ') || o.endsWith(' ' + key))) hits.set(o, other);
+    }
+    return [...hits.values()];
+  };
+  const resolved = new Map<string, string>();
+  /** The name a found name stands for, following a chain of longer names at most a few steps. */
+  const resolve = (name: string, depth = 0): string => {
+    const key = name.toLowerCase();
+    const known = resolved.get(key);
+    if (known !== undefined) return known;
+    let out = name;
+    const exact = cast.find((c) => c.toLowerCase() === key);
+    if (exact !== undefined) out = exact;
+    else {
+      const inCast = longer(name, cast);
+      if (inCast.length === 1) out = inCast[0]!;
+      else if (inCast.length === 0 && depth < 4) {
+        const inFound = longer(name, found);
+        if (inFound.length === 1) out = resolve(inFound[0]!, depth + 1);
+        else if (inFound.length === 0) {
+          // "Captain Brandt" for "Ilse Brandt": without its title the name is the last word of exactly one known name
+          const words = name.split(/\s+/);
+          if (words.length > 1 && TITLES.has(words[0]!.toLowerCase().replace(/\.$/, ''))) {
+            const bare = words.slice(1).join(' ');
+            const fits = longer(bare, cast).length === 1 ? longer(bare, cast) : longer(bare, cast).length === 0 ? longer(bare, found.filter((f) => f.toLowerCase() !== key)) : [];
+            if (fits.length === 1) out = resolve(fits[0]!, depth + 1);
+          }
+        }
+      }
+    }
+    resolved.set(key, out);
+    return out;
+  };
+  return people.map((names) => {
+    const kept: string[] = [];
+    const keys = new Set<string>();
+    for (const raw of names) {
+      const name = raw.trim();
+      if (name === '') continue;
+      const merged = resolve(name);
+      if (keys.has(merged.toLowerCase())) continue;
+      keys.add(merged.toLowerCase());
+      kept.push(merged);
+    }
+    return kept;
+  });
+}

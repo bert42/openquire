@@ -185,7 +185,7 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await ctx.close();
   });
 
-  test('a fresh visitor opening / lands on the landing page: headline, trial line, six pictures, the way in and the footer', async ({ browser }) => {
+  test('a fresh visitor opening / lands on the landing page: headline, trial line, eight pictures, the way in and the footer', async ({ browser }) => {
     const ctx = await browser.newContext({ baseURL: BASE });
     const page = await ctx.newPage();
     await page.goto('/');
@@ -197,7 +197,7 @@ test.describe('hosted mode: two accounts in a browser', () => {
     await expect(page.getByText('Open source, AGPL-3.0. Runs on your own machine with your own models.')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Install it yourself' })).toHaveAttribute('href', 'https://github.com/bert42/openquire');
     const pictures = page.locator('main img');
-    await expect(pictures).toHaveCount(6);
+    await expect(pictures).toHaveCount(8);
     for (let i = 0; i < 6; i++) {
       const img = pictures.nth(i);
       await img.scrollIntoViewIfNeeded();

@@ -5,7 +5,7 @@ import { stories, type StoryRow } from '../stories/repo';
 import { chapters } from '../storyline/repo';
 import { availability } from '../summaries/actions';
 import { fingerprint } from '../summaries/runs';
-import { storedCircle, storedFacts, storedThemes, type ChapterFacts, type Side, type Theme } from '#lib/text/story-map';
+import { mergeNames, storedCircle, storedFacts, storedThemes, type ChapterFacts, type Side, type Theme } from '#lib/text/story-map';
 import { circleDue, circleInput, liveMap, MAP_BUSY_TEXT, pendingChapters, startNext, stopMap, themesDue } from './runs';
 
 type Env = Record<string, string | undefined>;
@@ -178,8 +178,15 @@ function circleOf(db: Database, story: StoryRow, list: ReturnType<typeof chapter
 export function view(db: Database, ownerId: number, storyId: number): MapView {
   const story = ownedStory(db, ownerId, storyId);
   const list = chapters.list(db, storyId);
-  const chaptersView: MapChapter[] = list.map((c) => {
-    const facts = storedFacts(c.map_facts);
+  const castNames = castInputFor(db, storyId).members.map((m) => m.name);
+  // one person, one name: the names of every chapter are merged before anything is drawn from them
+  const stored = list.map((c) => storedFacts(c.map_facts));
+  const merged = mergeNames(
+    stored.map((facts) => facts?.people ?? []),
+    castNames,
+  );
+  const chaptersView: MapChapter[] = list.map((c, i) => {
+    const facts = stored[i] ? { ...stored[i]!, people: merged[i]! } : null;
     return {
       id: c.id,
       number: c.position,
@@ -197,7 +204,6 @@ export function view(db: Database, ownerId: number, storyId: number): MapView {
     themes.push({ name: theme.name, from: list[from]!.position, to: list[to]!.position });
   }
   const withFacts = chaptersView.map((c) => c.facts).filter((facts): facts is ChapterFacts => facts !== null);
-  const castNames = castInputFor(db, storyId).members.map((m) => m.name);
   const always =
     withFacts.length === 0
       ? []

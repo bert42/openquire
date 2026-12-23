@@ -185,7 +185,7 @@ export type CircleLayout = {
 };
 
 /** How far from the centre each bond sits, strongest first (bond 5 to bond 1). */
-const RINGS = [125, 185, 245, 300, 350];
+const RINGS = [150, 215, 280, 340, 395];
 
 /**
  * The Circle's layout: people go round the centre clockwise from the top in the order given (the order they first
@@ -194,9 +194,9 @@ const RINGS = [125, 185, 245, 300, 350];
  * @param people each person's bond (null: not judged yet) and how many chapters they are in
  */
 export function circleLayout(people: { bond: number | null; count: number }[]): CircleLayout {
-  const width = 1000;
-  const height = 840;
-  const center: [number, number] = [500, 410];
+  const width = 1100;
+  const height = 940;
+  const center: [number, number] = [550, 460];
   const n = people.length;
   const points = people.map((p, i): [number, number] => {
     const bond = p.bond === null ? 1 : Math.min(5, Math.max(1, Math.round(p.bond)));

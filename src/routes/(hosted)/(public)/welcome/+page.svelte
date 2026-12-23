@@ -8,7 +8,7 @@
 	import type { PageProps } from './$types';
 
 	/**
-	 * The landing page (hosted): what OpenQuire is, the two ways in (try it here, or install it), six pictures of the
+	 * The landing page (hosted): what OpenQuire is, the two ways in (try it here, or install it), eight pictures of the
 	 * app, a word to people coming from SillyTavern, what to know before signing up and, when the site has a blog, its three newest posts. Calm and bookish like the app: the story font for the words that matter,
 	 * the app's own colours, no marketing furniture.
 	 */
@@ -17,7 +17,7 @@
 	const TITLE = 'OpenQuire: write long fiction with a model, chapter by chapter';
 	const SUMMARY = 'A writing workbench for long stories with an LLM. Imports SillyTavern cards and chats. Open source, runs locally or hosted.';
 
-	/** The six pictures: the file in /landing, its heading, its sentence and what it shows (for the alt text). */
+	/** The eight pictures: the file in /landing, its heading, its sentence and what it shows (for the alt text). */
 	const SHOTS = [
 		{ file: 'workspace', heading: 'Workspace', text: 'Brainstorm, guide and draft the next chapter in one place.', alt: 'The Workspace: a brainstorm conversation with the model beside the guide and the chapter being drafted.' },
 		{ file: 'stories', heading: 'Stories', text: 'Every story on one shelf, with its cast and a picture painted from the story itself.', alt: 'The Stories page as posters: a card per story with a painted scene above its title and its cast portraits.' },
@@ -25,6 +25,8 @@
 		{ file: 'cast', heading: 'Cast from the chapters', text: 'Import a story or a chat, and the editor finds the people in it and drafts their sheets. You choose who joins the cast.', alt: 'The Cast page: a person the editor found in the chapters, with a drafted Personality, Looks, Voice and place in the story, and the buttons Add to cast and Skip.' },
 		{ file: 'review', heading: 'Review', text: 'An editor model reads the draft against the story so far; you accept or dismiss each finding.', alt: 'The Review screen: a chapter with numbered findings from the editor model, each to accept or dismiss.' },
 		{ file: 'plan', heading: 'Plan', text: 'Ask for directions, pick beats, and keep the chapters ahead in view.', alt: 'The Plan screen: suggested directions and beats for the chapters ahead.' },
+		{ file: 'map', heading: 'Map', text: 'The editor reads the chapters and draws the story: how tense each one is, the stretches it falls into, and who was around.', alt: 'The Map page: a tension curve through ten chapters with two named stretches behind it, and under it a strip showing which people appear in which chapters.' },
+		{ file: 'circle', heading: 'Who is who', text: 'Everyone your main character met, nearer the more they matter, coloured by whose side they are on.', alt: 'The Circle on the Map page: the main character\'s portrait in the middle and eight people around her, each with a few words saying what they are to her.' },
 	];
 </script>
 

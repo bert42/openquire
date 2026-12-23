@@ -7,7 +7,7 @@ import { stories } from '../stories/repo';
 import { chapters, type ChapterRow } from '../storyline/repo';
 import { abortGeneration, type EndStatus } from '../workbench/generations';
 import { startRun } from '../workbench/runs';
-import { circlePeople, parseBonds, parseFacts, parseThemes, storedFacts } from '#lib/text/story-map';
+import { circlePeople, mergeNames, parseBonds, parseFacts, parseThemes, storedFacts } from '#lib/text/story-map';
 import { fingerprint } from '../summaries/runs';
 import { buildMapMessages, buildPeopleMessages, buildThemesMessages, type PeopleChapter, type ThemesChapter } from './prompts';
 
@@ -68,9 +68,13 @@ export function circleInput(db: Database, storyId: number): CircleInput {
     const facts = storedFacts(c.map_facts);
     return facts ? [{ number: c.position, people: facts.people }] : [];
   });
+  const castNames = castInputFor(db, storyId).members.map((m) => m.name);
   const circle = circlePeople(
-    withFacts.map((c) => c.people),
-    castInputFor(db, storyId).members.map((m) => m.name),
+    mergeNames(
+      withFacts.map((c) => c.people),
+      castNames,
+    ),
+    castNames,
   );
   return { center: circle.center, people: circle.people.map((p) => ({ name: p.name, chapters: p.chapters.map((i) => withFacts[i]!.number) })) };
 }

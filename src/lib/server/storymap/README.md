@@ -52,3 +52,10 @@ fingerprint of the facts and the centre), an empty list included; a reply with n
 "The model's answer for the circle could not be read. Try again.". The view always draws the people from the facts as
 they are now and joins the stored judgement by name, so a person the editor has not judged yet is still drawn
 (`bond: null`). A themes run now continues the chain, so the Circle follows it.
+
+## One person, one name
+
+The stored facts keep the names as the editor gave them. `mergeNames` (`#lib/text/story-map`) folds variants together
+whenever they are read for drawing (`view`) or for the Circle (`circleInput`): the cast's spelling for another case, a
+short name into the only longer name it is the first or last words of, and a title before a surname into the only name
+with that surname. Ambiguous names are left alone.

@@ -124,7 +124,7 @@ test('MOOD_COLOR has one colour for every mood', () => {
 });
 
 test('circleLayout puts people round the centre by order, nearer for a stronger bond, bigger for more chapters', () => {
-  expect(circleLayout([])).toEqual({ width: 1000, height: 840, center: [500, 410], rings: [125, 185, 245, 300, 350], points: [], radius: [] });
+  expect(circleLayout([])).toEqual({ width: 1100, height: 940, center: [550, 460], rings: [150, 215, 280, 340, 395], points: [], radius: [] });
   const out = circleLayout([
     { bond: 5, count: 1 },
     { bond: 1, count: 20 },
@@ -132,10 +132,10 @@ test('circleLayout puts people round the centre by order, nearer for a stronger 
     { bond: 3, count: 0 },
   ]);
   expect(out.points).toEqual([
-    [500, 285],
-    [850, 410],
-    [500, 760],
-    [255, 410],
+    [550, 310],
+    [945, 460],
+    [550, 855],
+    [270, 460],
   ]);
   expect(out.radius).toEqual([8.5, 19, 11.5, 8.5]);
 });

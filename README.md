@@ -19,6 +19,7 @@ OpenQuire is a writing workbench that runs on your own machine. You plan a story
 - **Brainstorm before you write.** Ask the co-author about the next chapter; turn its answer into the guide.
 - **A plan.** Give the story a premise, ask "Where next?" or "How could this end?", and mix the directions it offers, beat by beat, into an outline of planned chapters.
 - **An editor that only suggests.** A second model reads a draft against the earlier chapters and your story notes, and reports contradictions beside the paragraph, each with a patch you can apply, rewrite or dismiss. Nothing changes your text without your click.
+- **A map of the story.** The editor reads each chapter once and draws what it found: a tension curve with the stretches the story falls into, a constellation of chapters and the people in them, and a circle of everyone the main character met, nearer the more they matter. Nothing is sent until you ask for it.
 - **Story notes that keep up.** The editor proposes line-by-line updates to your notes after a chapter; you apply, edit or skip each one.
 - **A picture for every story.** With an image model connected, the co-author pictures a scene from the story and paints it for the story's card; characters get portraits the same way.
 - **Yours to take away.** Export a story as one self-contained HTML file. Every chapter keeps its revisions.
@@ -33,6 +34,15 @@ OpenQuire is a writing workbench that runs on your own machine. You plan a story
 ![The Cast page: a person the editor found in the chapters, with a drafted sheet and the buttons Add to cast and Skip](docs/screenshots/cast.png)
 
 The editor found someone in the chapters who had no sheet yet, and drafted one from what the text shows.
+
+![The Map page: a tension curve through ten chapters with two named stretches, and a strip of who was around in each chapter](docs/screenshots/map.png)
+
+The Map: how tense each chapter is, the stretches the story falls into, and who was around.
+
+| | |
+|---|---|
+| ![The Constellation: a star per chapter in a night sky, with the people as small stars around them](docs/screenshots/map-constellation.png) | ![The Circle: the main character's portrait with eight people around her, coloured by whose side they are on](docs/screenshots/map-circle.png) |
+| The same story as a constellation | Who is who: nearer means they matter more |
 
 ## Quick start
 
